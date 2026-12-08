@@ -60,7 +60,7 @@ Set these environment variables on the `conway` service:
 
 | Variable | Required | Meaning |
 |----------|----------|---------|
-| `CONWAY_PUBLIC_URL` | yes | Externally reachable base URL. Redirect URI is `<it>/api/oidc/callback`. |
+| `CONWAY_PUBLIC_URL` | yes | Externally reachable base URL. Redirect URI is `<it>/api/oidc/callback`. Must be `https://`. Plain `http://` is accepted only on this machine (`localhost`, a `*.localhost` name, `127.0.0.0/8` or `::1`) for local development; with any other plain-HTTP URL SSO stays off and the log says why. |
 | `CONWAY_OIDC_ISSUER` | yes | Issuer URL; discovery is `<issuer>/.well-known/openid-configuration`. |
 | `CONWAY_OIDC_CLIENT_ID` | yes | OAuth client ID registered with the IdP. |
 | `CONWAY_OIDC_CLIENT_SECRET` | no | **Leave unset.** Only for providers that force a confidential client — PKCE is the default and recommended auth method (see below). |
@@ -173,6 +173,14 @@ CONWAY_OIDC_ROLE_MAP=conway-admins=admin,conway-facilitators=facilitator,conway-
 ```
 
 ## Operational notes
+
+- **SSO requires https.** The authorization code and the sign-in state cookie
+  travel through `CONWAY_PUBLIC_URL`, and that cookie is marked Secure exactly
+  when the URL is https. If the URL is plain HTTP on any host other than this
+  machine, Conway does not start SSO: the sign-in page shows no SSO button, the
+  log has an error naming the URL, and password login keeps working. Put Conway
+  behind TLS and set an `https://` URL to enable it. Local development on
+  `http://localhost` is unaffected.
 
 - **Break-glass:** the `admin` password account still works. Keep its password
   safe; it's your recovery path if OIDC breaks.

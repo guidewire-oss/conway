@@ -523,7 +523,31 @@ read from an operator's file.
 was not the release asked for. Changing the cookie to always set Secure would
 break sign-in wherever the public URL is plain HTTP, local development
 included. Refusing a plain-HTTP public URL outside localhost is a change to
-sign-in behaviour and is left for its own decision.
+sign-in behaviour and has its own entry, Decision 22.
 
 *Cost:* Five places now move together: the four Go declarations and the tool
 pins. A newer gosec may flag more existing code on its next upgrade.
+
+## Decision 22
+
+**Do not run SSO behind a plain-HTTP public URL, except on this machine.**
+
+*Context:* The SSO sign-in state cookie is marked Secure exactly when
+`CONWAY_PUBLIC_URL` is https. With a plain-HTTP URL on a reachable host the
+authorization code and that cookie cross the network in the clear, and Conway
+started SSO anyway. A review of the scanner suppression on that cookie raised
+it, and the maintainer decided on 2026-12-08 to refuse such a configuration.
+
+*Decision:* At startup, accept an https public URL, and accept http only for a
+loopback host: `localhost`, a `*.localhost` name, `127.0.0.0/8` or `::1`. For
+any other public URL, do not start SSO, log an error naming the URL, and keep
+password login available. The rule is checked before the identity provider is
+contacted.
+
+*Rejected:* Failing server startup would take password login down with a
+mis-set URL. Always marking the cookie Secure would break local development,
+where the browser would not send it back. Trusting private address ranges
+would treat a shared network as if it were the machine itself.
+
+*Cost:* A deployment that ran SSO over plain HTTP loses the SSO button on
+upgrade until it is put behind TLS; the log and the SSO guide say why.

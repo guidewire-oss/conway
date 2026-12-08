@@ -17,6 +17,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
+	"net/url"
+	"strings"
 
 	gooidc "github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
@@ -205,4 +208,34 @@ func extractGroups(all map[string]json.RawMessage, name string) []string {
 		return []string{one}
 	}
 	return nil
+}
+
+// CheckPublicURL decides whether SSO may run behind this public URL. The
+// redirect URI is built from it, and the sign-in state cookie is marked Secure
+// exactly when it is https, so a plain-HTTP public URL would carry the
+// authorization code and that cookie in the clear.
+//
+// https is always accepted. http is accepted only for a loopback host
+// (localhost, a *.localhost name, 127.0.0.0/8 or ::1), which is how local
+// development runs and never leaves the machine. Anything else is refused,
+// with a message an operator can act on.
+func CheckPublicURL(publicURL string) error {
+	u, err := url.Parse(strings.TrimSpace(publicURL))
+	if err != nil || u.Host == "" {
+		return fmt.Errorf("CONWAY_PUBLIC_URL %q is not a URL with a host", publicURL)
+	}
+	switch u.Scheme {
+	case "https":
+		return nil
+	case "http":
+		host := strings.ToLower(u.Hostname())
+		if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+			return nil
+		}
+		if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+			return nil
+		}
+		return fmt.Errorf("CONWAY_PUBLIC_URL %q is plain HTTP on a host other than localhost; SSO needs https there", publicURL)
+	}
+	return fmt.Errorf("CONWAY_PUBLIC_URL %q must start with https:// (or http:// on localhost)", publicURL)
 }

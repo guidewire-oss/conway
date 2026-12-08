@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"os"
 	"time"
 
 	"conway/server/oidc"
@@ -23,6 +25,39 @@ var _ = Describe("the OIDC flow store", func() {
 		s := &server{oidcFlows: map[string]*oidcFlow{}}
 		s.putFlow("old", &oidcFlow{expires: time.Now().Add(-time.Second)})
 		Expect(s.takeFlow("old")).To(BeNil(), "expired flow must not be returned")
+	})
+})
+
+// docs/DECISION_LOG.md, Decision 22: SSO never starts behind a plain-HTTP
+// public URL off this machine. The refusal comes before discovery, so no
+// request leaves for the identity provider.
+var _ = Describe("SSO startup", func() {
+	configure := func() {
+		for k, v := range map[string]string{
+			"CONWAY_OIDC_ISSUER":    "https://idp.example.test",
+			"CONWAY_OIDC_CLIENT_ID": "conway",
+			"CONWAY_OIDC_ROLE_MAP":  "conway-admins=admin",
+		} {
+			old, had := os.LookupEnv(k)
+			Expect(os.Setenv(k, v)).To(Succeed())
+			DeferCleanup(func() {
+				if had {
+					_ = os.Setenv(k, old)
+				} else {
+					_ = os.Unsetenv(k)
+				}
+			})
+		}
+	}
+
+	It("stays off for a plain-HTTP public URL on another host", func() {
+		configure()
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		started := time.Now()
+
+		Expect(buildOIDC(ctx, "http://conway.example.test")).To(BeNil())
+		Expect(time.Since(started)).To(BeNumerically("<", time.Second), "refused before any discovery request")
 	})
 })
 

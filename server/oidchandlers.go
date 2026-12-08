@@ -62,6 +62,12 @@ func buildOIDC(ctx context.Context, publicURL string) *oidc.Provider {
 		log.Warn().Msg("CONWAY_OIDC_ROLE_MAP is empty — no SSO user can be granted a role; SSO disabled")
 		return nil
 	}
+	// Refused before discovery: SSO behind a plain-HTTP public URL would send
+	// the authorization code and the state cookie in the clear (Decision 22).
+	if err := oidc.CheckPublicURL(publicURL); err != nil {
+		log.Error().Err(err).Msg("SSO disabled, password login still works")
+		return nil
+	}
 	// Bound discovery so an unreachable IdP can't hang server startup (go-oidc
 	// uses http.DefaultClient, which has no timeout). Later JWKS fetches run on
 	// the request context, not this one.
@@ -213,11 +219,10 @@ func (s *server) oidcCookieSecure() bool {
 func (s *server) stateCookie(value string, maxAge int) *http.Cookie {
 	// #nosec G124 -- HttpOnly and SameSite=Lax are always set. Secure follows
 	// the scheme of the configured public URL (oidcCookieSecure): always set
-	// over https. With a plain-HTTP public URL it is left off, because the
-	// browser would never send a Secure cookie back and sign-in could not
-	// complete. Nothing here limits that to local development: an operator who
-	// publishes Conway over plain HTTP has no transport security for any part
-	// of the sign-in, and a cookie flag would not repair that.
+	// over https. It is off only for http on a loopback host, where a Secure
+	// cookie would not be sent back and nothing leaves the machine. buildOIDC
+	// refuses every other plain-HTTP public URL (oidc.CheckPublicURL), so SSO
+	// never runs with this cookie unprotected on a network.
 	return &http.Cookie{
 		Name:     oidcStateCookie,
 		Value:    value,
