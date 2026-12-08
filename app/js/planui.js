@@ -340,6 +340,9 @@ async function openPlan(id, route = null) {
   current.selectedInitiative = route?.selected ?? prior?.selectedInitiative ?? '';
   current.saveNotice = prior?.saveNotice;
   current.tlHideEmpty = prior?.tlHideEmpty || false; // lens filter state is per-plan (spec 010 FR-004)
+  // A reload of the same plan (after a save, for instance) keeps the timeline's
+  // label width and scroll position; a different plan starts fresh.
+  current.timelineViewport = prior?.timelineViewport;
   await loadBaselines(); // the header chip needs these before the first paint
   if (ticket !== planLoadTicket) return;
   if (!route) rememberPlanRoute();
@@ -856,7 +859,7 @@ async function saveBaselinesDrawer() {
     return;
   }
   await loadBaselines();
-  current.baselineCompare = null;
+  clearBaselineComparison();
   renderPlan(); // the chip changes too
   refreshBaselinesDrawer();
 }
@@ -877,7 +880,7 @@ async function deleteBaseline(btn) {
   if (!current || current.id !== forPlan) return;
   if (!r || !r.ok) { await baselineError(r, 'delete'); return; }
   await loadBaselines();
-  current.baselineCompare = null;
+  clearBaselineComparison();
   renderPlan();
   refreshBaselinesDrawer();
 }
@@ -905,12 +908,21 @@ function wireBaselineDelegation() {
   });
 }
 
+// clearBaselineComparison drops the comparison and its retained state together.
+// Clearing only the comparison left a stale "live" flag behind, and the next
+// working-plan edit then warned about a comparison that no longer existed.
+function clearBaselineComparison() {
+  if (!current) return;
+  current.baselineCompare = null;
+  current.baselineComparisonState = null;
+}
+
 // onCompareClick: comparing the already-compared baseline dismisses the card —
 // a second click that does nothing reads as broken (button audit, 2026-08-23).
 function onCompareClick(btn) {
   if (current.baselineCompare && !current.baselineCompare.to && current.baselineCompare.baseline?.id === btn.dataset.id) {
     compareGate.claim();
-    current.baselineCompare = null;
+    clearBaselineComparison();
     updateBaselineComparison();
     return;
   }

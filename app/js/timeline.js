@@ -175,7 +175,11 @@ function checkpointHTML(name, week, span) {
 // sliceBar renders one pod slice's span. The handoff glyph marks a slice that
 // waited on another pod (§13.3's "→ handoff"), so the dependency is visible
 // even before the sub-row's text names it.
-function sliceBar(sl, horizon) {
+function sliceBar(sl, horizon, initiative) {
+  // A slice with no duration is a handoff, not work: draw the checkpoint the
+  // pod lens draws, so an expanded row cannot hide it behind a zero-width bar.
+  // One at or past the visible span falls through to the outside-view note.
+  if (sl.startWeek === sl.finishWeek && sl.startWeek < horizon) return checkpointHTML(initiative || sl.pod, sl.startWeek, horizon);
   const { left, width, overrun } = barGeom(sl.startWeek, sl.finishWeek, horizon);
   if (!width && sl.startWeek >= horizon) return `<span class="tl-outside">Outside this view: w${sl.startWeek}–w${sl.finishWeek}</span>`;
   const deps = (sl.dependsOn || []).length ? '→ ' : '';
@@ -235,7 +239,7 @@ export function timelineRowHTML(si, opts = {}) {
       return `<div class="tl-subrow" data-pod="${esc(sl.pod)}">
         <span class="hint">└ ${esc(sl.pod)} ${sl.finishWeek - sl.startWeek}w</span>
         ${waits}
-        ${sliceBar(sl, horizon)}
+        ${sliceBar(sl, horizon, si.name)}
       </div>`;
     }).join('');
   }
@@ -400,7 +404,7 @@ export function podLanesHTML(ps, opts = {}) {
   const q = opts.initiativeQuery || '';
   const ghost = !!opts.ghostOthers;
   const outsideHTML = opts.includeOutside === false ? '' : outsideWorkHTML(ps, opts);
-  const checkpoints = (ps.slices || []).filter(sl => sl.startWeek === sl.finishWeek && sl.startWeek <= horizon && (!q || initiativeMatch(q, sl.initiative)))
+  const checkpoints = (ps.slices || []).filter(sl => sl.startWeek === sl.finishWeek && sl.startWeek < horizon && (!q || initiativeMatch(q, sl.initiative)))
     .map(sl => checkpointHTML(sl.initiative, sl.startWeek, horizon)).join('');
   const checkpointRow = checkpoints ? `<div class="tl-lane tl-checkpoints"><span class="hint">checkpoints</span><div class="tl-track">${checkpoints}</div></div>` : '';
   // A pod with work but no tracks is not a lane puzzle — it is the unknown/

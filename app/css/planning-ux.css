@@ -60,6 +60,10 @@ table.sortable th:focus-visible, .tl-bar[role="button"]:focus-visible, .tl-label
   position: sticky; left: 0; z-index: 4; background: var(--panel);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+/* The row label is a button with a transparent background by a more specific
+   rule; without these, bars scroll underneath a sticky label and show through. */
+.tl-canvas .tl-row > button.tl-label { background: var(--panel); }
+.tl-canvas .tl-row > button[aria-pressed="true"] { background: var(--bs-primary-bg-subtle, #e4efff); }
 .tl-canvas .tl-track { flex: 1 1 0; min-width: 0; }
 .tl-canvas .tl-bar, .tl-canvas .tl-buffer { min-width: 0; box-sizing: border-box; padding-left: 0; padding-right: 0; text-indent: 4px; }
 .tl-canvas .tl-tick { display: block; }

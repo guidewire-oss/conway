@@ -185,3 +185,27 @@ test('modal closing refuses a formerly valid trigger that is now hidden',()=>{
   const {scope,doc,element}=modalHarness();const trigger=element('open'),dialog=element('dialog');doc.activeElement=trigger;scope.openModal(dialog);trigger.hidden=true;
   scope.closeModal(dialog);assert.equal(trigger.focusCount,0);assert.notEqual(doc.activeElement,trigger);
 });
+
+// PR 88 review threads on planui.js. planui owns the DOM, so these pin the
+// source the way the other planui regressions in this suite do.
+test('a same-plan reload keeps the timeline viewport', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../app/js/planui.js', import.meta.url), 'utf8');
+  const openPlan = src.slice(src.indexOf('async function openPlan('), src.indexOf('function uploadField('));
+  assert.match(openPlan, /const prior = current\?\.id === id \? current : null;/, 'prior is only the same plan');
+  assert.match(openPlan, /current\.timelineViewport = prior\?\.timelineViewport;/);
+});
+
+test('every path that drops a baseline comparison drops its retained state too', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../app/js/planui.js', import.meta.url), 'utf8');
+  const helper = src.slice(src.indexOf('function clearBaselineComparison()'));
+  assert.match(helper.slice(0, 220), /current\.baselineCompare = null;\s*current\.baselineComparisonState = null;/);
+  // Outside the helper, a bare reset must be followed at once by a state reset
+  // (a new comparison starting, or the invalidation path).
+  const outside = src.replace(helper.slice(0, helper.indexOf('\n}\n') + 3), '');
+  const bare = [...outside.matchAll(/current\.baselineCompare = null;\s*(.{0,60})/g)].map((m) => m[1]);
+  assert.ok(bare.length > 0);
+  for (const next of bare) assert.match(next, /^current\.baselineComparisonState = /, `bare reset followed by: ${next}`);
+  assert.ok((src.match(/clearBaselineComparison\(\);/g) || []).length >= 3, 'save, delete and dismissal all use the helper');
+});
