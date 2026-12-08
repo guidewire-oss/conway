@@ -1,3 +1,4 @@
+import { safeAnnouncementAction } from '../app/js/announcements.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -76,6 +77,13 @@ test('announcement actions delegate plan destinations instead of requiring rende
   assert.equal(await h.options().onAction({target:'plan-linked-sheets'}),false);
   assert.equal(await h.options().onAction({target:'view-execution'}),false);
   assert.deepEqual(h.destinations,['linked-sheets','execution']);assert.deepEqual(h.visits,[]);
+});
+
+test('an announcement may open the timeline grouped by team, and nothing else by that route',()=>{
+  const action=route=>({type:'route',parent:'plan-btn',target:'view-timeline',route});
+  assert.equal(safeAnnouncementAction(action('?view=plan&planView=timeline&lens=pod')),true);
+  assert.equal(safeAnnouncementAction(action('?view=plan&planView=timeline&lens=other')),false);
+  assert.equal(safeAnnouncementAction({...action('?view=plan&planView=timeline&lens=pod'),target:'view-history'}),false);
 });
 
 test('plan destinations remain pending through selection and support cancellation',async()=>{

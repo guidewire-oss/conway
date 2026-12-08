@@ -25,6 +25,17 @@ type CommitChange struct {
 	// and does not after it; MeetsTarget is the reverse.
 	MissesTarget bool `json:"missesTarget,omitempty"`
 	MeetsTarget  bool `json:"meetsTarget,omitempty"`
+	// LeavesPeriod is true when the initiative was scheduled before the edit
+	// and no longer starts inside the period; EntersPeriod is the reverse.
+	// The schedule gives such work no weeks, so FromWeek or ToWeek is not a
+	// date on that side and must not be read as one.
+	LeavesPeriod bool `json:"leavesPeriod,omitempty"`
+	EntersPeriod bool `json:"entersPeriod,omitempty"`
+}
+
+// inPeriod reports whether the schedule gave the initiative real weeks.
+func inPeriod(si ScheduledInitiative) bool {
+	return si.Verdict != verdictBeyondHorizon && si.Verdict != verdictUnschedulable
 }
 
 // EditImpact says what one timeline edit does to the rest of the plan
@@ -47,11 +58,20 @@ type EditImpact struct {
 	Summary    string         `json:"summary"`
 }
 
-// CompareEdit reports the impact of an edit to one initiative. pod and
-// requestedStart describe a move; both are empty for an edit that asked for
-// no particular week (a resize alone).
-func CompareEdit(before, after *Schedule, initiative, pod string, requestedStart *int) EditImpact {
-	impact := EditImpact{Initiative: initiative, Pod: pod, RequestedStart: requestedStart}
+// CompareEdit reports the impact of an edit. edited names every initiative
+// the edit changed; the first is the one the gesture is about. pod and
+// requestedStart describe a move of that one; both are empty for an edit that
+// asked for no particular week (a resize alone).
+func CompareEdit(before, after *Schedule, edited []string, pod string, requestedStart *int) EditImpact {
+	impact := EditImpact{Pod: pod, RequestedStart: requestedStart}
+	own := map[string]bool{}
+	for _, name := range edited {
+		own[name] = true
+	}
+	if len(edited) > 0 {
+		impact.Initiative = edited[0]
+	}
+	initiative := impact.Initiative
 	if before == nil || after == nil {
 		impact.Summary = "The effect on the rest of the plan could not be worked out."
 		return impact
@@ -87,12 +107,24 @@ func CompareEdit(before, after *Schedule, initiative, pod string, requestedStart
 			if !had || (old.StartWeek == sl.StartWeek && old.FinishWeek == sl.FinishWeek) {
 				continue
 			}
-			if si.Name == initiative {
-				continue // the edited initiative's own slices are the edit, not its effect
+			if own[si.Name] {
+				continue // an edited initiative's own slices are the edit, not its effect
 			}
 			impact.Moved = append(impact.Moved, MovedSlice{Initiative: si.Name, Pod: sl.Pod,
 				FromStart: old.StartWeek, FromFinish: old.FinishWeek, ToStart: sl.StartWeek, ToFinish: sl.FinishWeek})
 			teams[sl.Pod] = true
+		}
+		// Work outside the period has no weeks: its zero commit week is not a
+		// date, so leaving or entering the period is reported as that.
+		switch was, is := inPeriod(prior), inPeriod(si); {
+		case was && !is:
+			impact.Commits = append(impact.Commits, CommitChange{Initiative: si.Name, FromWeek: prior.CommitWeek, LeavesPeriod: true})
+			continue
+		case !was && is:
+			impact.Commits = append(impact.Commits, CommitChange{Initiative: si.Name, ToWeek: si.CommitWeek, EntersPeriod: true})
+			continue
+		case !was && !is:
+			continue
 		}
 		if prior.CommitWeek != si.CommitWeek {
 			change := CommitChange{Initiative: si.Name, FromWeek: prior.CommitWeek, ToWeek: si.CommitWeek}
@@ -109,8 +141,12 @@ func CompareEdit(before, after *Schedule, initiative, pod string, requestedStart
 		}
 		return impact.Moved[a].Pod < impact.Moved[b].Pod
 	})
-	// The largest slips first: they are what the planner must see.
+	// Work that leaves the period first, then the largest slips: they are
+	// what the planner must see.
 	sort.SliceStable(impact.Commits, func(a, b int) bool {
+		if impact.Commits[a].LeavesPeriod != impact.Commits[b].LeavesPeriod {
+			return impact.Commits[a].LeavesPeriod
+		}
 		da, db := impact.Commits[a].ToWeek-impact.Commits[a].FromWeek, impact.Commits[b].ToWeek-impact.Commits[b].FromWeek
 		if impact.Commits[a].MissesTarget != impact.Commits[b].MissesTarget {
 			return impact.Commits[a].MissesTarget
@@ -179,8 +215,21 @@ func (impact EditImpact) summarise() string {
 	}
 	for i, change := range impact.Commits {
 		if i == impactNamesShown {
-			parts = append(parts, fmt.Sprintf("%d more commit dates change.", len(impact.Commits)-impactNamesShown))
+			more := len(impact.Commits) - impactNamesShown
+			if more == 1 {
+				parts = append(parts, "1 more commit date changes.")
+			} else {
+				parts = append(parts, fmt.Sprintf("%d more commit dates change.", more))
+			}
 			break
+		}
+		if change.LeavesPeriod {
+			parts = append(parts, change.Initiative+" no longer fits in the period.")
+			continue
+		}
+		if change.EntersPeriod {
+			parts = append(parts, change.Initiative+" now fits in the period.")
+			continue
 		}
 		delta := change.ToWeek - change.FromWeek
 		direction := "later"

@@ -55,6 +55,16 @@ test('a body drag pins the start week (the pre-S4 contract still holds)', async 
   assert.equal(pins[0][2].effort, undefined, 'a move never edits the estimate');
 });
 
+test('a track change that cannot move the start places no week', async () => {
+  const bar = makeBar({ initiative: 'Big', pod: 'P', startWeek: '0', estimate: '10', lanes: '1', lane: '0' });
+  const pins = [];
+  attachDrag(makeRoot([bar]), { onPin: (i, p, e) => pins.push(e), onResize: () => {} });
+  await drag(bar, 60, 5, 47, 27); // dx=-13 -> one week left of week 0, dy=22 -> +1 lane
+  assert.equal(pins.length, 1);
+  assert.equal(pins[0].laneDelta, 1, 'the track still changes');
+  assert.equal(pins[0].startWeek, null, 'week 0 was not asked for, so it is not placed');
+});
+
 test('dragging a later phase preserves the initial phase lane as the pin origin', async () => {
   const bar = makeBar({ initiative: 'Growth', pod: 'Atlas', startWeek: '2', lane: '0', laneOrigin: '3' });
   let pin;
@@ -306,7 +316,7 @@ test('a cancelled or invalid preview never saves and an in-flight left edge prev
   assert.match(previews.at(-1), /cannot be shorter than one week on the timeline\. Nothing was changed\.$/, 'the reason stays after release');
 });
 
-// specs/036-direct-plan-editing.md:210: while the pointer rests on a new
+// specs/036-direct-plan-editing.md:212: while the pointer rests on a new
 // whole-week position, the drag asks what releasing there would do.
 const tick = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 const down = (bar, x, y) => bar.listeners.pointerdown({ button: 0, pointerType: 'mouse', pointerId: 1, clientX: x, clientY: y, preventDefault: () => {} });

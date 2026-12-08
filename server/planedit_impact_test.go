@@ -12,7 +12,7 @@ import (
 	"conway/server/planning"
 )
 
-// specs/036-direct-plan-editing.md:210: the drag preview asks what an edit
+// specs/036-direct-plan-editing.md:211: the drag preview asks what an edit
 // would do without saving it.
 var _ = Describe("timeline edit impact", func() {
 	plan := func() *db.PlanRow {
@@ -49,6 +49,18 @@ var _ = Describe("timeline edit impact", func() {
 		Expect(out.Impact.Summary).To(ContainSubstring("Moves 1 other slice on 1 team."))
 		Expect(out.Initiatives).To(BeNil(), "a dry run returns no saved inputs")
 		Expect(string(p.Initiatives)).To(Equal(stored), "the plan row is untouched")
+	})
+
+	It("leaves every initiative in a batch out of the work the batch moved", func() {
+		rec := probe(plan(), `{"initiatives":[{"name":"Mover","pinnedStarts":{"Pod":2}},{"name":"Holder","estimateEdits":{"Pod":10}}]}`)
+
+		Expect(rec.Code).To(Equal(200), rec.Body.String())
+		var out struct {
+			Impact planning.EditImpact `json:"impact"`
+		}
+		Expect(json.Unmarshal(rec.Body.Bytes(), &out)).To(Succeed())
+		Expect(out.Impact.Initiative).To(Equal("Mover"))
+		Expect(out.Impact.Moved).To(BeEmpty(), "Holder moved, and Holder is part of the edit")
 	})
 
 	It("refuses a dry run of an edit the save would refuse", func() {

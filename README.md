@@ -56,18 +56,16 @@ what slips, and what is the binding constraint?*
   constraint (pod capacity, a dependency, a WIP limit, a date lock, a freeze
   window), and a fit line states plainly how much of the plan the period can
   absorb.
-- **Working-plan edits.** Move supported timeline bars to pin starts and resize
-  eligible estimate edges to change work. Split and in-flight bars have different
-  editing limits; use the inspector for precise changes. Applied edits autosave
-  and recompute the schedule, with save/error feedback and session undo history.
+- **Working-plan edits.** Click a bar on the timeline and its edges show
+  handles: drag the middle to move the work, an edge to change its estimate.
+  Work you place by hand keeps its week and other work flows around it. Hold a
+  drag to read what releasing would move and which commit dates change before
+  anything is saved. Split and in-flight bars have different editing limits;
+  use the inspector for precise changes. Applied edits autosave and recompute
+  the schedule, with save/error feedback and session undo history.
 - **Baselines.** Freeze the agreed order — schedule, roster, parameters — into
   a named, immutable baseline. Compare any two later; the chip tells you when
   the plan's inputs have drifted from the agreement.
-- **Direct editing.** Click a bar on the timeline and its edges show handles:
-  drag the middle to move the work, an edge to change its estimate. Work you
-  place by hand keeps its week and other work flows around it. Hold a drag to
-  read what releasing
-  would move and which commit dates change before anything is saved.
   [Editing safely](app/docs.html#timeline) covers the limits.
 - **Plan history.** Conway keeps a plan's earlier states automatically as its
   inputs change. Compare any two points to see added and removed initiatives,

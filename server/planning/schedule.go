@@ -1300,10 +1300,22 @@ func generate(all []*schedInput, order []*schedInput, teams map[string]Team, tra
 	}
 	// Hand-placed work holds its weeks (specs/036-direct-plan-editing.md:207).
 	// A first run without holds finds when each pinned slice is ready; the
-	// second reserves from that week, so a pin never holds weeks its own
-	// predecessors still need.
+	// next reserves from that week, so a pin never holds weeks its own
+	// predecessors still need. Holds can move a predecessor, which moves the
+	// week a pinned slice is ready, so the run repeats from the readiness it
+	// produced until a run's holds start where its slices were ready.
 	free := generateRun(all, order, teams, tracks, sp, wip, horizon, pBar, rules, capacityLoss, rule, nil)
-	return generateRun(all, order, teams, tracks, sp, wip, horizon, pBar, rules, capacityLoss, rule, pinReadiness(free))
+	ready := pinReadiness(free)
+	var run *runResult
+	for pass := 0; pass < maxPinPasses; pass++ {
+		run = generateRun(all, order, teams, tracks, sp, wip, horizon, pBar, rules, capacityLoss, rule, ready)
+		next := pinReadiness(run)
+		if samePinReadiness(all, ready, next) {
+			break
+		}
+		ready = next
+	}
+	return run
 }
 
 // generateRun is one pass of the scheme. pinReady, when set, is the ready

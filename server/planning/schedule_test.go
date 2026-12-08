@@ -1253,6 +1253,30 @@ var _ = Describe("pinned starts", func() {
 		Expect(h.BindingConstraint).To(Equal(bindPodCapacity))
 	})
 
+	It("holds a slice placed in week 0 against higher-ranked work", func() {
+		inits := []Initiative{mk("Holder", 12, -1), mk("Pinned", 6, 0)}
+		sched := ComputeSchedule(teams, inits, Params{HorizonWeeks: 30, CapacityLoss: 0}, sp)
+		Expect(scheduledFor(sched, "Pinned").Slices[0].StartWeek).To(Equal(0))
+		Expect(scheduledFor(sched, "Holder").Slices[0].StartWeek).To(Equal(3), "after Pinned's w0-3")
+	})
+
+	// A hold taken from a first reading of readiness can sit on weeks the
+	// slice's own predecessor needs once another hold has moved that
+	// predecessor. The holds settle where the slices are ready.
+	It("does not let a slice's own hold delay the work it waits for", func() {
+		one := []Team{{Name: "Pod", Tracks: 1}}
+		inits := []Initiative{
+			mk("Before", 4, -1),
+			mk("Other", 2, 3),
+			{Name: "Placed", Work: map[string]TeamWork{"Pod": {Weeks: 3, Estimated: true, InPath: true}},
+				AfterInitiatives: []string{"Before"}, PinnedStarts: map[string]int{"Pod": 2}},
+		}
+		sched := ComputeSchedule(one, inits, Params{HorizonWeeks: 30, CapacityLoss: 0}, sp)
+		Expect(scheduledFor(sched, "Other").Slices[0].StartWeek).To(Equal(3))
+		Expect(scheduledFor(sched, "Before").Slices[0].StartWeek).To(Equal(5), "straight after Other's w3-5")
+		Expect(scheduledFor(sched, "Placed").Slices[0].StartWeek).To(Equal(9), "when Before finishes")
+	})
+
 	It("lets the higher-ranked of two pins that collide keep its week", func() {
 		inits := []Initiative{mk("Upper", 6, 4), mk("Lower", 6, 5)}
 		sched := ComputeSchedule(teams, inits, Params{HorizonWeeks: 30, CapacityLoss: 0}, sp)

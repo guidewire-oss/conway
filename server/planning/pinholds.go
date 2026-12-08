@@ -90,8 +90,8 @@ func reservePins(seq []*schedInput, ready map[string]map[string]int, calendarFor
 		sort.Strings(pods)
 		for _, pod := range pods {
 			pin, d := in.init.PinnedStarts[pod], in.durations[pod]
-			if pin <= 0 || d <= 0 || tracks[pod] <= 0 {
-				continue // week 0 is where unpinned work starts anyway
+			if pin < 0 || d <= 0 || tracks[pod] <= 0 {
+				continue
 			}
 			at, known := ready[in.init.Name][pod]
 			if !known {
@@ -132,6 +132,29 @@ func releaseHolds(holds map[string][]pinHold, name string, calendarFor func(stri
 		}
 	}
 	delete(holds, name)
+}
+
+// maxPinPasses bounds the runs that settle where holds start. Readiness
+// usually settles on the first; the bound keeps a plan whose holds chase each
+// other from scheduling without end.
+const maxPinPasses = 6
+
+// samePinReadiness reports whether every pinned slice is ready in the same
+// week in both readings, so holds taken from either are the same holds.
+func samePinReadiness(all []*schedInput, a, b map[string]map[string]int) bool {
+	for _, in := range all {
+		if in == nil || in.init.InFlight {
+			continue
+		}
+		for pod := range in.init.PinnedStarts {
+			wa, oka := a[in.init.Name][pod]
+			wb, okb := b[in.init.Name][pod]
+			if oka != okb || wa != wb {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // anyPinned reports whether any new work carries a hand-placed start.

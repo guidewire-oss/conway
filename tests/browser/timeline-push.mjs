@@ -49,7 +49,8 @@ try {
   await chooseUpdate(page, 'Drag work and see what moves');
   await page.locator('[data-announcement-action="timeline-push-preview-v1"]').click();
   await page.locator('#view-timeline[aria-pressed=true]').waitFor();
-  await page.locator('#tl-by-pod').click();
+  // The announcement advertises placing work by team, so it opens that view.
+  await page.locator('#tl-by-pod[aria-pressed=true]').waitFor();
   await bar('Search relevance', 'Atlas').waitFor();
   assert.equal(await startOf('Checkout redesign', 'Atlas'), 0);
   assert.equal(await startOf('Search relevance', 'Atlas'), 6, 'the second initiative waits behind the first');
@@ -60,9 +61,11 @@ try {
   await note.getByText(moved, { exact: false }).waitFor();
   assert.match(await note.textContent(), /^Search relevance · Atlas: Start week 6 → 2/);
   const before = await page.evaluate(async (id) => {
-    const r = await fetch(`/api/plan/${id}`, { headers: { Authorization: `Bearer ${localStorage.getItem('conway.token') || sessionStorage.getItem('conway.token') || ''}` } });
-    return r.ok ? JSON.stringify((await r.json()).initiatives) : '';
+    const r = await fetch(`/api/plan/${id}`, { headers: { Authorization: `Bearer ${localStorage.getItem('conway_token') || ''}` } });
+    if (!r.ok) throw new Error(`could not read the plan: ${r.status}`);
+    return JSON.stringify(await r.json());
   }, plan);
+  assert.ok(before.includes('Search relevance'), 'the plan was read');
   assert.ok(!before.includes('pinnedStarts'), 'the preview saved nothing');
 
   // AC 1.1 and 1.2: release. The placed slice keeps week 2 and the

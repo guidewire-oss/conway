@@ -823,11 +823,6 @@ func (s *server) savePlanScheduling(w http.ResponseWriter, r *http.Request, p *d
 	writeJSON(w, map[string]any{"ok": true, "scheduling": sp})
 }
 
-// editPlanInitiatives edits the sequencing attributes of one or more initiatives
-// in place (§8). It is the in-app half of §10 Q9's two entry points; the other is
-// the uploaded sheet, which wins for the initiatives it names.
-//
-// A rejected value saves nothing at all, per AC 2.4.
 // editFocus names the slice a timeline gesture is about, so the impact can
 // say whether it landed on the week the planner asked for.
 type editFocus struct {
@@ -842,11 +837,17 @@ func (s *server) editPlanInitiatives(w http.ResponseWriter, r *http.Request, p *
 
 // planEditImpact is the dry run behind the timeline's drag preview: the same
 // validation and the same impact as a save, and nothing is written
-// (specs/036-direct-plan-editing.md:210).
+// (specs/036-direct-plan-editing.md:211).
 func (s *server) planEditImpact(w http.ResponseWriter, r *http.Request, p *db.PlanRow) {
 	s.applyPlanInitiativeEdits(w, r, p, false)
 }
 
+// applyPlanInitiativeEdits edits the sequencing attributes of one or more
+// initiatives in place (§8). It is the in-app half of §10 Q9's two entry points;
+// the other is the uploaded sheet, which wins for the initiatives it names.
+// With save false it validates and reports the impact and writes nothing.
+//
+// A rejected value saves nothing at all, per AC 2.4.
 func (s *server) applyPlanInitiativeEdits(w http.ResponseWriter, r *http.Request, p *db.PlanRow, save bool) {
 	var body struct {
 		Initiatives []planning.InitiativeEdit `json:"initiatives"`
@@ -900,13 +901,21 @@ func (s *server) applyPlanInitiativeEdits(w http.ResponseWriter, r *http.Request
 	// The impact compares the schedule before the edit with the one after
 	// it, under the plan's saved assumptions: what the engine decided.
 	params := planning.Params{HorizonWeeks: p.HorizonWeeks, CapacityLoss: p.CapacityLoss}
-	before := planning.NewBaselineInputs(teams, inits, params, planScheduling(p)).Recompute()
-	after := planning.NewBaselineInputs(teams, edited, params, planScheduling(p)).Recompute()
+	// CompareEdit reads placements and commit weeks only, so the comparison
+	// of work-in-progress models that Recompute adds is left out.
+	before := planning.NewBaselineInputs(teams, inits, params, planScheduling(p)).RecomputeWith(planning.ScheduleOptions{})
+	after := planning.NewBaselineInputs(teams, edited, params, planScheduling(p)).RecomputeWith(planning.ScheduleOptions{})
 	focusPod, focusWeek := "", (*int)(nil)
 	if body.Focus != nil {
 		focusPod, focusWeek = body.Focus.Pod, body.Focus.StartWeek
 	}
-	impact := planning.CompareEdit(before, after, body.Initiatives[0].Name, focusPod, focusWeek)
+	// Every edited initiative is the edit, not its effect; the first is the
+	// one the gesture is about.
+	editedNames := make([]string, len(body.Initiatives))
+	for i, edit := range body.Initiatives {
+		editedNames[i] = edit.Name
+	}
+	impact := planning.CompareEdit(before, after, editedNames, focusPod, focusWeek)
 	if !save {
 		writeJSON(w, map[string]any{"impact": impact})
 		return

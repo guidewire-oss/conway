@@ -98,7 +98,7 @@ dragging: a vertical drag chooses a track, and only on the By team view.
 
 > Given a slice is placed in a week before its dependencies finish
 > When the schedule recomputes
-> Then the slice starts when its dependencies are ready, and those dependencies are scheduled no later than they were
+> Then the slice starts when its dependencies are ready, and this placement does not move those dependencies later (Decision 2 covers the exception when another placement does)
 
 **AC 1.4: Two placements that collide resolve by priority**
 
@@ -218,7 +218,7 @@ dragging: a vertical drag chooses a track, and only on the By team view.
 | FR-012 | Dragging an initiative row in the By initiative view MUST renumber stated priority and put the planner's order in force (increment 2) | MUST |
 | FR-013 | A restore point of the plan's inputs MUST be taken before the first edit of a session and survive a reload (increment 3) | MUST |
 | FR-014 | A save MUST be refused when the plan changed since it was loaded (increment 3) | MUST |
-| FR-015 | Every drag gesture MUST have a keyboard and form equivalent (increment 3; the inspector's start, estimate and lane fields cover moves and resizes today) | SHOULD |
+| FR-015 | Every drag gesture SHOULD have a keyboard and form equivalent (increment 3; the inspector's start, estimate and lane fields cover moves and resizes today) | SHOULD |
 
 ---
 
@@ -315,7 +315,10 @@ needs and push it later, which delays the slice it was meant to help.
 
 **Decision:** Schedule once without reservations to learn when each pinned
 slice is ready, then schedule again with each reservation starting at the
-later of its pin and that week.
+later of its pin and that week. Reservations can move a predecessor, which
+changes when a pinned slice is ready, so the schedule repeats from the
+readiness it produced until the reservations start where the slices were
+ready (at most six passes).
 
 **Alternatives considered:**
 - Reserve at the pin regardless: rejected, an existing test caught it delaying
@@ -323,10 +326,12 @@ later of its pin and that week.
 - Release a reservation while predecessors are placed: rejected, it needs the
   dependency graph inside the calendar bookkeeping for the same result.
 
-**Consequences:** Plans with pins schedule twice. Plans without pins are
-untouched. The readiness is read from a schedule without reservations, so
-another placement can still move a predecessor later; the slice then starts
-when ready and its reservation is partly unused.
+**Consequences:** Plans with pins schedule at least twice. Plans without pins
+are untouched. A slice's own reservation does not delay its predecessors once
+the passes settle. Another placement can still move a predecessor later than
+it was before that placement; the slice then starts when its predecessor
+finishes. A plan whose reservations have not settled after six passes keeps
+the last schedule.
 
 ### Decision 3: Priority decides between two placements
 

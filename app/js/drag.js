@@ -169,10 +169,11 @@ export function attachDrag(root, { onPin, onResize, onPreview, onProbe, probeDel
         if (!Number.isFinite(effort)) return null; // cannot be shorter than one week
         return { kind: 'resize', effort };
       }
-      return {
-        kind: 'pin', lane: laneOrigin, laneDelta,
-        startWeek: weekDelta ? Math.max(0, Number(bar.dataset.startWeek || 0) + weekDelta) : null,
-      };
+      // A move that leaves the start where it is (a track change alone, or a
+      // push left from week 0) sends no start, so it does not place the week.
+      const curStart = Number(bar.dataset.startWeek || 0);
+      const nextStart = Math.max(0, curStart + weekDelta);
+      return { kind: 'pin', lane: laneOrigin, laneDelta, startWeek: nextStart === curStart ? null : nextStart };
     };
     const probe = (dx, dy) => {
       if (!onProbe) return;
@@ -308,7 +309,7 @@ export function attachDrag(root, { onPin, onResize, onPreview, onProbe, probeDel
 // timelineEditFor turns a timeline gesture into the initiative edit it saves
 // and the slice it is about. The drag preview and the save both use it, so the
 // effect shown before release is the effect of the edit that is then saved
-// (specs/036-direct-plan-editing.md:210).
+// (specs/036-direct-plan-editing.md:213).
 export function timelineEditFor(it, pod, gesture) {
   const edit = { name: it.name };
   const focus = { pod };

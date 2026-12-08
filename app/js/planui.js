@@ -39,7 +39,7 @@ function syncSampleControls() {
   const pending = pendingPlanSamples.has(current?.id);
   root?.querySelectorAll('#plan-init-sample,#plan-roster-sel').forEach(el => { el.disabled = pending; });
 }
-let pendingPlanDestination = '';
+let pendingPlanDestination = '', pendingPlanLens = '';
 const planDestinations = { setup: 'plan setup', order: 'Plan commitments', timeline: 'Timeline', ready: 'Next work', execution: 'Review execution', assistant: 'Planning assistant', forecast: 'Forecasts', history: 'History', 'linked-sheets': 'Linked Google Sheets' };
 function pendingDestinationHTML() {
   return pendingPlanDestination ? `<p data-pending-destination role="status">${current ? 'Complete this plan’s inputs' : 'Choose a plan'} to open ${esc(planDestinations[pendingPlanDestination])}. <button class="btn btn-secondary" type="button" data-cancel-destination>Cancel</button></p>` : '';
@@ -50,9 +50,11 @@ function wirePendingDestination() {
     root.querySelector('[data-pending-destination]')?.remove();
   });
 }
-export async function openPlanDestination(destination) {
+// opts.lens opens the timeline grouped that way ('pod' is By team).
+export async function openPlanDestination(destination, opts = {}) {
   if (!Object.hasOwn(planDestinations, destination)) return false;
   pendingPlanDestination = destination;
+  pendingPlanLens = destination === 'timeline' && opts.lens === 'pod' ? 'pod' : '';
   document.querySelector('.tab[data-view="plan"]')?.click();
   return resumePlanDestination();
 }
@@ -80,6 +82,7 @@ async function resumePlanDestination() {
     root.querySelector('[data-pending-destination]')?.remove();
     return !!setup;
   }
+  if (pendingPlanLens) { current.tlLens = pendingPlanLens; pendingPlanLens = ''; }
   setView(destination);
   if (!document.getElementById('plan-dash')) return false;
   pendingPlanDestination = '';
@@ -183,7 +186,7 @@ function planNotice(message, error = false) {
 }
 async function req(path, opts = {}) {
   const method = opts.method || 'GET';
-  const write = method !== 'GET' && !/\/(schedule(?:\/remedies)?|simulate|compare(?:-to\/[^/]+)?|preview|assistant|forecast)$/.test(path);
+  const write = method !== 'GET' && !/\/(schedule(?:\/remedies)?|simulate|compare(?:-to\/[^/]+)?|preview|impact|assistant|forecast)$/.test(path);
   const planId = current?.id;
   if (write) planNotice('Saving…');
   try {
@@ -1508,12 +1511,13 @@ async function renderTimeline() {
       onProbe: async (initiative, pod, gesture) => {
         const it = (current?.initiatives || []).find((i) => i.name === initiative);
         if (!it || timelineMutationPending) return '';
-        const forPlan = current.id;
+        const forPlan = current.id, atEpoch = orderEpoch;
         const { edit, focus } = timelineEditFor(it, pod, gesture);
         const r = await req('/api/plan/' + forPlan + '/initiatives/impact', {
           method: 'POST', body: JSON.stringify({ initiatives: [edit], focus }),
         });
-        if (!r || current?.id !== forPlan) return '';
+        // An answer worked out from inputs that have since changed is dropped.
+        if (!r || current?.id !== forPlan || orderEpoch !== atEpoch) return '';
         // Only a refusal the save would repeat is worth saying. Any other
         // failure leaves the plain preview: the effect is advice, and the
         // release still saves or reports on its own.

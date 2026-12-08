@@ -29,7 +29,7 @@ var _ = Describe("CompareEdit", func() {
 		after := base()
 		after[1].PinnedStarts = map[string]int{"Pod": 2}
 
-		impact := CompareEdit(schedule(before), schedule(after), "Mover", "Pod", week(2))
+		impact := CompareEdit(schedule(before), schedule(after), []string{"Mover"}, "Pod", week(2))
 
 		Expect(*impact.LandedStart).To(Equal(2))
 		Expect(impact.HeldBy).To(BeEmpty())
@@ -49,7 +49,7 @@ var _ = Describe("CompareEdit", func() {
 		after[1].AfterInitiatives = []string{"Holder"}
 		after[1].PinnedStarts = map[string]int{"Pod": 2}
 
-		impact := CompareEdit(schedule(before), schedule(after), "Mover", "Pod", week(2))
+		impact := CompareEdit(schedule(before), schedule(after), []string{"Mover"}, "Pod", week(2))
 
 		Expect(*impact.LandedStart).To(Equal(12))
 		Expect(impact.Moved).To(BeEmpty())
@@ -61,7 +61,7 @@ var _ = Describe("CompareEdit", func() {
 		after := base()
 		after[2].PinnedStarts = map[string]int{"Other": 3}
 
-		impact := CompareEdit(schedule(before), schedule(after), "Elsewhere", "Other", week(3))
+		impact := CompareEdit(schedule(before), schedule(after), []string{"Elsewhere"}, "Other", week(3))
 
 		Expect(impact.Moved).To(BeEmpty())
 		Expect(impact.Summary).To(Equal("Elsewhere commits 3 weeks later."))
@@ -74,7 +74,7 @@ var _ = Describe("CompareEdit", func() {
 		after[0], after[1] = after[1], after[0]
 		after[0].Work = work(9)
 
-		impact := CompareEdit(schedule(before), schedule(after), "Mover", "", nil)
+		impact := CompareEdit(schedule(before), schedule(after), []string{"Mover"}, "", nil)
 
 		Expect(impact.LandedStart).To(BeNil())
 		Expect(impact.Moved).To(HaveLen(1))
@@ -89,7 +89,46 @@ var _ = Describe("CompareEdit", func() {
 		Expect(impact.summarise()).To(Equal("A commits 2 weeks later. B commits 1 week later. C commits 1 week earlier. 2 more commit dates change."))
 	})
 
+	It("counts one hidden commit date in the singular", func() {
+		impact := EditImpact{Commits: []CommitChange{
+			{Initiative: "A", FromWeek: 1, ToWeek: 3}, {Initiative: "B", FromWeek: 1, ToWeek: 2},
+			{Initiative: "C", FromWeek: 4, ToWeek: 3}, {Initiative: "D", FromWeek: 1, ToWeek: 2}}}
+		Expect(impact.summarise()).To(HaveSuffix("1 more commit date changes."))
+	})
+
+	// Work the period cannot hold has no weeks; its zero commit week is not
+	// an earlier date.
+	It("says work left the period instead of reading it as an earlier commit", func() {
+		before := &Schedule{Initiatives: []ScheduledInitiative{
+			{Name: "Mover", CommitWeek: 4, Verdict: verdictOnTime},
+			{Name: "Pushed", CommitWeek: 9, Verdict: verdictOnTime, Slices: []WorkSlice{{Pod: "Pod", StartWeek: 5, FinishWeek: 9}}},
+			{Name: "Back", Verdict: verdictBeyondHorizon}}}
+		after := &Schedule{Initiatives: []ScheduledInitiative{
+			{Name: "Mover", CommitWeek: 4, Verdict: verdictOnTime},
+			{Name: "Pushed", Verdict: verdictBeyondHorizon},
+			{Name: "Back", CommitWeek: 7, Verdict: verdictOnTime}}}
+
+		impact := CompareEdit(before, after, []string{"Mover"}, "", nil)
+
+		Expect(impact.Commits).To(HaveLen(2))
+		Expect(impact.Commits[0]).To(Equal(CommitChange{Initiative: "Pushed", FromWeek: 9, LeavesPeriod: true}))
+		Expect(impact.Commits[1]).To(Equal(CommitChange{Initiative: "Back", ToWeek: 7, EntersPeriod: true}))
+		Expect(impact.Summary).To(Equal("Pushed no longer fits in the period. Back now fits in the period."))
+	})
+
+	It("leaves every edited initiative out of the work an edit moved", func() {
+		before := base()
+		after := base()
+		after[0].Work = work(8)
+		after[1].Work = work(9)
+
+		impact := CompareEdit(schedule(before), schedule(after), []string{"Holder", "Mover"}, "", nil)
+
+		Expect(impact.Initiative).To(Equal("Holder"))
+		Expect(impact.Moved).To(BeEmpty(), "Mover moved, and Mover is part of the edit")
+	})
+
 	It("answers without a schedule to compare", func() {
-		Expect(CompareEdit(nil, nil, "Mover", "Pod", nil).Summary).To(ContainSubstring("could not be worked out"))
+		Expect(CompareEdit(nil, nil, []string{"Mover"}, "Pod", nil).Summary).To(ContainSubstring("could not be worked out"))
 	})
 })
