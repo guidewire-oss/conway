@@ -113,6 +113,8 @@ func (s *server) handleSnapshotItem(w http.ResponseWriter, r *http.Request, c au
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
+		// #nosec G705 -- body is a stored JSON document sent as application/json; a
+		// browser does not render it as HTML.
 		w.Write(body)
 	case action == "wip" && r.Method == http.MethodGet:
 		s.handleWip(w, r, id)

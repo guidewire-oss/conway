@@ -499,3 +499,55 @@ versions for no added fix.
 
 *Cost:* The pin must be raised again whenever the scan reports a new advisory;
 until then every pull request fails that job.
+
+## Decision 21
+
+**Build on Go 1.27 and move the linters and scanners that depend on it.**
+
+*Context:* The maintainer asked on 2026-12-07 to move to the latest Go release.
+Go 1.27.4 was the current stable release at <https://go.dev/dl/?mode=json> that
+day. Three pinned tools do not run under Go 1.27: golangci-lint v2.12.2
+(built with Go 1.26) and govulncheck v1.1.4 crash, and gosec v2.22.5 cannot
+load packages. gosec v2.27.1, v2.28.0 and v2.29.0 fail the same way.
+
+*Decision:* Declare Go 1.27.4 in `go.mod`, `go-pack.yml`, the `Dockerfile` and
+`factory.yaml`. Pin golangci-lint v2.15.0, govulncheck v1.10.0 and gosec
+v2.30.0, each the current release on that day. gosec v2.30.0 has rules the old
+version lacked and reported four findings in existing code; each is annotated
+`#nosec` with its reason where it occurs, because none is a defect: a cookie
+whose Secure flag follows the scheme of the configured public URL, a JSON
+document served as JSON, an upload already bounded by a size-limited reader, and a key
+read from an operator's file.
+
+*Rejected:* Keeping Go 1.26.11 with the older tools cleared the advisories but
+was not the release asked for. Changing the cookie to always set Secure would
+break sign-in wherever the public URL is plain HTTP, local development
+included. Refusing a plain-HTTP public URL outside localhost is a change to
+sign-in behaviour and has its own entry, Decision 22.
+
+*Cost:* Five places now move together: the four Go declarations and the tool
+pins. A newer gosec may flag more existing code on its next upgrade.
+
+## Decision 22
+
+**Do not run SSO behind a plain-HTTP public URL, except on this machine.**
+
+*Context:* The SSO sign-in state cookie is marked Secure exactly when
+`CONWAY_PUBLIC_URL` is https. With a plain-HTTP URL on a reachable host the
+authorization code and that cookie cross the network in the clear, and Conway
+started SSO anyway. A review of the scanner suppression on that cookie raised
+it, and the maintainer decided on 2026-12-08 to refuse such a configuration.
+
+*Decision:* At startup, accept an https public URL, and accept http only for a
+loopback host: `localhost`, a `*.localhost` name, `127.0.0.0/8` or `::1`. For
+any other public URL, do not start SSO, log an error naming the URL, and keep
+password login available. The rule is checked before the identity provider is
+contacted.
+
+*Rejected:* Failing server startup would take password login down with a
+mis-set URL. Always marking the cookie Secure would break local development,
+where the browser would not send it back. Trusting private address ranges
+would treat a shared network as if it were the machine itself.
+
+*Cost:* A deployment that ran SSO over plain HTTP loses the SSO button on
+upgrade until it is put behind TLS; the log and the SSO guide say why.

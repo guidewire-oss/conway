@@ -42,6 +42,8 @@ const oidcStateCookie = "conway_oidc_state"
 // (with a log line) when SSO is not configured or discovery fails — the server
 // then runs with password login only rather than refusing to boot.
 func buildOIDC(ctx context.Context, publicURL string) *oidc.Provider {
+	// One value is both checked and used for the redirect URI.
+	publicURL = strings.TrimSpace(publicURL)
 	issuer := os.Getenv("CONWAY_OIDC_ISSUER")
 	clientID := os.Getenv("CONWAY_OIDC_CLIENT_ID")
 	if issuer == "" || clientID == "" {
@@ -60,6 +62,12 @@ func buildOIDC(ctx context.Context, publicURL string) *oidc.Provider {
 	}
 	if len(cfg.RoleMap) == 0 {
 		log.Warn().Msg("CONWAY_OIDC_ROLE_MAP is empty — no SSO user can be granted a role; SSO disabled")
+		return nil
+	}
+	// Refused before discovery: SSO behind a plain-HTTP public URL would send
+	// the authorization code and the state cookie in the clear (Decision 22).
+	if err := oidc.CheckPublicURL(publicURL); err != nil {
+		log.Error().Err(err).Msg("SSO disabled, password login still works")
 		return nil
 	}
 	// Bound discovery so an unreachable IdP can't hang server startup (go-oidc
@@ -211,6 +219,12 @@ func (s *server) oidcCookieSecure() bool {
 }
 
 func (s *server) stateCookie(value string, maxAge int) *http.Cookie {
+	// #nosec G124 -- HttpOnly and SameSite=Lax are always set. Secure follows
+	// the scheme of the configured public URL (oidcCookieSecure): always set
+	// over https. It is off only for http on a loopback host, where a Secure
+	// cookie would not be sent back and nothing leaves the machine. buildOIDC
+	// refuses every other plain-HTTP public URL (oidc.CheckPublicURL), so SSO
+	// never runs with this cookie unprotected on a network.
 	return &http.Cookie{
 		Name:     oidcStateCookie,
 		Value:    value,
