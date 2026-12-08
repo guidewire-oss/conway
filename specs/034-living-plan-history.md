@@ -248,6 +248,16 @@ support.
 
 ### Entities
 
+**Plan** (one added field)
+- inputsChangedAt: unix seconds — when teams, initiatives, scheduling settings,
+  period length or capacity loss last changed. Day boundaries for checkpoints
+  are read from this field, never from the plan's general update time, which
+  site edits and unchanged saves also move (AC 1.3).
+  - Existing plans start with their update time; a plan created populated (a
+    scenario copy) starts with its creation time.
+  - It moves only when an input changes, and never backwards: a late-arriving
+    save carrying an older time leaves it where it is.
+
 **PlanCheckpoint**
 - id: integer — identity within the checkpoint table
 - planId: text — owning plan

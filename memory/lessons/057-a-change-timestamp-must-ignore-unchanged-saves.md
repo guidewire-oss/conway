@@ -12,10 +12,13 @@ state with it. A general `updated_at` answers "was this row touched", not "did
 the thing I am versioning change".
 
 A new tracking column also needs a value on every INSERT path, not only a
-backfill. A scenario copy inserts a populated row; with the column default of 0
-its first edit looked a day later than the epoch and produced a checkpoint dated
-1970. The trigger now sets the column on insert. An independent review found
-this; the specs written from the author's own picture of the write paths did not.
+backfill. In the draft before review, a scenario copy inserted a populated row
+that took the column default of 0, so its first edit looked a day later than
+the epoch and would have produced a checkpoint dated 1970. That never shipped:
+the trigger now sets the column on insert and falls back to `updated_at` when
+it reads 0, so a 1970 checkpoint today would point somewhere else. An
+independent review found the gap; the specs written from the author's own
+picture of the write paths did not.
 
 A trigger was chosen over a Go helper because seven statements in three files
 update plan inputs; the trigger also detects unchanged saves for free with
@@ -24,5 +27,5 @@ update plan inputs; the trigger also detects unchanged saves for free with
 Provenance: observed 2026-11-18 while writing the integration spec "ignores
 unchanged saves and site edits without losing the earlier state" in
 `server/planhistory_integration_test.go`; the rule is recorded in
-`specs/034-living-plan-history.md:326` and implemented in
+`specs/034-living-plan-history.md:336` and implemented in
 `server/db/migrations/0031_plan_checkpoints.sql`.

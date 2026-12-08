@@ -649,7 +649,10 @@ function renderHistory() {
   if (!host || !plan) return;
   disposeHistory?.();
   if (plan.isDraft) { host.innerHTML = '<p class="alert alert-warning">Save or discard the upload preview before comparing saved history.</p>'; return; }
-  disposeHistory = mountPlanHistory(host, { plan, request: req, live: () => current === plan && view() === 'history' && !root.hidden && root.closest('.view')?.classList.contains('active') });
+  // Not tied to the Plan tab being in front: a reply that lands while the
+  // manager is on another tab must still render, or returning would find
+  // "Loading history…" with nothing left to replace it.
+  disposeHistory = mountPlanHistory(host, { plan, request: req, live: () => current === plan && view() === 'history' && !root.hidden });
   window.dispatchEvent(new CustomEvent('conway:feature-opened', { detail: { action: 'history' } }));
 }
 

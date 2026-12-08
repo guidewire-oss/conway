@@ -83,6 +83,14 @@ try {
   await page.locator('[data-history-run]').click();
   await ready();
 
+  // A reply that lands while another top-level tab is in front still renders.
+  await page.reload();
+  await page.locator('.tab[data-view="home"]').click();
+  await page.locator('#plan-btn').click();
+  await page.locator('.tab[data-view="plan"]').click();
+  await ready();
+  assert.equal(await from.locator('option').count(), 3);
+
   // No horizontal page scroll on a phone (NFR-004).
   await page.setViewportSize({ width: 360, height: 800 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
@@ -97,9 +105,9 @@ try {
   const saved = page.waitForResponse((r) => r.url() === `${base}/api/plan/${plan}` && r.request().method() === 'PATCH' && r.ok());
   await page.locator('#plan-save').click();
   await saved;
-  await page.locator('#plan-save-status').getByText('Changes saved.', { exact: false }).waitFor();
-  await page.locator('#view-order').click();
-  await page.locator('#view-history').click();
+  // The save reloads the plan and remounts History. Wait for what the reload
+  // must produce, not for a status line the reload replaces.
+  await page.locator('#history-from option').nth(3).waitFor({ state: 'attached' });
   await ready();
   assert.equal(await from.locator('option').count(), 4, 'the edit preserved the earlier state');
   assert.match(await result.textContent(), /Plan settings \(1\)/);

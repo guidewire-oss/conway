@@ -149,6 +149,33 @@ var _ = Describe("ComparePlanInputs", func() {
 		))
 	})
 
+	// AC 3.4: wording rounds to a tenth of a percent; the stored value does not.
+	It("reports a fraction that changed by less than its wording shows", func() {
+		to := after()
+		to.Params.CapacityLoss = 0.1002 // from 0.1: both read "10%"
+		initiative(&to, "Telemetry GA").KitPct = 0.5004
+		from := after()
+		initiative(&from, "Telemetry GA").KitPct = 0.5001
+
+		c := ComparePlanInputs(from, to)
+
+		Expect(c.Settings).To(ContainElement(FieldChange{Kind: ChangeOther, From: "capacity-loss: 0.1", To: "capacity-loss: 0.1002"}))
+		Expect(changeFor(c, "Telemetry GA").Changes).To(ContainElement(
+			FieldChange{Kind: ChangeOther, From: "readiness: 0.5001", To: "readiness: 0.5004"}))
+	})
+
+	It("reports a work entry that differs although the team takes no part", func() {
+		a := Initiative{Name: "X", Tier: 1, Work: map[string]TeamWork{"Atlas": {DependsOn: []string{"Beacon"}}}}
+		b := Initiative{Name: "X", Tier: 2, Work: map[string]TeamWork{"Atlas": {}}}
+
+		got := initiativeChanges(a, b)
+
+		Expect(got).To(ContainElements(
+			FieldChange{Kind: ChangeTier, From: "T1", To: "T2"},
+			FieldChange{Kind: ChangeOther, Team: "Atlas", From: "earlier value", To: "changed"},
+		))
+	})
+
 	// AC 2.4
 	It("itemises a changed team and a changed plan setting", func() {
 		to := after()
@@ -195,6 +222,13 @@ var _ = Describe("ComparePlanInputs", func() {
 		Expect(got.To.Scheduled).To(BeTrue())
 		Expect(got.From.CommitDate).NotTo(BeEmpty())
 		Expect(got.To.CommitDate > got.From.CommitDate).To(BeTrue(), "ISO dates order as text")
+		// The start is part of the position at both points, as a week and a date.
+		for _, at := range []SchedulePosition{got.From, got.To} {
+			Expect(at.StartWeek).NotTo(BeNil())
+			Expect(*at.StartWeek).To(BeNumerically("<=", *at.CommitWeek))
+			Expect(at.StartDate).To(MatchRegexp(`^\d{4}-\d{2}-\d{2}$`))
+			Expect(at.StartDate <= at.CommitDate).To(BeTrue())
+		}
 		Expect(got.Movement).To(Equal(MovementLater))
 		Expect(*got.CommitShiftDays).To(Equal(7 * (*got.To.CommitWeek - *got.From.CommitWeek)))
 		Expect(c.Summary.MovedLater).To(BeNumerically(">=", 1))

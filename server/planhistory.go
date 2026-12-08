@@ -1,6 +1,6 @@
 package main
 
-// Plan history (specs/034-living-plan-history.md:271): one ordered list of the
+// Plan history (specs/034-living-plan-history.md:281): one ordered list of the
 // working plan, automatic checkpoints and saved agreements, and a comparison
 // between any two of them. Read-only: nothing here writes (FR-014).
 

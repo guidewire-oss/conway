@@ -1,5 +1,5 @@
 -- +goose Up
--- specs/034-living-plan-history.md:348 — automatic plan history.
+-- specs/034-living-plan-history.md:358 — automatic plan history.
 --
 -- A checkpoint is the plan's inputs as they stood before the first input change
 -- of a later UTC day. The trigger writes it, not the application: every
@@ -52,7 +52,8 @@ BEGIN
 
   IF NEW.teams IS DISTINCT FROM OLD.teams
      OR NEW.initiatives IS DISTINCT FROM OLD.initiatives
-     OR plan_scheduling_inputs(NEW.scheduling) IS DISTINCT FROM plan_scheduling_inputs(OLD.scheduling)
+     -- An unset policy and an empty one are the same policy.
+     OR plan_scheduling_inputs(COALESCE(NEW.scheduling, '{}'::jsonb)) IS DISTINCT FROM plan_scheduling_inputs(COALESCE(OLD.scheduling, '{}'::jsonb))
      OR NEW.horizon_weeks IS DISTINCT FROM OLD.horizon_weeks
      OR NEW.capacity_loss IS DISTINCT FROM OLD.capacity_loss
   THEN

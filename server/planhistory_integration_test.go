@@ -227,6 +227,22 @@ var _ = Describe("living plan history", Label("database"), func() {
 			Expect(rows[0].CapturedAt).To(Equal(day(2)+500), "dated by the latest change, not the late arrival")
 		})
 
+		// A plan saved before the policy column was ever written has no policy;
+		// writing the empty policy is not a change.
+		It("treats an unset scheduling policy and an empty one as the same", func() {
+			bare := db.PlanRow{ID: newID(), Owner: owner.Sub, Name: "No policy yet", HorizonWeeks: 26, CapacityLoss: 0.1, CreatedAt: day(0), UpdatedAt: day(0)}
+			Expect(database.CreatePlan(bare)).To(Succeed())
+			DeferCleanup(func() { _ = database.DeletePlan(bare.ID) })
+			Expect(database.SavePlanTeams(bare.ID, teams(2), day(0)+10)).To(Succeed())
+			Expect(database.SavePlanInitiatives(bare.ID, initiatives(4, 1), day(0)+20)).To(Succeed())
+
+			Expect(database.SavePlanScheduling(bare.ID, []byte(`{}`), day(1)+5)).To(Succeed())
+
+			rows, err := database.ListCheckpoints(bare.ID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(rows).To(BeEmpty())
+		})
+
 		It("keeps one checkpoint per day across several days", func() {
 			Expect(database.SavePlanInitiatives(plan.ID, initiatives(9, 1), day(1)+5)).To(Succeed())
 			Expect(database.SavePlanInitiatives(plan.ID, initiatives(9, 2), day(4)+5)).To(Succeed())

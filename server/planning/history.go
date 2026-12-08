@@ -421,6 +421,21 @@ func pinsText(starts, lanes map[string]int) string {
 	return listText(parts)
 }
 
+// addFraction is add for values worded with rounding. Two different stored
+// values that read the same are still reported, as an unclassified change
+// naming the field, so a small edit cannot pass as no change (AC 3.4).
+func addFraction(cs *[]FieldChange, kind, team string, from, to float64, word func(float64) string) {
+	if from == to {
+		return
+	}
+	if a, b := word(from), word(to); a != b {
+		*cs = append(*cs, FieldChange{Kind: kind, Team: team, From: a, To: b})
+		return
+	}
+	*cs = append(*cs, FieldChange{Kind: ChangeOther, Team: team,
+		From: kind + ": " + trimFloat(from), To: kind + ": " + trimFloat(to)})
+}
+
 func add(cs *[]FieldChange, kind, team, from, to string) {
 	if from != to {
 		*cs = append(*cs, FieldChange{Kind: kind, Team: team, From: from, To: to})
@@ -451,9 +466,9 @@ func initiativeChanges(a, b Initiative) []FieldChange {
 	add(&cs, ChangeCostOfDelay, "", trimFloat(a.CostOfDelayPerWeek), trimFloat(b.CostOfDelayPerWeek))
 	add(&cs, ChangeEarliestStart, "", orNone(a.EarliestStart), orNone(b.EarliestStart))
 	add(&cs, ChangeAfter, "", listText(a.AfterInitiatives), listText(b.AfterInitiatives))
-	add(&cs, ChangeReadiness, "", pctText(a.KitPct), pctText(b.KitPct))
+	addFraction(&cs, ChangeReadiness, "", a.KitPct, b.KitPct, pctText)
 	add(&cs, ChangeInFlight, "", yesNo(a.InFlight), yesNo(b.InFlight))
-	add(&cs, ChangeProgress, "", pctText(a.ProgressPct), pctText(b.ProgressPct))
+	addFraction(&cs, ChangeProgress, "", a.ProgressPct, b.ProgressPct, pctText)
 
 	teams := map[string]bool{}
 	for t := range a.Work {
@@ -492,6 +507,12 @@ func initiativeChanges(a, b Initiative) []FieldChange {
 				cs = append(cs, FieldChange{Kind: ChangeOther, Team: t, From: "estimate detail", To: "changed"})
 			}
 			if len(cs) == before && !sameJSON(wa, wb) {
+				cs = append(cs, FieldChange{Kind: ChangeOther, Team: t, From: "earlier value", To: "changed"})
+			}
+		default:
+			// Neither side counts as taking part, but the stored entries differ
+			// (a dependency note on a team with no work, for example).
+			if !sameJSON(wa, wb) {
 				cs = append(cs, FieldChange{Kind: ChangeOther, Team: t, From: "earlier value", To: "changed"})
 			}
 		}
@@ -588,7 +609,7 @@ func teamChanges(from, to []Team) []TeamChange {
 		add(&cs, ChangeDevelopers, "", strconv.Itoa(old.Devs), strconv.Itoa(t.Devs))
 		add(&cs, ChangePairing, "", yesNo(old.Pairs), yesNo(t.Pairs))
 		add(&cs, ChangeTracks, "", trackOverride(old.Tracks), trackOverride(t.Tracks))
-		add(&cs, ChangeCapacityLoss, "", teamLoss(old.CapacityLoss), teamLoss(t.CapacityLoss))
+		addFraction(&cs, ChangeCapacityLoss, "", old.CapacityLoss, t.CapacityLoss, teamLoss)
 		add(&cs, ChangeSite, "", orNone(old.Site), orNone(t.Site))
 		add(&cs, ChangeTimezone, "", orNone(old.Timezone), orNone(t.Timezone))
 		cs = append(cs, unnamedChanges(old, t, namedTeamFields)...)
@@ -635,7 +656,7 @@ var presentationSettings = map[string]bool{
 func settingChanges(from, to BaselineInputs) []FieldChange {
 	cs := []FieldChange{}
 	add(&cs, ChangePeriodLength, "", trimFloat(from.Params.HorizonWeeks)+" weeks", trimFloat(to.Params.HorizonWeeks)+" weeks")
-	add(&cs, ChangeCapacityLoss, "", pctText(from.Params.CapacityLoss), pctText(to.Params.CapacityLoss))
+	addFraction(&cs, ChangeCapacityLoss, "", from.Params.CapacityLoss, to.Params.CapacityLoss, pctText)
 
 	a, b := jsonObject(from.Scheduling), jsonObject(to.Scheduling)
 	keys := map[string]bool{}
