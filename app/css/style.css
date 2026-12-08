@@ -596,6 +596,10 @@ table.sortable thead th.sort-desc::after { content: " ▼"; font-size: 9px; opac
 .tl-bar[data-draggable="1"] { touch-action: none; }
 .tl-bar[data-initiative]:active { cursor: grabbing !important; }
 .tl-bar[data-edge]:active { cursor: ew-resize !important; }
+/* Placed by hand (spec 036): the label carries the mark; the underline makes
+   placed work findable at a glance in either view. */
+.tl-bar.tl-placed { box-shadow: inset 0 -2px 0 var(--amber); }
+.tl-edit-row[data-current="1"] { border-color: var(--bs-primary, #3766ba); }
 /* Edge handles (spec 036): a bar that can be resized shows a grip on each
    edge when it is pointed at, focused or selected; the grip under the pointer
    fills in. A bar at week zero has no start grip: that edge cannot move. */

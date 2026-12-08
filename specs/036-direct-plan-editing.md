@@ -395,6 +395,24 @@ every team's slice at once, which hides which team's dates changed and cannot
 express a resize. Sending planners to the By team view leaves the default view
 looking broken.
 
+### Decision 7: Both views read one description of a slice
+
+**Context:** By initiative and By team draw the same schedule, so their weeks
+agreed. What they said about a slice did not have one source: nothing marked
+hand-placed work in either view, selecting a bar marked every team's bar for
+that initiative, and applying the inspector wrote the scheduled week back as
+a placement for every team, including rows the planner had not touched.
+
+**Decision:** One function supplies a bar's start, estimate, loss rate and
+placed-by-hand mark to both views. A placed slice carries a mark in its label
+and the week asked for in its title. Selection is one slice, kept when the
+view changes. The inspector places only the rows whose week or lane the
+planner changed.
+
+**Alternatives considered:** Leaving the inspector as it was would let a
+planner who only changed an estimate hold every team's weeks against the rest
+of the plan without seeing why later work stopped moving.
+
 ## 12. Success Metrics
 
 | Metric | Current | Target | How to Measure |

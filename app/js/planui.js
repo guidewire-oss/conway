@@ -1337,7 +1337,7 @@ async function renderTimeline() {
     const holder = document.getElementById('tl-inspector');
     if (!holder) return;
     const si = (sched.initiatives || []).find((i) => i.name === current.selectedInitiative);
-    holder.innerHTML = timelineInspectorHTML(si, sched, { planInitiatives: current.initiatives, pinnedLanes: pinnedLanesByPod() });
+    holder.innerHTML = timelineInspectorHTML(si, sched, { planInitiatives: current.initiatives, pinnedLanes: pinnedLanesByPod(), selectedPod: current.selectedPod });
     const form = holder.querySelector('.tl-precise-edit');
     if (current.isDraft) {
       form?.querySelectorAll('input,button').forEach((el) => { el.disabled = true; });
@@ -1351,7 +1351,7 @@ async function renderTimeline() {
       try {
         const rows = [...form.querySelectorAll('.tl-edit-row')].map((row) => {
           const estimate = row.querySelector('[name="estimateWeeks"]');
-          return { pod: row.dataset.pod, startWeek: row.querySelector('[name="startWeek"]').value, lane: row.querySelector('[name="lane"]').value, ...(estimate.disabled ? {} : { estimateWeeks: estimate.value }) };
+          return { pod: row.dataset.pod, shownStart: row.dataset.shownStart, shownLane: row.dataset.shownLane, startWeek: row.querySelector('[name="startWeek"]').value, lane: row.querySelector('[name="lane"]').value, ...(estimate.disabled ? {} : { estimateWeeks: estimate.value }) };
         });
         const edit = timelineEditsFromRows(it, rows);
         const submit = form.querySelector('[type="submit"]');
@@ -1407,18 +1407,26 @@ async function renderTimeline() {
     // the lens stays readable — the wireframe is one expanded initiative.
     main.querySelectorAll(TL_SELECTABLE).forEach((el) => {
       const nameOf = (item) => item.dataset.selectInit || item.dataset.expandInit || item.dataset.initiative;
-      el.setAttribute('aria-pressed', String(nameOf(el) === current.selectedInitiative));
+      // One slice is selected, not every team's: both views mark the same
+      // bar. The team is forgotten when this view does not draw that slice.
+      const sliceBars = [...main.querySelectorAll('.tl-bar[data-initiative]')].filter((item) => item.dataset.initiative === current.selectedInitiative);
+      const pod = sliceBars.some((item) => item.dataset.pod === current.selectedPod) ? current.selectedPod : null;
+      el.setAttribute('aria-pressed', String(nameOf(el) === current.selectedInitiative && (!pod || !el.dataset.pod || el.dataset.pod === pod)));
       const select = (ev) => {
         ev.stopPropagation();
         const name = nameOf(el);
         current.selectedInitiative = name;
+        current.selectedPod = el.dataset.initiative ? el.dataset.pod : null;
+        // Selecting one team's slice opens that initiative's team rows, so
+        // the other view shows the same slice when the planner switches.
+        if (el.dataset.initiative && ((sched.initiatives || []).find((i) => i.name === name)?.slices || []).length > 1) current.tlExpand = name;
         if (el.dataset.selectInit) current.tlExpand = current.tlExpand === name ? null : name;
         // A bar that stands for several teams opens their rows, where each
         // team's slice has its own handles (specs/036-direct-plan-editing.md:83).
         if (el.dataset.expandInit) current.tlExpand = name;
         rememberPlanRoute();
         paint();
-        const focus = [...main.querySelectorAll(TL_SELECTABLE)].find((item) => nameOf(item) === name);
+        const focus = [...main.querySelectorAll(TL_SELECTABLE)].find((item) => nameOf(item) === name && (!current.selectedPod || item.dataset.pod === current.selectedPod));
         focus?.focus({ preventScroll: true });
       };
       el.addEventListener('click', select);

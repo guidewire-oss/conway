@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { attachDrag, timelineEditFor } from '../app/js/drag.js';
-import { podLanesHTML, portfolioTimelineHTML } from '../app/js/timeline.js';
+import { podLanesHTML, podLensHTML, portfolioTimelineHTML, timelineEditsFromRows } from '../app/js/timeline.js';
 
 // Spec 008 S4: edge-resize and the drag data contract. These specs stub the
 // minimum DOM surface attachDrag touches — a bar-shaped element with a
@@ -501,4 +501,50 @@ test('By initiative: work in flight keeps the move and loses the resize', () => 
 test('By initiative: without the plan at hand the bars stay read-only', () => {
   const html = portfolioTimelineHTML(editSched, {});
   assert.doesNotMatch(html, /data-initiative=|data-expand-init=/);
+});
+
+// The two views must say the same thing about the same slice (spec 036).
+const placedPlan = [
+  { name: 'Solo', work: { Atlas: { weeks: 3 } }, pinnedStarts: { Atlas: 2 } },
+  { name: 'Pair', work: { Atlas: { weeks: 2 }, Beacon: { weeks: 5 } }, pinnedStarts: { Atlas: 4 } },
+];
+const teamSched = { ...editSched, podWeeks: [
+  { pod: 'Atlas', tracks: 1, lossPct: 30, weeks: [], slices: [
+    { initiative: 'Solo', pod: 'Atlas', startWeek: 2, finishWeek: 6, remainingWeeks: 4, lanesUsed: 1 },
+    { initiative: 'Pair', pod: 'Atlas', startWeek: 6, finishWeek: 9, remainingWeeks: 3 }] },
+  { pod: 'Beacon', tracks: 1, lossPct: 10, weeks: [], slices: [{ initiative: 'Pair', pod: 'Beacon', startWeek: 0, finishWeek: 5, remainingWeeks: 5 }] },
+] };
+const sliceAttrs = (html) => Object.fromEntries([...html.matchAll(/<div class="tl-bar[^>]*data-initiative="[^>]*>/g)].map(([tag]) => {
+  const attr = (name) => tag.match(new RegExp(` data-${name}="([^"]*)"`))?.[1] ?? '';
+  return [`${attr('initiative')}|${attr('pod')}`, ['start-week', 'estimate', 'lanes', 'loss', 'placed'].map(attr).join(',')];
+}));
+
+test('both views give every slice the same start, estimate, loss and hand-placed mark', () => {
+  const byInitiative = { ...sliceAttrs(portfolioTimelineHTML(teamSched, { planInitiatives: placedPlan, expand: 'Pair' })) };
+  const byTeam = sliceAttrs(podLensHTML(teamSched, { planInitiatives: placedPlan }));
+  assert.deepEqual(Object.keys(byTeam).sort(), ['Pair|Atlas', 'Pair|Beacon', 'Solo|Atlas']);
+  assert.deepEqual(byInitiative, byTeam);
+  assert.equal(byTeam['Solo|Atlas'], '2,3,1,30,2');
+  assert.equal(byTeam['Pair|Beacon'], '0,5,1,10,', 'work nobody placed carries no mark');
+});
+
+test('a hand-placed slice is marked in text, and says so when it could not land where asked', () => {
+  for (const html of [portfolioTimelineHTML(teamSched, { planInitiatives: placedPlan, expand: 'Pair' }), podLensHTML(teamSched, { planInitiatives: placedPlan })]) {
+    assert.match(html, /title="[^"]*placed by hand at week 2"[^>]*data-initiative="Solo"[^>]*>⌖ /);
+    assert.match(html, /title="[^"]*placed by hand at week 4; starts in week 6"[^>]*data-initiative="Pair" data-pod="Atlas"/);
+    assert.match(html, /⌖ was placed by hand/);
+  }
+});
+
+test('the inspector places only the rows the planner changed', () => {
+  const pi = { name: 'Pair', work: { Atlas: { weeks: 2 }, Beacon: { weeks: 5 } }, pinnedStarts: { Atlas: 4 } };
+  const rows = [
+    { pod: 'Atlas', shownStart: '6', shownLane: '1', startWeek: '6', lane: '1', estimateWeeks: '2' },
+    { pod: 'Beacon', shownStart: '0', shownLane: '1', startWeek: '3', lane: '1', estimateWeeks: '5' },
+  ];
+  const edit = timelineEditsFromRows(pi, rows);
+  assert.deepEqual(edit.pinnedStarts, { Atlas: 4, Beacon: 3 }, 'the untouched row keeps the week it was given, not the week it landed on');
+  assert.deepEqual(edit.pinnedLanes, {});
+  const untouched = timelineEditsFromRows({ ...pi, pinnedStarts: {} }, rows.map((r) => ({ ...r, startWeek: r.shownStart })));
+  assert.deepEqual(untouched.pinnedStarts, {}, 'applying without a change places nothing');
 });

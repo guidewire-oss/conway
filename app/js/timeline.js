@@ -143,7 +143,7 @@ export function periodEndHTML(horizon, span) {
     <span class="tl-period-end-label">period end · w${w}</span></div>`;
 }
 
-function barHTML({ left, width, cls = '', label, title, initiative, pod, startWeek, lane, laneOrigin, estimate, lanes, loss, expandFor }) {
+function barHTML({ left, width, cls = '', label, title, initiative, pod, startWeek, lane, laneOrigin, estimate, lanes, loss, placed, expandFor }) {
   // tl-trunc on every bar (FR-039): the CSS clips overflow with ellipsis, and
   // the full text survives in the title. data-initiative/pod/startWeek carry
   // the drag contract (spec 008): a released drag pins that slice's start.
@@ -154,7 +154,13 @@ function barHTML({ left, width, cls = '', label, title, initiative, pod, startWe
   // A bar that stands for several teams cannot be edited as one slice: it
   // opens the team rows, where each slice can (specs/036-direct-plan-editing.md:83).
   const expand = !initiative && expandFor ? ` role="button" tabindex="0" aria-label="Show the teams working on ${esc(expandFor)}" data-expand-init="${esc(expandFor)}"` : '';
-  return `<div class="tl-bar tl-trunc ${cls}" style="${pct(left)};width:${width.toFixed(2)}%" title="${esc(title)}"${drag}${expand}>${esc(label)}</div>`;
+  // A slice placed by hand says so in both views, in text as well as colour
+  // (specs/036-direct-plan-editing.md:89): the mark leads the label and the
+  // title names the week that was asked for.
+  const isPlaced = initiative && placed !== undefined;
+  const placedAttr = isPlaced ? ` data-placed="${placed}"` : '';
+  const placedTitle = isPlaced ? ` · ${placedText(placed, startWeek)}` : '';
+  return `<div class="tl-bar tl-trunc ${cls}${isPlaced ? ' tl-placed' : ''}" style="${pct(left)};width:${width.toFixed(2)}%" title="${esc(title + placedTitle)}"${drag}${placedAttr}${expand}>${isPlaced ? `${PLACED_MARK} ` : ''}${esc(label)}</div>`;
 }
 
 // sliceEditAttrs is what a bar needs to be edited in place: the slice it
@@ -165,12 +171,22 @@ function barHTML({ left, width, cls = '', label, title, initiative, pod, startWe
 // carries no estimate (its remaining effort is progress-adjusted), and
 // neither does a phased slice, whose bar is not its whole duration: both keep
 // the move gesture and leave resizing to the inspector.
+export const PLACED_MARK = '⌖';
+
+// placedText says a slice was placed by hand, and where it landed when a
+// constraint kept it from the week that was asked for.
+export function placedText(placed, startWeek) {
+  return placed === startWeek ? `placed by hand at week ${placed}` : `placed by hand at week ${placed}; starts in week ${startWeek}`;
+}
+
 function sliceEditAttrs(sl, planInitiatives, loss) {
   const pi = (planInitiatives || []).find((item) => item.name === sl.initiative);
   const weeks = pi?.work?.[sl.pod]?.weeks;
   const estimate = pi?.inFlight || sl.phases?.length > 1 ? undefined
     : (typeof weeks === 'number' && weeks > 0) ? weeks : sl.remainingWeeks;
-  return { initiative: sl.initiative, pod: sl.pod, startWeek: sl.startWeek, estimate, lanes: sl.lanesUsed || 1, loss };
+  const pin = pi?.pinnedStarts?.[sl.pod];
+  return { initiative: sl.initiative, pod: sl.pod, startWeek: sl.startWeek, estimate, lanes: sl.lanesUsed || 1, loss,
+    placed: Number.isInteger(pin) && !pi?.inFlight ? pin : undefined };
 }
 
 // barGeom clamps a week span to the chart: work that runs past the horizon
@@ -340,7 +356,7 @@ export function portfolioTimelineHTML(sched, opts = {}) {
   const periodEnd = periodEndHTML(horizon, span);
   return `<div class="card p-3 panel-card tl-card">
     <div class="ord-head"><b>Timeline</b>
-      <span class="hint">one row per initiative · the lighter tail is the ${term('buffer', 'buffer')} · ◆ is the ${term('target', 'target')}</span></div>
+      <span class="hint">one row per initiative · the lighter tail is the ${term('buffer', 'buffer')} · ◆ is the ${term('target', 'target')} · ${PLACED_MARK} was placed by hand</span></div>
     <p class="hint mb-2">Scroll horizontally for later weeks. Drag the divider beside the labels to reveal longer names.</p>
     ${timelinePlotHTML(timeAxisHTML(span, sched.periodStart || opts.periodStart), rows + contextHTML(sched, opts, horizon, span), span, 'Initiative timeline')}
     ${calendarContextHTML(sched, opts, span)}
@@ -579,7 +595,7 @@ export function podLensHTML(sched, opts = {}) {
   }).join('');
   return `<div class="card p-3 panel-card tl-card">
     <div class="ord-head"><b>Timeline — by pod</b>
-      <span class="hint">one lane per track · idle lanes are slack, shown on purpose · ${q ? 'waterfall: earliest matching start first' : 'hottest first'}</span></div>
+      <span class="hint">one lane per track · idle lanes are slack, shown on purpose · ${q ? 'waterfall: earliest matching start first' : 'hottest first'} · ${PLACED_MARK} was placed by hand</span></div>
     <p class="hint mb-2">Scroll each chart horizontally for later weeks. Drag the divider beside the labels to adjust their width.</p>
     ${blocks}
   </div>`;
@@ -673,8 +689,10 @@ export function timelineInspectorHTML(si, sched, opts = {}) {
     const estimate = pi?.work?.[sl.pod]?.weeks;
     const packed = team ? assignLanes(displaySlices(team), team.tracks || 0, opts.pinnedLanes?.[sl.pod]) : null;
     const lane = (packed?.placement.find((p) => p.sl.initiative === si.name && p.lead)?.lane ?? opts.pinnedLanes?.[sl.pod]?.[si.name] ?? 0) + 1;
-    return `<fieldset class="tl-edit-row" data-pod="${esc(sl.pod)}"><legend>${esc(sl.pod)}</legend>
-      <p class="hint">${weekDateHTML(sl.startWeek, sched.periodStart)} to ${weekDateHTML(sl.finishWeek, sched.periodStart)} · ${sl.slackWeeks ?? 'unknown'}w slack${sl.dependsOn?.length ? ` · waits on ${sl.dependsOn.map(esc).join(', ')}` : ''}</p>
+    const pin = pi?.pinnedStarts?.[sl.pod];
+    const placedNote = Number.isInteger(pin) && !pi?.inFlight ? ` · ${PLACED_MARK} ${placedText(pin, sl.startWeek)}` : '';
+    return `<fieldset class="tl-edit-row" data-pod="${esc(sl.pod)}" data-shown-start="${sl.startWeek ?? 0}" data-shown-lane="${lane}"${opts.selectedPod === sl.pod ? ' data-current="1"' : ''}><legend>${esc(sl.pod)}</legend>
+      <p class="hint">${weekDateHTML(sl.startWeek, sched.periodStart)} to ${weekDateHTML(sl.finishWeek, sched.periodStart)} · ${sl.slackWeeks ?? 'unknown'}w slack${sl.dependsOn?.length ? ` · waits on ${sl.dependsOn.map(esc).join(', ')}` : ''}${placedNote}</p>
       <label>Start week <input class="form-control" name="startWeek" type="number" min="0" step="1" required value="${sl.startWeek ?? 0}"></label>
       <label>Estimate (weeks) <input class="form-control" name="estimateWeeks" type="number" min="0.1" step="any" ${pi?.inFlight || !Number.isFinite(estimate) ? 'disabled' : 'required'} value="${Number.isFinite(estimate) ? estimate : ''}"></label>
       <label>First lane <input class="form-control" name="lane" type="number" min="1" max="${Math.max(1, (team?.tracks || 1) - (sl.lanesUsed || 1) + 1)}" step="1" required value="${lane}"></label>
@@ -698,8 +716,12 @@ export function timelineEditsFromRows(initiative, rows) {
     const start = Number(row.startWeek), lane = Number(row.lane);
     if (String(row.startWeek).trim() === '' || !Number.isInteger(start) || start < 0) throw new Error('Start week must be a whole number of zero or more.');
     if (String(row.lane).trim() === '' || !Number.isInteger(lane) || lane < 1) throw new Error('First lane must be a whole number of one or more.');
-    edit.pinnedStarts[row.pod] = start;
-    edit.pinnedLanes[row.pod] = lane - 1;
+    // Only a value the planner changed becomes a placement. A row left as
+    // shown keeps whatever it had: writing the scheduled week back would turn
+    // every team's slice into hand-placed work that holds its weeks against
+    // the rest of the plan (specs/036-direct-plan-editing.md:207).
+    if (row.shownStart === undefined || Number(row.shownStart) !== start) edit.pinnedStarts[row.pod] = start;
+    if (row.shownLane === undefined || Number(row.shownLane) !== lane) edit.pinnedLanes[row.pod] = lane - 1;
     if (row.estimateWeeks !== undefined && !initiative.inFlight) {
       const estimate = Number(row.estimateWeeks);
       if (!Number.isFinite(estimate) || estimate <= 0) throw new Error('Estimate must be greater than zero.');

@@ -99,9 +99,20 @@ try {
   assert.equal(await startOf('Audit export', 'Beacon'), 0);
   assert.equal(await startOf('Search relevance', 'Atlas'), 2);
 
-  // The other lens draws the same schedule.
+  // The other lens draws the same schedule, and says the same about it:
+  // the same start week and the same placed-by-hand mark on the same slice.
+  const seen = async () => ({
+    start: await startOf('Search relevance', 'Atlas'),
+    placed: await bar('Search relevance', 'Atlas').getAttribute('data-placed'),
+    unplaced: await bar('Checkout redesign', 'Atlas').getAttribute('data-placed'),
+    label: (await bar('Search relevance', 'Atlas').textContent()).slice(0, 2),
+  });
+  const byTeam = await seen();
+  assert.deepEqual(byTeam, { start: 2, placed: '2', unplaced: null, label: '⌖ ' });
   await page.locator('#tl-by-initiative').click();
   await page.locator('#tl-by-initiative[aria-pressed=true]').waitFor();
+  await bar('Search relevance', 'Atlas').waitFor();
+  assert.deepEqual(await seen(), byTeam, 'both views agree on the slice');
 
   // Story 1 in the default view: a clicked bar shows its edge handles, and
   // dragging the end handle changes that team's estimate.
