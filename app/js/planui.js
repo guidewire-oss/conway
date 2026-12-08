@@ -18,7 +18,7 @@ import {
 } from './netgraph.js';
 import { esc, compareScheduleCosts, orderViewHTML, schedulingFromForm, initiativeEditDialogHTML, initiativeEditFromBody, wipModelsTableHTML } from './order.js';
 import { exportBlockPNG } from './exportpng.js';
-import { attachDrag } from './drag.js';
+import { attachDrag, timelineEditFor } from './drag.js';
 import { attachTimelineViewport } from './timeline-viewport.js';
 import { openDocs } from './docs.js';
 import { initiativeMatch } from './filter.js';
@@ -207,15 +207,17 @@ export async function restorePlanLocation(route = readRoute(location.href)) {
 }
 
 
-// dragNote paints the drag outcome line above the timeline (success is
-// silence; a refusal names the conflict). Module level so undoDrag — which
-// lives outside renderTimeline's closure — can report too.
-function dragNote(msg) {
+// dragNote paints the drag outcome line above the timeline: a refusal names
+// the conflict, and a saved edit says what it moved (spec 036 Story 2), which
+// is information, not a warning. Module level so undoDrag — which lives
+// outside renderTimeline's closure — can report too.
+function dragNote(msg, { warn = true } = {}) {
   const el = document.getElementById('tl-drag-note');
   if (!el) return;
   el.textContent = msg || '';
   el.hidden = !msg;
-  el.classList.toggle('plan-warn', !!msg);
+  el.classList.toggle('plan-warn', !!msg && warn);
+  el.classList.toggle('hint', !!msg && !warn);
 }
 
 // snapshotDragUndo records the pre-drag scheduling params of the initiative
@@ -1295,14 +1297,14 @@ async function renderTimeline() {
     }
     return out;
   };
-  const applyTimelineEdit = async (it, edit, pod) => {
+  const applyTimelineEdit = async (it, edit, pod, focus) => {
     if (timelineMutationPending || current.isDraft) return false;
     const forPlan = current.id, atEpoch = orderEpoch;
     const undo = snapshotDragUndo(it, pod);
     timelineMutationPending = true;
     try {
       const r = await req('/api/plan/' + forPlan + '/initiatives', {
-        method: 'PATCH', body: JSON.stringify({ initiatives: [edit] }),
+        method: 'PATCH', body: JSON.stringify(focus ? { initiatives: [edit], focus } : { initiatives: [edit] }),
       });
       if (!current || current.id !== forPlan || orderEpoch !== atEpoch) return false;
       if (!r?.ok) {
@@ -1318,6 +1320,8 @@ async function renderTimeline() {
       dragUndo = undo;
       staleOrder();
       await renderCurrentPlanView();
+      // The render rebuilt the note, so the outcome is painted after it.
+      if (d.impact?.summary && current?.id === forPlan) dragNote(`Saved. ${d.impact.summary}`, { warn: false });
       return true;
     } catch (error) {
       if (current?.id === forPlan) dragNote(error.message || 'The edit could not be saved. Your inputs remain available to retry.');
@@ -1455,22 +1459,8 @@ async function renderTimeline() {
       onPin: async (initiative, pod, { startWeek, laneDelta, effort }, origin) => {
         const it = (current.initiatives || []).find((i) => i.name === initiative);
         if (!it) return;
-        const edit = { name: initiative };
-        if (startWeek !== null && startWeek !== undefined) {
-          edit.pinnedStarts = { ...(it.pinnedStarts || {}), [pod]: startWeek };
-        }
-        if (laneDelta) {
-          // The new pod-relative offset: current packed lane + delta, floored
-          // at 0. The server refuses drops that overlap other work (409).
-          const curLane = Number(origin?.lane ?? 0);
-          const offset = Math.max(0, curLane + laneDelta);
-          edit.pinnedLanes = { ...(it.pinnedLanes || {}), [pod]: offset };
-        }
-        // A left-edge drag (Q2): the estimate shrinks so the finish anchors.
-        if (effort !== undefined && Number.isFinite(effort)) {
-          edit.estimateEdits = { [pod]: Math.max(1, effort) };
-        }
-        await applyTimelineEdit(it, edit, pod);
+        const { edit, focus } = timelineEditFor(it, pod, { kind: 'pin', startWeek, laneDelta, effort, lane: origin?.lane });
+        await applyTimelineEdit(it, edit, pod, focus);
       },
       // Spec 008 S4: right-edge resize PATCHes the pod's effort weeks. The
       // server accepts estimateEdits and re-divides by lanes.
@@ -1478,7 +1468,28 @@ async function renderTimeline() {
         if (!Number.isFinite(newEffort)) return; // a mid-render gesture, not an edit
         const it = (current.initiatives || []).find((i) => i.name === initiative);
         if (!it) return;
-        await applyTimelineEdit(it, { name: initiative, estimateEdits: { [pod]: Math.max(1, newEffort) } }, pod);
+        const { edit, focus } = timelineEditFor(it, pod, { kind: 'resize', effort: newEffort });
+        await applyTimelineEdit(it, edit, pod, focus);
+      },
+      // Spec 036 Story 2: before release, ask what the edit would do to the
+      // rest of the plan. A dry run: nothing is saved, and a refusal the save
+      // would give is shown as the reason the drop cannot land.
+      onProbe: async (initiative, pod, gesture) => {
+        const it = (current?.initiatives || []).find((i) => i.name === initiative);
+        if (!it || timelineMutationPending) return '';
+        const forPlan = current.id;
+        const { edit, focus } = timelineEditFor(it, pod, gesture);
+        const r = await req('/api/plan/' + forPlan + '/initiatives/impact', {
+          method: 'POST', body: JSON.stringify({ initiatives: [edit], focus }),
+        });
+        if (!r || current?.id !== forPlan) return '';
+        // Only a refusal the save would repeat is worth saying. Any other
+        // failure leaves the plain preview: the effect is advice, and the
+        // release still saves or reports on its own.
+        if (r.status === 400 || r.status === 409) return `Cannot be saved here: ${(await r.text()).slice(0, 200)}`;
+        if (!r.ok) return '';
+        const d = await r.json();
+        return d.impact?.summary || '';
       },
     });
     // FR-043 (spec 004 Story 3): each pod block exports itself as a PNG. The

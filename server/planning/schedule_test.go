@@ -1237,14 +1237,41 @@ var _ = Describe("pinned starts", func() {
 			"the pin wanted w2 but First finishes w3")
 	})
 
-	It("snaps back to the legal placement when the pod is busy at the pin", func() {
-		// Holder occupies the pod w0-5; the pinned slice wants w2 but must
-		// wait for room.
+	// specs/036-direct-plan-editing.md:207 replaces the spec 008 behaviour
+	// here: the pinned slice used to wait behind higher-ranked work.
+	It("keeps its pinned week against higher-ranked work, which flows around it", func() {
 		inits := []Initiative{mk("Holder", 12, -1), mk("Pinned", 6, 2)}
 		sched := ComputeSchedule(teams, inits, Params{HorizonWeeks: 30, CapacityLoss: 0}, sp)
-		// Holder: 12 effort / 2 lanes = 6 weeks, w0-6, both lanes.
+		// Pinned: 6 effort / 2 lanes = 3 weeks on both lanes, w2-5. Holder
+		// needs both lanes for 6 weeks, so it can only start once they free.
 		p := scheduledFor(sched, "Pinned").Slices[0]
-		Expect(p.StartWeek).To(BeNumerically(">=", 6), "cannot start inside the holder")
+		Expect(p.StartWeek).To(Equal(2))
+		Expect(p.FinishWeek).To(Equal(5))
+		Expect(p.BindingConstraint).To(Equal("pinned"))
+		h := scheduledFor(sched, "Holder").Slices[0]
+		Expect(h.StartWeek).To(Equal(5), "the higher-ranked work moves out of the way")
+		Expect(h.BindingConstraint).To(Equal(bindPodCapacity))
+	})
+
+	It("lets the higher-ranked of two pins that collide keep its week", func() {
+		inits := []Initiative{mk("Upper", 6, 4), mk("Lower", 6, 5)}
+		sched := ComputeSchedule(teams, inits, Params{HorizonWeeks: 30, CapacityLoss: 0}, sp)
+		Expect(scheduledFor(sched, "Upper").Slices[0].StartWeek).To(Equal(4))
+		Expect(scheduledFor(sched, "Lower").Slices[0].StartWeek).To(Equal(7), "held after Upper's w4-7")
+	})
+
+	It("lets unpinned work use the weeks before a pin when it fits", func() {
+		inits := []Initiative{mk("Pinned", 6, 6), mk("Small", 4, -1)}
+		sched := ComputeSchedule(teams, inits, Params{HorizonWeeks: 30, CapacityLoss: 0}, sp)
+		Expect(scheduledFor(sched, "Pinned").Slices[0].StartWeek).To(Equal(6))
+		Expect(scheduledFor(sched, "Small").Slices[0].StartWeek).To(Equal(0), "2 weeks fit ahead of the hold")
+	})
+
+	It("gives the same schedule on every run with pins in force", func() {
+		inits := []Initiative{mk("Holder", 12, -1), mk("Pinned", 6, 2), mk("Other", 4, 9)}
+		first := ComputeSchedule(teams, inits, Params{HorizonWeeks: 30, CapacityLoss: 0}, sp)
+		second := ComputeSchedule(teams, inits, Params{HorizonWeeks: 30, CapacityLoss: 0}, sp)
+		Expect(second).To(Equal(first))
 	})
 })
 

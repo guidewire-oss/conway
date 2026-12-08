@@ -204,6 +204,8 @@ func (s *server) handlePlanItem(w http.ResponseWriter, r *http.Request, c auth.C
 		s.uploadPlanInitiatives(w, r, p, c)
 	case sub == "initiatives" && r.Method == http.MethodPatch:
 		s.editPlanInitiatives(w, r, p)
+	case sub == "initiatives/impact" && r.Method == http.MethodPost:
+		s.planEditImpact(w, r, p)
 	case sub == "scheduling" && r.Method == http.MethodPatch:
 		s.savePlanScheduling(w, r, p, c)
 	case sub == "initiatives/preview" && r.Method == http.MethodPost:
@@ -826,9 +828,29 @@ func (s *server) savePlanScheduling(w http.ResponseWriter, r *http.Request, p *d
 // the uploaded sheet, which wins for the initiatives it names.
 //
 // A rejected value saves nothing at all, per AC 2.4.
+// editFocus names the slice a timeline gesture is about, so the impact can
+// say whether it landed on the week the planner asked for.
+type editFocus struct {
+	Pod       string `json:"pod"`
+	StartWeek *int   `json:"startWeek"`
+}
+
+// editPlanInitiatives applies initiative edits and saves them.
 func (s *server) editPlanInitiatives(w http.ResponseWriter, r *http.Request, p *db.PlanRow) {
+	s.applyPlanInitiativeEdits(w, r, p, true)
+}
+
+// planEditImpact is the dry run behind the timeline's drag preview: the same
+// validation and the same impact as a save, and nothing is written
+// (specs/036-direct-plan-editing.md:210).
+func (s *server) planEditImpact(w http.ResponseWriter, r *http.Request, p *db.PlanRow) {
+	s.applyPlanInitiativeEdits(w, r, p, false)
+}
+
+func (s *server) applyPlanInitiativeEdits(w http.ResponseWriter, r *http.Request, p *db.PlanRow, save bool) {
 	var body struct {
 		Initiatives []planning.InitiativeEdit `json:"initiatives"`
+		Focus       *editFocus                `json:"focus"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
 		http.Error(w, "could not read the initiative edits: "+err.Error(), 400)
@@ -875,6 +897,20 @@ func (s *server) editPlanInitiatives(w http.ResponseWriter, r *http.Request, p *
 		http.Error(w, msg, http.StatusConflict) // the drop overlaps existing work
 		return
 	}
+	// The impact compares the schedule before the edit with the one after
+	// it, under the plan's saved assumptions: what the engine decided.
+	params := planning.Params{HorizonWeeks: p.HorizonWeeks, CapacityLoss: p.CapacityLoss}
+	before := planning.NewBaselineInputs(teams, inits, params, planScheduling(p)).Recompute()
+	after := planning.NewBaselineInputs(teams, edited, params, planScheduling(p)).Recompute()
+	focusPod, focusWeek := "", (*int)(nil)
+	if body.Focus != nil {
+		focusPod, focusWeek = body.Focus.Pod, body.Focus.StartWeek
+	}
+	impact := planning.CompareEdit(before, after, body.Initiatives[0].Name, focusPod, focusWeek)
+	if !save {
+		writeJSON(w, map[string]any{"impact": impact})
+		return
+	}
 	b, err := json.Marshal(edited)
 	if err != nil {
 		s.logger().Error().Str("path", r.URL.Path).Err(err).Msg("request failed")
@@ -886,7 +922,7 @@ func (s *server) editPlanInitiatives(w http.ResponseWriter, r *http.Request, p *
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	writeJSON(w, map[string]any{"initiatives": edited})
+	writeJSON(w, map[string]any{"initiatives": edited, "impact": impact})
 }
 
 // schedulePlan computes the execution order for a plan (spec 001 §8). Stateless

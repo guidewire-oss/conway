@@ -1295,6 +1295,22 @@ type podCalendar struct {
 // early as capacity allows. Releases are what get held back; released work runs.
 func generate(all []*schedInput, order []*schedInput, teams map[string]Team, tracks map[string]int,
 	sp SchedulingParams, wip WipLimit, horizon int, pBar float64, rules *calendarRules, capacityLoss float64, rule string) *runResult {
+	if !anyPinned(all) {
+		return generateRun(all, order, teams, tracks, sp, wip, horizon, pBar, rules, capacityLoss, rule, nil)
+	}
+	// Hand-placed work holds its weeks (specs/036-direct-plan-editing.md:207).
+	// A first run without holds finds when each pinned slice is ready; the
+	// second reserves from that week, so a pin never holds weeks its own
+	// predecessors still need.
+	free := generateRun(all, order, teams, tracks, sp, wip, horizon, pBar, rules, capacityLoss, rule, nil)
+	return generateRun(all, order, teams, tracks, sp, wip, horizon, pBar, rules, capacityLoss, rule, pinReadiness(free))
+}
+
+// generateRun is one pass of the scheme. pinReady, when set, is the ready
+// week of each pinned slice (initiative -> pod), and turns the holds on.
+func generateRun(all []*schedInput, order []*schedInput, teams map[string]Team, tracks map[string]int,
+	sp SchedulingParams, wip WipLimit, horizon int, pBar float64, rules *calendarRules, capacityLoss float64, rule string,
+	pinReady map[string]map[string]int) *runResult {
 
 	maxWeek := horizon
 	for _, in := range all {
@@ -1336,6 +1352,11 @@ func generate(all []*schedInput, order []*schedInput, teams map[string]Team, tra
 	}
 
 	seq, brokenPrecedence := releaseSequence(order)
+	// Hand-placed slices hold their weeks before anything is placed.
+	var holds map[string][]pinHold
+	if pinReady != nil {
+		holds = reservePins(seq, pinReady, calendarFor, teams, tracks, sp.MaxInitiativesPerPod, rules)
+	}
 
 	results := map[string]*ScheduledInitiative{}
 	for _, source := range seq {
@@ -1350,6 +1371,7 @@ func generate(all []*schedInput, order []*schedInput, teams map[string]Team, tra
 		}
 		rank := ranks[in.init.Name]
 		release, reason := releaseFloor(in, sp, commitOf, horizon)
+		releaseHolds(holds, in.init.Name, calendarFor)
 
 		var placed []WorkSlice
 		var start, finish int
@@ -1437,55 +1459,9 @@ func generate(all []*schedInput, order []*schedInput, teams map[string]Team, tra
 
 		for _, s := range placed {
 			c := calendarFor(s.Pod)
-			if c.tracks <= 0 || s.FinishWeek <= s.StartWeek {
-				continue // unknown pods consume nothing; zero-length slices occupy nothing
-			}
-			// The work end, distinct from the finish: a block-finish window
-			// moves the completion without adding work, and a reduce-capacity
-			// window stretches the span — both add waiting, not work. Count
-			// working weeks (calendar weeks the rules leave at full tracks) to
-			// find where the estimated work actually ends.
-			workEnd, worked := s.StartWeek, 0
-			for workEnd < s.FinishWeek && worked < int(s.RemainingWeeks) {
-				if rules == nil || rules.reducedTracks(s.Pod, siteOf(teams, s.Pod), c.tracks, workEnd) > 0 {
-					worked++
-				}
-				workEnd++
-			}
-			// Split slices (spec 007) occupy their PHASE lanes each week; flat
-			// slices keep LanesUsed. workEnd is capped at RemainingWeeks of
-			// consumption for flat slices; for split slices the phases already
-			// encode exactly the consuming weeks (tax weeks included as ramp).
-			weekLanes := func(w int) int {
-				if len(s.Phases) == 0 {
-					return s.LanesUsed
-				}
-				for _, ph := range s.Phases {
-					if w >= ph.FromWeek && w < ph.ToWeek {
-						return ph.Lanes
-					}
-				}
-				return 0
-			}
-			sliceWorkEnd := workEnd
-			if len(s.Phases) > 0 {
-				sliceWorkEnd = s.FinishWeek // phases carry only consuming (and taxed ramp) weeks
-			}
-			for w := s.StartWeek; w < s.FinishWeek; w++ {
-				if w >= sliceWorkEnd {
-					continue // freeze/holiday waiting past the estimated work: not occupancy
-				}
-				// FR-018: a reduce-capacity week is not occupancy — a holiday
-				// must not read as work in the heatmap or the flat rho.
-				if rules != nil && rules.reducedTracks(s.Pod, siteOf(teams, s.Pod), c.tracks, w) <= 0 {
-					continue
-				}
-				lanes := weekLanes(w)
-				if lanes <= 0 {
-					continue
-				}
-				bumpInt(&c.busy, w, lanes)
-				markWeek(&c.byWeek, w, in.init.Name)
+			for _, wl := range sliceOccupancy(s, c.tracks, rules, teams) {
+				bumpInt(&c.busy, wl.week, wl.lanes)
+				markWeek(&c.byWeek, wl.week, in.init.Name)
 			}
 		}
 		if sp.effectiveWipModel() != WipDrumGated || in.drumWeeks > 0 {

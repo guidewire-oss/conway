@@ -35,6 +35,7 @@ contents first, then closes the embedded guide on a subsequent press.
 | Inspect capacity or edit placement | [Timeline](../app/docs.html#timeline) |
 | Preserve and compare a commitment | [Agreements](../app/docs.html#baselines) |
 | See how a plan changed over a period | [Plan history](../app/docs.html#plan-history) |
+| Place work by hand and read what it moves | [Editing safely](../app/docs.html#timeline) |
 | Prepare and release a team's next work | [Next work and release decisions](../app/docs.html#next-work) |
 | Connect Jira evidence to initiatives | [Execution review](../app/docs.html#execution) |
 | Complete a review and follow accountable actions | [Weekly review and action states](../app/docs.html#weekly-review) |

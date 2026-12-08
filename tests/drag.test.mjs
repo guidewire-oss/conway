@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { attachDrag } from '../app/js/drag.js';
+import { attachDrag, timelineEditFor } from '../app/js/drag.js';
 import { podLanesHTML } from '../app/js/timeline.js';
 
 // Spec 008 S4: edge-resize and the drag data contract. These specs stub the
@@ -304,4 +304,114 @@ test('a cancelled or invalid preview never saves and an in-flight left edge prev
   assert.match(previews.at(-1), /cannot resize below one estimate week/);
   await resize.listeners.pointerup({ clientX: 80, clientY: 5 });
   assert.equal(previews.at(-1), '');
+});
+
+// specs/036-direct-plan-editing.md:210: while the pointer rests on a new
+// whole-week position, the drag asks what releasing there would do.
+const tick = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
+const down = (bar, x, y) => bar.listeners.pointerdown({ button: 0, pointerType: 'mouse', pointerId: 1, clientX: x, clientY: y, preventDefault: () => {} });
+const move = (bar, x, y) => bar.listeners.pointermove({ clientX: x, clientY: y });
+
+test('a resting drag asks for the effect of the edit release would save', async () => {
+  const bar = makeBar({ initiative: 'Big', pod: 'P', startWeek: '2', estimate: '10', lanes: '1' });
+  const probes = [], notes = [], pins = [];
+  attachDrag(makeRoot([bar]), {
+    onPin: (i, p, e, origin) => pins.push({ ...e, lane: origin.lane }),
+    onResize: () => {},
+    onPreview: (text) => notes.push(text),
+    onProbe: async (i, p, gesture) => { probes.push(gesture); return 'Moves 2 other slices on 1 team.'; },
+    probeDelay: 5,
+  });
+  down(bar, 60, 5);
+  move(bar, 84, 5); // +2 weeks
+  await tick(20);
+  assert.deepEqual(probes, [{ kind: 'pin', lane: 0, laneDelta: 0, startWeek: 4 }]);
+  assert.match(notes.at(-1), /Start week 2 → 4.*Moves 2 other slices on 1 team\.$/);
+  move(bar, 85, 5); // same whole-week position: the answer stays, nothing is asked again
+  assert.match(notes.at(-1), /Moves 2 other slices on 1 team\.$/);
+  await tick(20);
+  assert.equal(probes.length, 1);
+  await bar.listeners.pointerup({ clientX: 85, clientY: 5 });
+  assert.deepEqual(pins, [{ startWeek: 4, laneDelta: 0, lane: 0 }], 'release saves the edit that was asked about');
+  assert.equal(notes.at(-1), '', 'release clears the preview');
+});
+
+test('a sweep asks once, for the position the pointer rests on', async () => {
+  const bar = makeBar({ initiative: 'Big', pod: 'P', startWeek: '2', estimate: '10', lanes: '1' });
+  const probes = [];
+  attachDrag(makeRoot([bar]), {
+    onPin: () => {}, onResize: () => {}, onPreview: () => {},
+    onProbe: async (i, p, gesture) => { probes.push(gesture.startWeek); return ''; },
+    probeDelay: 15,
+  });
+  down(bar, 60, 5);
+  move(bar, 72, 5);
+  move(bar, 84, 5);
+  move(bar, 96, 5);
+  await tick(40);
+  assert.deepEqual(probes, [5]);
+});
+
+test('an answer for a position the pointer has left is dropped', async () => {
+  const bar = makeBar({ initiative: 'Big', pod: 'P', startWeek: '2', estimate: '10', lanes: '1' });
+  const notes = [];
+  let answer;
+  attachDrag(makeRoot([bar]), {
+    onPin: () => {}, onResize: () => {},
+    onPreview: (text) => notes.push(text),
+    onProbe: () => new Promise((resolve) => { answer = resolve; }),
+    probeDelay: 1,
+  });
+  down(bar, 60, 5);
+  move(bar, 72, 5);
+  await tick(10);
+  move(bar, 96, 5); // moved on before the first answer arrived
+  answer('Moves 9 other slices on 4 teams.');
+  await tick(5);
+  assert.ok(notes.every((text) => !text.includes('Moves 9')), 'the stale answer never shows');
+});
+
+test('releasing before the pointer rests asks nothing', async () => {
+  const bar = makeBar({ initiative: 'Big', pod: 'P', startWeek: '2', estimate: '10', lanes: '1' });
+  const probes = [];
+  attachDrag(makeRoot([bar]), {
+    onPin: () => {}, onResize: () => {}, onPreview: () => {},
+    onProbe: async () => { probes.push(1); return ''; },
+    probeDelay: 10,
+  });
+  down(bar, 60, 5);
+  move(bar, 84, 5);
+  await bar.listeners.pointerup({ clientX: 84, clientY: 5 });
+  await tick(30);
+  assert.equal(probes.length, 0);
+});
+
+test('a right-edge rest asks about the resize, not a move', async () => {
+  const bar = makeBar({ initiative: 'Big', pod: 'P', startWeek: '2', estimate: '10', lanes: '2' });
+  const probes = [];
+  attachDrag(makeRoot([bar]), {
+    onPin: () => {}, onResize: () => {}, onPreview: () => {},
+    onProbe: async (i, p, gesture) => { probes.push(gesture); return ''; },
+    probeDelay: 1, lossFactor: 1,
+  });
+  down(bar, 118, 5);
+  move(bar, 142, 5); // +2 weeks on 2 lanes
+  await tick(10);
+  assert.deepEqual(probes, [{ kind: 'resize', effort: 14 }]);
+});
+
+test('a gesture becomes the edit and the slice it is about', () => {
+  const it = { name: 'Big', pinnedStarts: { Q: 1 }, pinnedLanes: { Q: 0 } };
+  assert.deepEqual(timelineEditFor(it, 'P', { kind: 'pin', startWeek: 4, laneDelta: 0, lane: 1 }), {
+    edit: { name: 'Big', pinnedStarts: { Q: 1, P: 4 } }, focus: { pod: 'P', startWeek: 4 },
+  });
+  assert.deepEqual(timelineEditFor(it, 'P', { kind: 'pin', startWeek: null, laneDelta: -3, lane: 1 }), {
+    edit: { name: 'Big', pinnedLanes: { Q: 0, P: 0 } }, focus: { pod: 'P' },
+  }, 'a lane-only drag asks for no week and floors the offset at the first track');
+  assert.deepEqual(timelineEditFor(it, 'P', { kind: 'pin', startWeek: 3, laneDelta: 0, effort: 0.4, lane: 0 }), {
+    edit: { name: 'Big', pinnedStarts: { Q: 1, P: 3 }, estimateEdits: { P: 1 } }, focus: { pod: 'P', startWeek: 3 },
+  }, 'a left-edge resize moves the start and never drops below one week');
+  assert.deepEqual(timelineEditFor(it, 'P', { kind: 'resize', effort: 14 }), {
+    edit: { name: 'Big', estimateEdits: { P: 14 } }, focus: { pod: 'P' },
+  });
 });

@@ -1,0 +1,112 @@
+// Real-browser journey for specs/036-direct-plan-editing.md:83, launched by
+// server/timelinepush_browser_test.go against an isolated database. One team
+// track holds two initiatives back to back; the script drags the second ahead
+// of the first, reads the effect before releasing, and checks the first moved.
+import assert from 'node:assert/strict';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { chooseUpdate, readAllUpdates } from './announcement-navigation.mjs';
+
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const browser = await chromium.launch({
+  headless: true,
+  ...(process.env.PLAYWRIGHT_BROWSER_CHANNEL ? { channel: process.env.PLAYWRIGHT_BROWSER_CHANNEL } : {}),
+  ...(process.env.PLAYWRIGHT_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH } : {}),
+});
+const page = await browser.newPage({ viewport: { width: 1280, height: 960 } });
+const errors = [];
+page.on('pageerror', (e) => errors.push(e.message));
+page.setDefaultTimeout(10000);
+const base = process.env.CONWAY_TEST_BASE_URL, plan = process.env.CONWAY_TEST_PLAN_ID;
+const artifacts = process.env.CONWAY_TEST_ARTIFACT_DIR || tmpdir();
+const note = page.locator('#tl-drag-note');
+const bar = (initiative, pod) => page.locator(`#tl-main .tl-bar[data-initiative="${initiative}"][data-pod="${pod}"]`).first();
+const startOf = async (initiative, pod) => Number(await bar(initiative, pod).getAttribute('data-start-week'));
+const weekPx = () => page.locator('#tl-main').evaluate((main) =>
+  main.querySelector('.tl-track').getBoundingClientRect().width / Number(main.dataset.horizon));
+const rowPx = () => page.locator('#tl-main .tl-lane').first().evaluate((lane) => lane.getBoundingClientRect().height);
+
+// hold drags a bar by whole weeks and rows and keeps the button down.
+async function hold(initiative, pod, weeks, rows = 0) {
+  const target = bar(initiative, pod);
+  await target.scrollIntoViewIfNeeded();
+  const box = await target.boundingBox();
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + weeks * await weekPx(), y + rows * await rowPx(), { steps: 6 });
+}
+const moved = 'Moves 1 other slice on 1 team. Checkout redesign commits 6 weeks later and misses its target. Search relevance commits 4 weeks earlier.';
+
+try {
+  // Sign in; the announcement names the feature and opens the timeline.
+  await page.goto(`${base}?view=plan&plan=${plan}&planView=order`);
+  await page.locator('#login-user').fill(process.env.CONWAY_TEST_USERNAME);
+  await page.locator('#login-pass').fill(process.env.CONWAY_TEST_PASSWORD);
+  await page.locator('#signin-form button[type=submit]').click();
+  await page.locator('#announcements-overlay').waitFor({ state: 'visible' });
+  await readAllUpdates(page);
+  await chooseUpdate(page, 'Drag work and see what moves');
+  await page.locator('[data-announcement-action="timeline-push-preview-v1"]').click();
+  await page.locator('#view-timeline[aria-pressed=true]').waitFor();
+  await page.locator('#tl-by-pod').click();
+  await bar('Search relevance', 'Atlas').waitFor();
+  assert.equal(await startOf('Checkout redesign', 'Atlas'), 0);
+  assert.equal(await startOf('Search relevance', 'Atlas'), 6, 'the second initiative waits behind the first');
+  assert.equal(await startOf('Audit export', 'Beacon'), 0);
+
+  // AC 2.1: holding the drag says what releasing would do. Nothing is saved yet.
+  await hold('Search relevance', 'Atlas', -4);
+  await note.getByText(moved, { exact: false }).waitFor();
+  assert.match(await note.textContent(), /^Search relevance · Atlas: Start week 6 → 2/);
+  const before = await page.evaluate(async (id) => {
+    const r = await fetch(`/api/plan/${id}`, { headers: { Authorization: `Bearer ${localStorage.getItem('conway.token') || sessionStorage.getItem('conway.token') || ''}` } });
+    return r.ok ? JSON.stringify((await r.json()).initiatives) : '';
+  }, plan);
+  assert.ok(!before.includes('pinnedStarts'), 'the preview saved nothing');
+
+  // AC 1.1 and 1.2: release. The placed slice keeps week 2 and the
+  // higher-priority work that was there moves out of the way.
+  await page.mouse.up();
+  await note.getByText(`Saved. ${moved}`, { exact: true }).waitFor();
+  assert.equal(await startOf('Search relevance', 'Atlas'), 2);
+  assert.equal(await startOf('Checkout redesign', 'Atlas'), 6);
+  assert.equal(await startOf('Audit export', 'Beacon'), 0, 'work on another team does not move');
+  assert.ok(!(await note.evaluate((el) => el.classList.contains('plan-warn'))), 'a saved edit is not a warning');
+  await page.screenshot({ path: join(artifacts, 'conway-timeline-push.png'), fullPage: true });
+
+  // AC 3.1: one undo returns the placed slice and everything it pushed.
+  await page.locator('#tl-undo').click();
+  await page.waitForFunction(() => document.querySelector('#tl-main .tl-bar[data-initiative="Checkout redesign"]')?.dataset.startWeek === '0');
+  assert.equal(await startOf('Search relevance', 'Atlas'), 6);
+
+  // AC 2.4: a failed preview stays quiet and the release still saves.
+  await page.route('**/initiatives/impact', (route) => route.fulfill({ status: 500, body: 'unavailable' }));
+  await hold('Search relevance', 'Atlas', -4);
+  await page.waitForTimeout(600);
+  assert.match(await note.textContent(), /Release to save the working plan; the schedule will recalculate\.$/);
+  await page.mouse.up();
+  await note.getByText(`Saved. ${moved}`, { exact: true }).waitFor();
+  assert.equal(await startOf('Search relevance', 'Atlas'), 2);
+  await page.unroute('**/initiatives/impact');
+
+  // AC 2.3: a drop the save would refuse says so before release, and
+  // releasing it changes nothing.
+  await hold('Audit export', 'Beacon', 0, 2);
+  await note.getByText('Cannot be saved here: Audit export: track 3 at Beacon is outside its 1 physical tracks', { exact: false }).waitFor();
+  await page.mouse.up();
+  await note.getByText('Audit export: track 3 at Beacon is outside its 1 physical tracks', { exact: false }).waitFor();
+  assert.equal(await startOf('Audit export', 'Beacon'), 0);
+  assert.equal(await startOf('Search relevance', 'Atlas'), 2);
+
+  // The other lens draws the same schedule.
+  await page.locator('#tl-by-initiative').click();
+  await page.locator('#tl-by-initiative[aria-pressed=true]').waitFor();
+  assert.deepEqual(errors, []);
+} catch (error) {
+  await page.screenshot({ path: join(artifacts, 'conway-timeline-push-failure.png'), fullPage: true }).catch(() => {});
+  console.error(await note.textContent().catch(() => ''));
+  throw error;
+} finally {
+  await browser.close();
+}

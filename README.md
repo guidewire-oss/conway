@@ -63,6 +63,10 @@ what slips, and what is the binding constraint?*
 - **Baselines.** Freeze the agreed order — schedule, roster, parameters — into
   a named, immutable baseline. Compare any two later; the chip tells you when
   the plan's inputs have drifted from the agreement.
+- **Direct editing.** On the By team timeline, work you place by hand keeps
+  its week and other work flows around it. Hold a drag to read what releasing
+  would move and which commit dates change before anything is saved.
+  [Editing safely](app/docs.html#timeline) covers the limits.
 - **Plan history.** Conway keeps a plan's earlier states automatically as its
   inputs change. Compare any two points to see added and removed initiatives,
   priority, scope and target changes, and, where comparable, how each commitment moved.
