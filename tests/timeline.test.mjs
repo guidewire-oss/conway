@@ -520,3 +520,49 @@ test('the pod card and sheet show the effective capacity loss', () => {
   const sheetInherited = podSheetHTML({ pod: 'Beacon', tracks: 2, lossPct: 10, lossOverride: false, slices: [] }, { initiatives: [], horizonWeeks: 26 }, { horizonWeeks: 26, span: 26 });
   assert.match(sheetInherited, /capacity loss 10% \(plan default\)/);
 });
+
+// specs/034-readable-scrollable-timelines.md:96
+test('zero-duration scheduled work remains a checkpoint without invented track time', () => {
+  const ps = {pod:'Atlas',tracks:2,weeks:[],slices:[{initiative:'Beacon handoff',pod:'Atlas',startWeek:53,finishWeek:53,lanesUsed:1}]};
+  const full = podLanesHTML(ps,{horizonWeeks:154});
+  assert.match(full,/tl-checkpoints/);
+  assert.match(full,/left:34.42%/);
+  assert.match(full,/checkpoint week 53, no track time/);
+  assert.doesNotMatch(full,/class="tl-bar /);
+  assert.doesNotMatch(podLanesHTML(ps,{horizonWeeks:154,initiativeQuery:'Cedar'}),/tl-checkpoint/);
+  assert.match(podLanesHTML(ps,{horizonWeeks:26}),/Work outside this view/);
+  const row=timelineRowHTML({name:'Beacon handoff',startWeek:53,rawFinishWeek:53,commitWeek:53,bufferWeeks:0,slices:[]},{horizonWeeks:154});
+  assert.match(row,/tl-checkpoint/);assert.doesNotMatch(row,/class="tl-bar /);
+});
+
+// PR 88 review: one half-open rule. A checkpoint exactly at the end of the
+// visible span belongs to "outside this view" only, not to both lists.
+test('a checkpoint at the edge of the visible span is listed once, as outside the view', () => {
+  const ps = {pod:'Atlas',tracks:2,weeks:[],slices:[{initiative:'Beacon handoff',pod:'Atlas',startWeek:26,finishWeek:26,lanesUsed:1}]};
+  const atEdge = podLanesHTML(ps,{horizonWeeks:26});
+  assert.match(atEdge,/Work outside this view/);
+  assert.doesNotMatch(atEdge,/tl-checkpoint"/);
+  assert.doesNotMatch(atEdge,/tl-checkpoints/);
+  const inside = podLanesHTML(ps,{horizonWeeks:27});
+  assert.match(inside,/tl-checkpoints/);
+  assert.doesNotMatch(inside,/Work outside this view/);
+});
+
+// PR 88 review: an initiative with real work at one pod and a zero-duration
+// handoff at another shows the handoff as a checkpoint when expanded.
+test('an expanded row draws a zero-duration slice as a checkpoint, not an empty bar', () => {
+  const si = {name:'Beacon handoff',startWeek:2,rawFinishWeek:6,commitWeek:7,bufferWeeks:1,slices:[
+    {pod:'Atlas',startWeek:2,finishWeek:6,dependsOn:[]},
+    {pod:'Cedar',startWeek:6,finishWeek:6,dependsOn:['Atlas']},
+  ]};
+  const html = timelineRowHTML(si,{horizonWeeks:26,expand:true});
+  const cedar = html.slice(html.indexOf('data-pod="Cedar"'));
+  assert.match(cedar,/tl-checkpoint/);
+  assert.match(cedar,/Beacon handoff: checkpoint w6/);
+  assert.doesNotMatch(cedar,/class="tl-bar /);
+  const atlas = html.slice(html.indexOf('data-pod="Atlas"'), html.indexOf('data-pod="Cedar"'));
+  assert.match(atlas,/class="tl-bar /);
+  assert.doesNotMatch(atlas,/tl-checkpoint/);
+  // Past the visible span it is still reported, as outside the view.
+  assert.match(timelineRowHTML(si,{horizonWeeks:5,expand:true}).slice(html.indexOf('data-pod="Cedar"') - 400),/Outside this view: w6–w6/);
+});
