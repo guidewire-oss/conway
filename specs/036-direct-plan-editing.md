@@ -427,6 +427,26 @@ reports what moved, and one Undo restores the placement.
 like a release but saves a new placement at that week. A plan-wide "clear
 all placements" is left to the restore point in increment 3.
 
+### Decision 9: A gesture that changes nothing says why
+
+**Context:** Shrinking a bar whose estimate was already one week snapped it
+back with no word after release. The reason showed only while the pointer was
+down. Such a bar also drew two weeks wide, because capacity loss turns one
+week of effort into more than one week of time, so it looked shrinkable.
+
+**Decision:** Every drag that is refused, or that does something other than
+what the press suggests, states the reason in the line above the timeline and
+keeps it there after release. The cases: a bar already one week long, work
+already in week 0, a track change in the By initiative view, an edge on work
+in flight or drawn in phases, a bar that stands for several teams, an unsaved
+import, and an edit made while the last one is still saving. The end handle
+can now take a bar down to one drawn week by saving the estimate that fills
+exactly that week.
+
+**Alternatives considered:** Hiding the handles on bars at their shortest
+would remove the question but not answer it for someone who expects to
+shrink further.
+
 ## 12. Success Metrics
 
 | Metric | Current | Target | How to Measure |

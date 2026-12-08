@@ -140,6 +140,29 @@ try {
   await page.locator('#tl-undo').click();
   await page.waitForFunction((was) => document.querySelector('#tl-main .tl-bar[data-initiative="Audit export"]')?.dataset.estimate === String(was), estimate);
 
+  // A bar already one week long refuses to shrink and keeps saying why.
+  // Audit export is shrunk to one drawn week first, then asked for less.
+  const shrink = async (weeks) => {
+    const b = await audit.boundingBox();
+    await page.mouse.move(b.x + b.width - 3, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width - 3 - weeks * await weekPx(), b.y + b.height / 2, { steps: 6 });
+    await page.mouse.up();
+  };
+  const drawn = Number(await audit.getAttribute('data-weeks'));
+  if (drawn > 1) {
+    await shrink(drawn - 1);
+    await note.getByText('Saved.', { exact: false }).waitFor();
+    await page.waitForFunction(() => document.querySelector('#tl-main .tl-bar[data-initiative="Audit export"]')?.dataset.weeks === '1');
+  }
+  await shrink(1);
+  await note.getByText('Audit export · Beacon cannot be shorter than one week on the timeline. Nothing was changed.', { exact: true }).waitFor();
+  assert.equal(await audit.getAttribute('data-weeks'), '1');
+  if (drawn > 1) {
+    await page.locator('#tl-undo').click();
+    await page.waitForFunction((was) => document.querySelector('#tl-main .tl-bar[data-initiative="Audit export"]')?.dataset.weeks === String(was), drawn);
+  }
+
   // A placement can be given back: the schedule places the slice again, the
   // work it pushed returns, and one undo restores the placement.
   await bar('Search relevance', 'Atlas').click();

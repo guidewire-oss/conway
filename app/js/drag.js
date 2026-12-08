@@ -18,6 +18,20 @@ const WEEK_PX_HINT = 12; // px around an edge that counts as the resize zone
 // How long the pointer rests on a position before its effect is asked for: long
 // enough that a sweep across ten weeks asks once, short enough to feel live.
 const PROBE_DELAY_MS = 180;
+// The smallest estimate a drag saves; the details panel accepts the same.
+const MIN_EFFORT = 0.1;
+// Why a gesture changes nothing. Each is shown while the drag is held and
+// stays after release: a bar that snaps back without a word reads as broken.
+const UNCHANGED = 'Nothing was changed.';
+const TOO_SHORT = `cannot be shorter than one week on the timeline. ${UNCHANGED}`;
+const AT_WEEK_ZERO = `already starts in week 0, the first week of the plan, and cannot start earlier. ${UNCHANGED}`;
+const TIME_ONLY = `moves in time only in this view. Choose its track in the By team view. ${UNCHANGED}`;
+// Why an edge is not a resize handle on this bar (data-fixed says which).
+const FIXED = {
+  'in-flight': 'Its estimate cannot be changed by dragging because the work is in flight and only its remaining effort is known',
+  phased: 'Its estimate cannot be changed by dragging because the work is drawn in separate phases; change it in the details panel',
+  'week-zero': 'Its start edge cannot be dragged because the work starts in week 0; change its estimate from the end edge',
+};
 
 // attachDrag makes every bar in `root` draggable. callbacks:
 //   onPin(initiative, pod, { startWeek, laneDelta, effort }, { lane }) — async PATCH +
@@ -77,6 +91,18 @@ export function attachDrag(root, { onPin, onResize, onPreview, onProbe, probeDel
       if (x > rect.width - edge) return 'resize-e';
       return 'move';
     };
+    // edgeNote says why a press on an edge will move the bar instead of
+    // resizing it, or '' when the press is on the body or on a real handle.
+    const edgeNote = (ev) => {
+      const rect = bar.getBoundingClientRect();
+      const edge = Math.min(EDGE, rect.width / 3);
+      const x = ev.clientX - rect.left;
+      const onStart = x < edge, onEnd = x > rect.width - edge;
+      if (!onStart && !onEnd) return '';
+      if (bar.dataset.estimate === undefined) return FIXED[bar.dataset.fixed] || '';
+      return onStart && Number(bar.dataset.startWeek || 0) === 0 ? FIXED['week-zero'] : '';
+    };
+    let pressNote = '';
     // specs/017-planning-and-execution-usability.md:86: show the exact edit
     // before release. Preview and persistence share the same rounded values.
     const valuesFor = (dx, dy) => {
@@ -90,23 +116,49 @@ export function attachDrag(root, { onPin, onResize, onPreview, onProbe, probeDel
       const lossPct = Number(bar.dataset.loss);
       const factor = Number.isFinite(lossPct) && lossPct > 0 ? 1 - lossPct / 100 : lossFactor;
       const delta = Math.round(weekDelta * lanes * factor);
-      return { laneDelta, weekDelta, estimate, delta };
+      // The estimate the resize asks for. Whole weeks of effort, except at
+      // the short end: a one-week estimate still draws two weeks once
+      // capacity loss is applied, so the last step down is the effort that
+      // fills the dragged-to duration exactly, not a refusal.
+      let effort = estimate + (mode === 'resize-w' ? -delta : delta);
+      const drawn = Number(bar.dataset.weeks);
+      const target = drawn + (mode === 'resize-w' ? -weekDelta : weekDelta);
+      if (Number.isFinite(effort) && effort < 1 && Number.isFinite(drawn) && target >= 1 && target < drawn) {
+        const fills = Math.max(MIN_EFFORT, Math.floor(target * lanes * factor * 100) / 100);
+        effort = fills < estimate ? fills : NaN;
+      } else if (effort < 1) {
+        effort = NaN;
+      }
+      return { laneDelta, weekDelta, estimate, delta, effort };
     };
     // gestureFor is what releasing at (dx, dy) would send, or null when it
     // would send nothing. Release and the probe share it, so the effect shown
     // is the effect of the edit that will be saved.
+    // refusal is why releasing at (dx, dy) would change nothing although the
+    // planner plainly asked for something, or '' when it is a real edit or
+    // not a drag at all.
+    const refusal = (dx, dy) => {
+      if (Math.abs(dx) < 3 && Math.abs(dy) < 3) return '';
+      const { laneDelta, weekDelta, effort } = valuesFor(dx, dy);
+      const resizing = mode === 'resize-w' || (mode === 'resize-e' && onResize && bar.dataset.estimate !== undefined);
+      if (resizing) return weekDelta && !Number.isFinite(effort) ? TOO_SHORT : '';
+      if (!canLane && !weekDelta && Math.abs(dy) >= rowHeight(root)) return TIME_ONLY;
+      if (weekDelta < 0 && !laneDelta && Number(bar.dataset.startWeek || 0) === 0) return AT_WEEK_ZERO;
+      return '';
+    };
     const gestureFor = (dx, dy) => {
       if (Math.abs(dx) < 3 && Math.abs(dy) < 3) return null; // a click, not a drag
-      const { laneDelta, weekDelta, estimate, delta } = valuesFor(dx, dy);
+      if (refusal(dx, dy)) return null;
+      const { laneDelta, weekDelta, effort } = valuesFor(dx, dy);
       if (weekDelta === 0 && laneDelta === 0) return null;
       if (mode === 'resize-w') {
         // Left edge (Q2): the dragged edge moves, the finish anchors. The
         // start moves AND the estimate shrinks by the same duration, so the
         // finish holds instead of sliding with the start.
         if (weekDelta === 0) return null;
-        if (!Number.isFinite(estimate) || estimate - delta < 1) return null; // cannot shrink below one week
+        if (!Number.isFinite(effort)) return null; // cannot be shorter than one week
         const curStart = Number(bar.dataset.startWeek || 0);
-        return { kind: 'pin', startWeek: Math.max(0, curStart + weekDelta), laneDelta: 0, effort: estimate - delta, lane: laneOrigin };
+        return { kind: 'pin', startWeek: Math.max(0, curStart + weekDelta), laneDelta: 0, effort, lane: laneOrigin };
       }
       if (mode === 'resize-e' && onResize && bar.dataset.estimate !== undefined) {
         // Right edge: more/less duration = more/less effort; the engine
@@ -114,8 +166,8 @@ export function attachDrag(root, { onPin, onResize, onPreview, onProbe, probeDel
         // data-estimate (their remaining effort is progress-adjusted and the
         // absolute estimate cannot be derived) and fall through to a move.
         if (weekDelta === 0) return null;
-        if (!Number.isFinite(estimate) || estimate + delta < 1) return null; // cannot shrink below one week
-        return { kind: 'resize', effort: estimate + delta };
+        if (!Number.isFinite(effort)) return null; // cannot be shorter than one week
+        return { kind: 'resize', effort };
       }
       return {
         kind: 'pin', lane: laneOrigin, laneDelta,
@@ -140,22 +192,22 @@ export function attachDrag(root, { onPin, onResize, onPreview, onProbe, probeDel
       }, probeDelay);
     };
     const preview = (dx, dy) => {
-      const { laneDelta, weekDelta, estimate, delta } = valuesFor(dx, dy);
+      const { laneDelta, weekDelta, estimate, effort } = valuesFor(dx, dy);
+      const why = refusal(dx, dy);
+      if (why) return `${initiative} · ${pod} ${why}`;
       if ((Math.abs(dx) < 3 && Math.abs(dy) < 3) || (!weekDelta && !laneDelta)) return '';
       const start = Number(bar.dataset.startWeek || 0);
       const lane = laneOrigin + 1;
       let change;
       if (mode === 'resize-w' || (mode === 'resize-e' && onResize && bar.dataset.estimate !== undefined)) {
         if (!weekDelta) return '';
-        const effort = estimate + (mode === 'resize-w' ? -delta : delta);
-        if (!Number.isFinite(effort) || effort < 1) return `${initiative} · ${pod}: cannot resize below one estimate week. Release keeps the current estimate.`;
         change = `Estimate ${estimate} → ${effort} weeks`;
         if (mode === 'resize-w') change += `; start week ${start} → ${Math.max(0, start + weekDelta)}`;
       } else {
         change = `Start week ${start} → ${Math.max(0, start + weekDelta)}`;
         if (canLane) change += `; lane ${lane} → ${Math.max(1, lane + laneDelta)}`;
       }
-      return `${initiative} · ${pod}: ${change}. Release to save the working plan; the schedule will recalculate.`;
+      return `${initiative} · ${pod}: ${change}. Release to save the working plan; the schedule will recalculate.${pressNote ? ` ${pressNote}.` : ''}`;
     };
 
     // The cursor and data-edge say which gesture a press here would start, so
@@ -174,6 +226,7 @@ export function attachDrag(root, { onPin, onResize, onPreview, onProbe, probeDel
       if (ev.pointerType !== 'mouse') return; // coarse pointers scroll, never pin
       dragging = true;
       mode = detectMode(ev);
+      pressNote = edgeNote(ev);
       startX = ev.clientX;
       startY = ev.clientY;
       startW = bar.getBoundingClientRect().width;
@@ -217,7 +270,10 @@ export function attachDrag(root, { onPin, onResize, onPreview, onProbe, probeDel
       if (!dragging) return;
       dragging = false;
       stopProbe();
-      onPreview?.('');
+      // A refused resize keeps its reason on screen: the bar snapping back
+      // with no word looks like a broken handle.
+      const why = refusal(ev.clientX - startX, ev.clientY - startY);
+      onPreview?.(why ? `${initiative} · ${pod} ${why}` : '');
       rest();
       bar.style.transform = '';
       bar.style.width = savedWidth ?? '';
@@ -257,7 +313,7 @@ export function timelineEditFor(it, pod, gesture) {
   const edit = { name: it.name };
   const focus = { pod };
   if (gesture.kind === 'resize') {
-    edit.estimateEdits = { [pod]: Math.max(1, gesture.effort) };
+    edit.estimateEdits = { [pod]: Math.max(MIN_EFFORT, gesture.effort) };
     return { edit, focus };
   }
   if (gesture.startWeek !== null && gesture.startWeek !== undefined) {
@@ -272,7 +328,7 @@ export function timelineEditFor(it, pod, gesture) {
   }
   // A left-edge drag (Q2): the estimate shrinks so the finish anchors.
   if (gesture.effort !== undefined && Number.isFinite(gesture.effort)) {
-    edit.estimateEdits = { [pod]: Math.max(1, gesture.effort) };
+    edit.estimateEdits = { [pod]: Math.max(MIN_EFFORT, gesture.effort) };
   }
   return { edit, focus };
 }

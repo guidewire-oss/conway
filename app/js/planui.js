@@ -1301,7 +1301,9 @@ async function renderTimeline() {
     return out;
   };
   const applyTimelineEdit = async (it, edit, pod, focus) => {
-    if (timelineMutationPending || current.isDraft) return false;
+    // Never drop an edit silently: say why it was not taken.
+    if (current.isDraft) { dragNote('This plan is an unsaved import. Save the imported inputs before editing the timeline. Nothing was changed.'); return false; }
+    if (timelineMutationPending) { dragNote('The previous edit is still being saved. Nothing was changed; try again in a moment.'); return false; }
     const forPlan = current.id, atEpoch = orderEpoch;
     const undo = snapshotDragUndo(it, pod);
     timelineMutationPending = true;
@@ -1433,8 +1435,12 @@ async function renderTimeline() {
         // A bar that stands for several teams opens their rows, where each
         // team's slice has its own handles (specs/036-direct-plan-editing.md:83).
         if (el.dataset.expandInit) current.tlExpand = name;
+        const teams = el.dataset.expandInit ? ((sched.initiatives || []).find((i) => i.name === name)?.slices || []).length : 0;
         rememberPlanRoute();
         paint();
+        // A bar that stands for several teams cannot be dragged as one: say
+        // so, and where the bars that can be are.
+        if (teams) dragNote(`${name} is worked on by ${teams} teams, so its bar cannot be dragged as one. Its team rows are open below it: drag a team's bar to move or resize that team's work.`, { warn: false });
         const focus = [...main.querySelectorAll(TL_SELECTABLE)].find((item) => nameOf(item) === name && (!current.selectedPod || item.dataset.pod === current.selectedPod));
         focus?.focus({ preventScroll: true });
       };

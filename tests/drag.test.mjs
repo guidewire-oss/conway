@@ -301,9 +301,9 @@ test('a cancelled or invalid preview never saves and an in-flight left edge prev
   attachDrag(makeRoot([resize]), { onPreview: message => previews.push(message), onPin: () => assert.fail('invalid resize must not pin'), onResize: () => assert.fail('invalid resize must not save') });
   resize.listeners.pointerdown({ button: 0, pointerType: 'mouse', pointerId: 1, clientX: 116, clientY: 5, preventDefault() {} });
   resize.listeners.pointermove({ clientX: 80, clientY: 5 });
-  assert.match(previews.at(-1), /cannot resize below one estimate week/);
+  assert.match(previews.at(-1), /cannot be shorter than one week on the timeline/);
   await resize.listeners.pointerup({ clientX: 80, clientY: 5 });
-  assert.equal(previews.at(-1), '');
+  assert.match(previews.at(-1), /cannot be shorter than one week on the timeline\. Nothing was changed\.$/, 'the reason stays after release');
 });
 
 // specs/036-direct-plan-editing.md:210: while the pointer rests on a new
@@ -408,9 +408,9 @@ test('a gesture becomes the edit and the slice it is about', () => {
   assert.deepEqual(timelineEditFor(it, 'P', { kind: 'pin', startWeek: null, laneDelta: -3, lane: 1 }), {
     edit: { name: 'Big', pinnedLanes: { Q: 0, P: 0 } }, focus: { pod: 'P' },
   }, 'a lane-only drag asks for no week and floors the offset at the first track');
-  assert.deepEqual(timelineEditFor(it, 'P', { kind: 'pin', startWeek: 3, laneDelta: 0, effort: 0.4, lane: 0 }), {
-    edit: { name: 'Big', pinnedStarts: { Q: 1, P: 3 }, estimateEdits: { P: 1 } }, focus: { pod: 'P', startWeek: 3 },
-  }, 'a left-edge resize moves the start and never drops below one week');
+  assert.deepEqual(timelineEditFor(it, 'P', { kind: 'pin', startWeek: 3, laneDelta: 0, effort: 0.04, lane: 0 }), {
+    edit: { name: 'Big', pinnedStarts: { Q: 1, P: 3 }, estimateEdits: { P: 0.1 } }, focus: { pod: 'P', startWeek: 3 },
+  }, 'a left-edge resize moves the start and never drops below the smallest estimate');
   assert.deepEqual(timelineEditFor(it, 'P', { kind: 'resize', effort: 14 }), {
     edit: { name: 'Big', estimateEdits: { P: 14 } }, focus: { pod: 'P' },
   });
@@ -561,4 +561,73 @@ test('the details panel offers release only for work placed by hand', () => {
   assert.doesNotMatch(html, /data-release-pod="Beacon"/);
   const running = timelineInspectorHTML(teamSched.initiatives[1], teamSched, { planInitiatives: [placedPlan[0], { ...placedPlan[1], inFlight: true }] });
   assert.doesNotMatch(running, /data-release-pod/);
+});
+
+// A one-week estimate draws two weeks once capacity loss is applied. The
+// handle must still take it down to one drawn week instead of snapping back.
+test('the end handle shrinks a two-week bar with a one-week estimate to one drawn week', async () => {
+  const bar = makeBar({ initiative: 'Short', pod: 'P', startWeek: '3', estimate: '1', lanes: '1', loss: '10', weeks: '2' });
+  const saved = [], notes = [];
+  attachDrag(makeRoot([bar]), { onPin: () => {}, onResize: (i, p, effort) => saved.push(effort), onPreview: (m) => notes.push(m) });
+  bar.listeners.pointerdown({ button: 0, pointerType: 'mouse', pointerId: 1, clientX: 117, clientY: 5, preventDefault: () => {} });
+  bar.listeners.pointermove({ clientX: 105, clientY: 5 });
+  assert.match(notes.at(-1), /Estimate 1 → 0\.9 weeks/);
+  await bar.listeners.pointerup({ clientX: 105, clientY: 5 });
+  assert.deepEqual(saved, [0.9]);
+  assert.deepEqual(timelineEditFor({ name: 'Short' }, 'P', { kind: 'resize', effort: 0.9 }).edit.estimateEdits, { P: 0.9 });
+});
+
+test('a bar already one week long refuses to shrink and keeps saying why', async () => {
+  const bar = makeBar({ initiative: 'Short', pod: 'P', startWeek: '3', estimate: '0.9', lanes: '1', loss: '10', weeks: '1' });
+  const notes = [];
+  attachDrag(makeRoot([bar]), { onPin: () => assert.fail('must not save'), onResize: () => assert.fail('must not save'), onPreview: (m) => notes.push(m) });
+  await drag(bar, 117, 5, 93, 5);
+  assert.equal(notes.at(-1), 'Short · P cannot be shorter than one week on the timeline. Nothing was changed.');
+});
+
+test('shrinking past the bar\'s own start is refused, not rounded to one week', async () => {
+  const bar = makeBar({ initiative: 'Short', pod: 'P', startWeek: '3', estimate: '1', lanes: '1', loss: '10', weeks: '2' });
+  attachDrag(makeRoot([bar]), { onPin: () => assert.fail('must not save'), onResize: () => assert.fail('must not save') });
+  await drag(bar, 117, 5, 81, 5); // three weeks left on a two-week bar
+});
+
+// Every drag that changes nothing says why, and keeps saying it after release.
+test('dragging work that starts in week 0 earlier is refused with the reason', async () => {
+  const bar = makeBar({ initiative: 'First', pod: 'P', startWeek: '0', estimate: '4', lanes: '1', lane: '0' });
+  const notes = [];
+  attachDrag(makeRoot([bar]), { onPin: () => assert.fail('must not save'), onResize: () => {}, onPreview: (m) => notes.push(m) });
+  await drag(bar, 60, 5, 24, 5);
+  assert.equal(notes.at(-1), 'First · P already starts in week 0, the first week of the plan, and cannot start earlier. Nothing was changed.');
+});
+
+test('dragging a bar with no track up or down says where tracks are chosen', async () => {
+  const bar = makeBar({ initiative: 'Big', pod: 'P', startWeek: '2', estimate: '10', lanes: '1' });
+  const notes = [];
+  attachDrag(makeRoot([bar]), { onPin: () => assert.fail('must not save'), onResize: () => {}, onPreview: (m) => notes.push(m) });
+  await drag(bar, 60, 5, 60, 60);
+  assert.equal(notes.at(-1), 'Big · P moves in time only in this view. Choose its track in the By team view. Nothing was changed.');
+});
+
+test('pressing the edge of a bar that cannot be resized says why it will move instead', () => {
+  for (const [fixed, reason] of [['in-flight', /because the work is in flight/], ['phased', /drawn in separate phases; change it in the details panel/]]) {
+    const bar = makeBar({ initiative: 'Running', pod: 'P', startWeek: '2', lane: '0', fixed });
+    const notes = [];
+    attachDrag(makeRoot([bar]), { onPin: () => {}, onResize: () => {}, onPreview: (m) => notes.push(m) });
+    bar.listeners.pointerdown({ button: 0, pointerType: 'mouse', pointerId: 1, clientX: 117, clientY: 5, preventDefault: () => {} });
+    bar.listeners.pointermove({ clientX: 141, clientY: 5 });
+    assert.match(notes.at(-1), /^Running · P: Start week 2 → 4/);
+    assert.match(notes.at(-1), reason);
+  }
+  const body = makeBar({ initiative: 'Running', pod: 'P', startWeek: '2', lane: '0', fixed: 'in-flight' });
+  const quiet = [];
+  attachDrag(makeRoot([body]), { onPin: () => {}, onResize: () => {}, onPreview: (m) => quiet.push(m) });
+  body.listeners.pointerdown({ button: 0, pointerType: 'mouse', pointerId: 1, clientX: 60, clientY: 5, preventDefault: () => {} });
+  body.listeners.pointermove({ clientX: 84, clientY: 5 });
+  assert.doesNotMatch(quiet.at(-1), /cannot be changed/, 'a press on the body is an ordinary move');
+});
+
+test('bars say why they have no resize handles', () => {
+  const html = portfolioTimelineHTML(editSched, { planInitiatives: [{ ...editPlan[0], inFlight: true }, editPlan[1]] });
+  assert.match(html, /data-initiative="Solo"[^>]*data-fixed="in-flight"/);
+  assert.doesNotMatch(html, /data-initiative="Pair"[^>]*data-fixed/);
 });

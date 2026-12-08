@@ -143,14 +143,14 @@ export function periodEndHTML(horizon, span) {
     <span class="tl-period-end-label">period end · w${w}</span></div>`;
 }
 
-function barHTML({ left, width, cls = '', label, title, initiative, pod, startWeek, lane, laneOrigin, estimate, lanes, loss, placed, expandFor }) {
+function barHTML({ left, width, cls = '', label, title, initiative, pod, startWeek, lane, laneOrigin, estimate, lanes, loss, weeks, fixed, placed, expandFor }) {
   // tl-trunc on every bar (FR-039): the CSS clips overflow with ellipsis, and
   // the full text survives in the title. data-initiative/pod/startWeek carry
   // the drag contract (spec 008): a released drag pins that slice's start.
   // data-estimate carries the slice's effort weeks for the right-edge resize;
   // data-loss the pod's effective loss percent, so the resize converts
   // duration to effort at the rate the engine will re-apply (spec 014).
-  const drag = initiative ? ` role="button" tabindex="0" aria-label="Select ${esc(initiative)} on ${esc(pod)} for precise editing" data-initiative="${esc(initiative)}" data-pod="${esc(pod)}" data-start-week="${startWeek}"${estimate !== undefined ? ` data-estimate="${estimate}"` : ''}${lanes !== undefined ? ` data-lanes="${lanes}"` : ''}${loss !== undefined ? ` data-loss="${loss}"` : ''}${lane !== undefined ? ` data-lane="${lane}"` : ''}${laneOrigin !== undefined ? ` data-lane-origin="${laneOrigin}"` : ''}` : '';
+  const drag = initiative ? ` role="button" tabindex="0" aria-label="Select ${esc(initiative)} on ${esc(pod)} for precise editing" data-initiative="${esc(initiative)}" data-pod="${esc(pod)}" data-start-week="${startWeek}"${estimate !== undefined ? ` data-estimate="${estimate}"` : ''}${lanes !== undefined ? ` data-lanes="${lanes}"` : ''}${loss !== undefined ? ` data-loss="${loss}"` : ''}${weeks !== undefined ? ` data-weeks="${weeks}"` : ''}${fixed ? ` data-fixed="${fixed}"` : ''}${lane !== undefined ? ` data-lane="${lane}"` : ''}${laneOrigin !== undefined ? ` data-lane-origin="${laneOrigin}"` : ''}` : '';
   // A bar that stands for several teams cannot be edited as one slice: it
   // opens the team rows, where each slice can (specs/036-direct-plan-editing.md:83).
   const expand = !initiative && expandFor ? ` role="button" tabindex="0" aria-label="Show the teams working on ${esc(expandFor)}" data-expand-init="${esc(expandFor)}"` : '';
@@ -185,7 +185,12 @@ function sliceEditAttrs(sl, planInitiatives, loss) {
   const estimate = pi?.inFlight || sl.phases?.length > 1 ? undefined
     : (typeof weeks === 'number' && weeks > 0) ? weeks : sl.remainingWeeks;
   const pin = pi?.pinnedStarts?.[sl.pod];
-  return { initiative: sl.initiative, pod: sl.pod, startWeek: sl.startWeek, estimate, lanes: sl.lanesUsed || 1, loss,
+  // weeks is the slice's drawn duration: the resize needs it to know when a
+  // bar is already as short as the timeline can draw.
+  const drawn = estimate !== undefined && Number.isInteger(sl.finishWeek) ? sl.finishWeek - sl.startWeek : undefined;
+  // fixed says why a bar has no resize handles, so the drag can say it too.
+  const fixed = estimate !== undefined ? undefined : pi?.inFlight ? 'in-flight' : 'phased';
+  return { initiative: sl.initiative, pod: sl.pod, startWeek: sl.startWeek, estimate, lanes: sl.lanesUsed || 1, loss, weeks: drawn, fixed,
     placed: Number.isInteger(pin) && !pi?.inFlight ? pin : undefined };
 }
 
@@ -507,7 +512,7 @@ export function podLanesHTML(ps, opts = {}) {
         ...sliceEditAttrs(sl, opts.planInitiatives, ps.lossPct), lane, laneOrigin: laneOrigins.get(sl),
         // A phase width is not the whole slice's duration. Keep move gestures
         // but route split-estimate changes through the precise inspector.
-        ...(phase.layoutSplit ? { estimate: undefined } : {}),
+        ...(phase.layoutSplit ? { estimate: undefined, weeks: undefined, fixed: 'phased' } : {}),
         title: `${sl.initiative}: w${sl.startWeek}–w${sl.finishWeek} · start by w${sl.latestStartWeek}` +
           (sl.phases?.length || sl.displayPhases ? ` · this phase w${pStart}–w${pEnd}, ${phase.lanes} lanes · use precise controls to edit the total estimate` : '') +
           (sl.slackWeeks === 0 ? ' · no slack' : ` · ${sl.slackWeeks}w slack`) +
