@@ -159,7 +159,7 @@ function barHTML({ left, width, cls = '', label, title, initiative, pod, startWe
   // title names the week that was asked for.
   const isPlaced = initiative && placed !== undefined;
   const placedAttr = isPlaced ? ` data-placed="${placed}"` : '';
-  const placedTitle = isPlaced ? ` · ${placedText(placed, startWeek)}` : '';
+  const placedTitle = isPlaced ? ` · ${placedText(placed, startWeek)} · press Delete to let the schedule place it` : '';
   return `<div class="tl-bar tl-trunc ${cls}${isPlaced ? ' tl-placed' : ''}" style="${pct(left)};width:${width.toFixed(2)}%" title="${esc(title + placedTitle)}"${drag}${placedAttr}${expand}>${isPlaced ? `${PLACED_MARK} ` : ''}${esc(label)}</div>`;
 }
 
@@ -691,12 +691,17 @@ export function timelineInspectorHTML(si, sched, opts = {}) {
     const lane = (packed?.placement.find((p) => p.sl.initiative === si.name && p.lead)?.lane ?? opts.pinnedLanes?.[sl.pod]?.[si.name] ?? 0) + 1;
     const pin = pi?.pinnedStarts?.[sl.pod];
     const placedNote = Number.isInteger(pin) && !pi?.inFlight ? ` · ${PLACED_MARK} ${placedText(pin, sl.startWeek)}` : '';
+    // A placement can be given back (specs/036-direct-plan-editing.md:89):
+    // the schedule then starts the slice as early as its priority allows.
+    const held = Number.isInteger(pin) || Number.isInteger(pi?.pinnedLanes?.[sl.pod]);
+    const release = held && !pi?.inFlight ? `<button class="btn btn-secondary btn-sm" type="button" data-release-pod="${esc(sl.pod)}" title="Remove the week and lane you chose for ${esc(sl.pod)}; the schedule places this work again">Let the schedule place it</button>` : '';
     return `<fieldset class="tl-edit-row" data-pod="${esc(sl.pod)}" data-shown-start="${sl.startWeek ?? 0}" data-shown-lane="${lane}"${opts.selectedPod === sl.pod ? ' data-current="1"' : ''}><legend>${esc(sl.pod)}</legend>
       <p class="hint">${weekDateHTML(sl.startWeek, sched.periodStart)} to ${weekDateHTML(sl.finishWeek, sched.periodStart)} · ${sl.slackWeeks ?? 'unknown'}w slack${sl.dependsOn?.length ? ` · waits on ${sl.dependsOn.map(esc).join(', ')}` : ''}${placedNote}</p>
       <label>Start week <input class="form-control" name="startWeek" type="number" min="0" step="1" required value="${sl.startWeek ?? 0}"></label>
       <label>Estimate (weeks) <input class="form-control" name="estimateWeeks" type="number" min="0.1" step="any" ${pi?.inFlight || !Number.isFinite(estimate) ? 'disabled' : 'required'} value="${Number.isFinite(estimate) ? estimate : ''}"></label>
       <label>First lane <input class="form-control" name="lane" type="number" min="1" max="${Math.max(1, (team?.tracks || 1) - (sl.lanesUsed || 1) + 1)}" step="1" required value="${lane}"></label>
       ${pi?.inFlight ? '<p class="hint">In-flight effort cannot be resized from its remaining work.</p>' : ''}
+      ${release}
     </fieldset>`;
   }).join('');
   return `<aside class="card tl-inspector panel-card" aria-label="Selected initiative">
@@ -707,6 +712,13 @@ export function timelineInspectorHTML(si, sched, opts = {}) {
     <p class="hint">Forecast from working inputs, staffing and calendar. Applying edits saves the working plan; the agreed baseline remains available.</p>
     ${rows ? `<form class="tl-precise-edit" data-init="${esc(si.name)}">${rows}<button class="btn btn-secondary" type="submit">Apply timeline edits</button></form>` : '<p>No scheduled slices to edit.</p>'}
   </aside>`;
+}
+
+// releasePlacementEdit gives one team's slice back to the schedule: the week
+// and the lane chosen by hand both go, and every other team's stay.
+export function releasePlacementEdit(initiative, pod) {
+  const without = (map) => Object.fromEntries(Object.entries(map || {}).filter(([key]) => key !== pod));
+  return { name: initiative.name, pinnedStarts: without(initiative.pinnedStarts), pinnedLanes: without(initiative.pinnedLanes) };
 }
 
 export function timelineEditsFromRows(initiative, rows) {

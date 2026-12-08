@@ -413,6 +413,20 @@ planner changed.
 planner who only changed an estimate hold every team's weeks against the rest
 of the plan without seeing why later work stopped moving.
 
+### Decision 8: A placement can be given back
+
+**Context:** Once a slice was placed by hand, only Undo in the same session
+removed the placement. After a reload the slice held its weeks for good.
+
+**Decision:** The details panel offers "Let the schedule place it" on each
+team placed by hand, and Delete does the same on a selected placed bar. It
+removes that team's chosen week and lane and nothing else, saves like a drag,
+reports what moved, and one Undo restores the placement.
+
+**Alternatives considered:** Dragging the bar back to where it was looks
+like a release but saves a new placement at that week. A plan-wide "clear
+all placements" is left to the restore point in increment 3.
+
 ## 12. Success Metrics
 
 | Metric | Current | Target | How to Measure |

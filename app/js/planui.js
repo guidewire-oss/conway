@@ -25,7 +25,7 @@ import { initiativeMatch } from './filter.js';
 import { term } from './terms.js';
 import { baselineChipHTML, baselinesDrawerHTML, saveErrorMessage, latestOnly, activeBaseline, compareTableHTML } from './baseline.js';
 import { remediesPanelHTML, remediesErrorMessage } from './remedyui.js';
-import { portfolioTimelineHTML, podLensHTML, podSheetHTML, timelineControlsHTML, timelineInspectorHTML, timelineEditsFromRows, matchesTimelineTeam } from './timeline.js';
+import { portfolioTimelineHTML, podLensHTML, podSheetHTML, timelineControlsHTML, timelineInspectorHTML, timelineEditsFromRows, releasePlacementEdit, matchesTimelineTeam } from './timeline.js';
 import { healthReportHTML, remediesSectionHTML } from './report.js';
 
 let root, current = null, disposeAssistant = null, disposeForecast = null, disposeHistory = null, disposeTimeline = null;
@@ -1333,6 +1333,14 @@ async function renderTimeline() {
       timelineMutationPending = false;
     }
   };
+  // releasePlacement gives a hand-placed slice back to the schedule. It goes
+  // through the same save as a drag, so it reports what moved and one Undo
+  // puts the placement back.
+  const releasePlacement = async (name, pod) => {
+    const it = (current.initiatives || []).find((i) => i.name === name);
+    if (!it || it.inFlight || (!Number.isInteger(it.pinnedStarts?.[pod]) && !Number.isInteger(it.pinnedLanes?.[pod]))) return;
+    await applyTimelineEdit(it, releasePlacementEdit(it, pod), pod, { pod });
+  };
   const paintInspector = () => {
     const holder = document.getElementById('tl-inspector');
     if (!holder) return;
@@ -1343,6 +1351,7 @@ async function renderTimeline() {
       form?.querySelectorAll('input,button').forEach((el) => { el.disabled = true; });
       if (form) form.insertAdjacentHTML('beforebegin', '<p class="hint">Save the imported inputs before editing the timeline.</p>');
     }
+    holder.querySelectorAll('[data-release-pod]').forEach((button) => button.addEventListener('click', () => releasePlacement(si?.name, button.dataset.releasePod)));
     form?.addEventListener('submit', async (ev) => {
       ev.preventDefault();
       if (timelineMutationPending || current.isDraft) return;
@@ -1432,6 +1441,7 @@ async function renderTimeline() {
       el.addEventListener('click', select);
       if (el.matches('.tl-bar')) el.addEventListener('keydown', (ev) => {
         if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); select(ev); }
+        if ((ev.key === 'Delete' || ev.key === 'Backspace') && el.dataset.placed !== undefined && !current.isDraft) { ev.preventDefault(); releasePlacement(el.dataset.initiative, el.dataset.pod); }
       });
     });
     paintInspector();

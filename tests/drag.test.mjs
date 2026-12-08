@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { attachDrag, timelineEditFor } from '../app/js/drag.js';
-import { podLanesHTML, podLensHTML, portfolioTimelineHTML, timelineEditsFromRows } from '../app/js/timeline.js';
+import { podLanesHTML, podLensHTML, portfolioTimelineHTML, releasePlacementEdit, timelineEditsFromRows, timelineInspectorHTML } from '../app/js/timeline.js';
 
 // Spec 008 S4: edge-resize and the drag data contract. These specs stub the
 // minimum DOM surface attachDrag touches — a bar-shaped element with a
@@ -530,8 +530,8 @@ test('both views give every slice the same start, estimate, loss and hand-placed
 
 test('a hand-placed slice is marked in text, and says so when it could not land where asked', () => {
   for (const html of [portfolioTimelineHTML(teamSched, { planInitiatives: placedPlan, expand: 'Pair' }), podLensHTML(teamSched, { planInitiatives: placedPlan })]) {
-    assert.match(html, /title="[^"]*placed by hand at week 2"[^>]*data-initiative="Solo"[^>]*>⌖ /);
-    assert.match(html, /title="[^"]*placed by hand at week 4; starts in week 6"[^>]*data-initiative="Pair" data-pod="Atlas"/);
+    assert.match(html, /title="[^"]*placed by hand at week 2 · [^"]*"[^>]*data-initiative="Solo"[^>]*>⌖ /);
+    assert.match(html, /title="[^"]*placed by hand at week 4; starts in week 6 · [^"]*"[^>]*data-initiative="Pair" data-pod="Atlas"/);
     assert.match(html, /⌖ was placed by hand/);
   }
 });
@@ -547,4 +547,18 @@ test('the inspector places only the rows the planner changed', () => {
   assert.deepEqual(edit.pinnedLanes, {});
   const untouched = timelineEditsFromRows({ ...pi, pinnedStarts: {} }, rows.map((r) => ({ ...r, startWeek: r.shownStart })));
   assert.deepEqual(untouched.pinnedStarts, {}, 'applying without a change places nothing');
+});
+
+test('releasing a placement drops that team\'s week and lane and keeps the others', () => {
+  const pi = { name: 'Pair', work: { Atlas: { weeks: 2 }, Beacon: { weeks: 5 } }, pinnedStarts: { Atlas: 4, Beacon: 1 }, pinnedLanes: { Atlas: 1 } };
+  assert.deepEqual(releasePlacementEdit(pi, 'Atlas'), { name: 'Pair', pinnedStarts: { Beacon: 1 }, pinnedLanes: {} });
+  assert.deepEqual(releasePlacementEdit({ name: 'Bare' }, 'Atlas'), { name: 'Bare', pinnedStarts: {}, pinnedLanes: {} });
+});
+
+test('the details panel offers release only for work placed by hand', () => {
+  const html = timelineInspectorHTML(teamSched.initiatives[1], teamSched, { planInitiatives: placedPlan });
+  assert.match(html, /data-release-pod="Atlas"[^>]*>Let the schedule place it</);
+  assert.doesNotMatch(html, /data-release-pod="Beacon"/);
+  const running = timelineInspectorHTML(teamSched.initiatives[1], teamSched, { planInitiatives: [placedPlan[0], { ...placedPlan[1], inFlight: true }] });
+  assert.doesNotMatch(running, /data-release-pod/);
 });

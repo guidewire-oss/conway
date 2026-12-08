@@ -139,6 +139,29 @@ try {
   assert.equal(await startOf('Audit export', 'Beacon'), 0, 'the start edge did not move');
   await page.locator('#tl-undo').click();
   await page.waitForFunction((was) => document.querySelector('#tl-main .tl-bar[data-initiative="Audit export"]')?.dataset.estimate === String(was), estimate);
+
+  // A placement can be given back: the schedule places the slice again, the
+  // work it pushed returns, and one undo restores the placement.
+  await bar('Search relevance', 'Atlas').click();
+  const release = page.locator('#tl-inspector [data-release-pod="Atlas"]');
+  await release.waitFor();
+  assert.equal(await page.locator('#tl-inspector [data-release-pod]').count(), 1, 'only placed work offers it');
+  await release.click();
+  await note.getByText('Saved.', { exact: false }).waitFor();
+  assert.equal(await startOf('Search relevance', 'Atlas'), 6);
+  assert.equal(await startOf('Checkout redesign', 'Atlas'), 0);
+  assert.equal(await bar('Search relevance', 'Atlas').getAttribute('data-placed'), null);
+  assert.equal(await page.locator('#tl-inspector [data-release-pod]').count(), 0);
+  await page.locator('#tl-undo').click();
+  await page.waitForFunction(() => document.querySelector('#tl-main .tl-bar[data-initiative="Search relevance"]')?.dataset.placed === '2');
+  // The same from the keyboard, on the bar itself.
+  await bar('Search relevance', 'Atlas').focus();
+  await page.keyboard.press('Delete');
+  await page.waitForFunction(() => document.querySelector('#tl-main .tl-bar[data-initiative="Search relevance"]')?.dataset.placed === undefined
+    && document.querySelector('#tl-main .tl-bar[data-initiative="Search relevance"]')?.dataset.startWeek === '6');
+  // Undo once more: the harness checks the placement is what was saved.
+  await page.locator('#tl-undo').click();
+  await page.waitForFunction(() => document.querySelector('#tl-main .tl-bar[data-initiative="Search relevance"]')?.dataset.placed === '2');
   assert.deepEqual(errors, []);
 } catch (error) {
   await page.screenshot({ path: join(artifacts, 'conway-timeline-push-failure.png'), fullPage: true }).catch(() => {});
