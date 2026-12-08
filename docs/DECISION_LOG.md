@@ -478,3 +478,25 @@ for execution variance. A helper called by each write path could be forgotten.
 
 *Cost:* History has day granularity, behaviour lives partly in a migration, and
 dates shown for an old point follow the current scheduler.
+
+## Decision 20
+
+**Raise the pinned Go patch release and affected modules when the vulnerability scan reports reachable advisories.**
+
+*Context:* On 2026-12-07 the `check` job failed at govulncheck. CI and the
+image build pinned Go 1.26.6, and advisories published since then affect its
+standard library (fixed in 1.26.9 to 1.26.11) and `golang.org/x/text` v0.39.0
+(fixed in v0.41.0). The failure did not depend on the change under review.
+
+*Decision:* Pin Go 1.26.11, the current 1.26 patch release listed at
+<https://go.dev/dl/?mode=json> on 2026-12-07, in `go-pack.yml` and the
+`Dockerfile`, and raise `golang.org/x/text` to v0.41.0 with the vendored copy.
+Use the smallest fixed module version so unrelated dependencies move as little
+as possible.
+
+*Rejected:* A floating `1.26` tag would hide which patch built a release.
+Raising `x/text` to its latest release moved five other modules by several
+versions for no added fix.
+
+*Cost:* The pin must be raised again whenever the scan reports a new advisory;
+until then every pull request fails that job.
