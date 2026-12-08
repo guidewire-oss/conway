@@ -458,3 +458,23 @@ migration scope, behavior requirements and implementation alternatives.
 *Rejected:* A chat-only reminder would not reliably survive future sessions.
 
 *Cost:* UI review must check component adoption as well as theme consistency.
+
+## Decision 19
+
+**Keep plan history automatically, in the database, separate from agreements.**
+
+*Context:* The maintainer asked on 2026-11-18 for one plan to stay alive through
+changes and for its journey to be reviewable over a chosen period. Working plans
+overwrite on save, and a review found managers keeping dated copies instead of
+saving agreements.
+
+*Decision:* Preserve a populated plan's inputs before the first input change of
+a later UTC day, using a trigger on the plans table, and compare any two history
+points by recomputing both schedules. Specification 034 owns the requirements
+and its Decision Record owns the alternatives.
+
+*Rejected:* Automatic agreements would make an unreviewed state the reference
+for execution variance. A helper called by each write path could be forgotten.
+
+*Cost:* History has day granularity, behaviour lives partly in a migration, and
+dates shown for an old point follow the current scheduler.

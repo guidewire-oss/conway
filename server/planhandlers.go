@@ -170,6 +170,8 @@ func (s *server) handlePlanItem(w http.ResponseWriter, r *http.Request, c auth.C
 	switch {
 	case sub == "sample/initiatives.xlsx" && r.Method == http.MethodGet:
 		s.planSampleInitiatives(w, p)
+	case sub == "history" || sub == "history/compare":
+		s.handlePlanHistory(w, r, p, sub)
 	case sub == "forecast":
 		s.handleForecast(w, r, p, c)
 	case sub == "predictions" || strings.HasPrefix(sub, "predictions/"):

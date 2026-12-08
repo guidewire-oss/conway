@@ -118,3 +118,24 @@ server state. It awaits each result and bounds both repeated false values and
 unsettled requests. Keep Playwright `waitForFunction` predicates synchronous.
 After a backend change, also wait for the corresponding rendered state before
 interacting with an existing control that may still refer to older data.
+
+## Plan history acceptance
+
+The `living plan history browser` Ginkgo harness seeds a plan whose inputs
+changed on three earlier days, then runs `plan-history.mjs` against an isolated
+database and temporary server. The journey opens History from its feature
+announcement, compares the default and the oldest point with the working plan,
+refuses a repeated point, retries a failed comparison, checks a 360px layout,
+saves a real settings change and finds the checkpoint the database created for
+it, then opens a plan with no earlier point. Successful runs write
+`conway-history.png` and `conway-history-mobile.png` to
+`CONWAY_TEST_ARTIFACT_DIR` (or the system temporary directory).
+
+```sh
+CONWAY_TEST_BROWSER=1 \
+CONWAY_TEST_DATABASE_URL='postgres://...isolated-test-database...' \
+go test ./server -ginkgo.focus='living plan history browser'
+```
+
+Set `PLAYWRIGHT_EXECUTABLE_PATH` when the installed Playwright module and the
+available Chromium build differ; the script passes it to the launcher.
