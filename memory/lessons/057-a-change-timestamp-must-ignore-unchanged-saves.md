@@ -27,5 +27,5 @@ update plan inputs; the trigger also detects unchanged saves for free with
 Provenance: observed 2026-11-18 while writing the integration spec "ignores
 unchanged saves and site edits without losing the earlier state" in
 `server/planhistory_integration_test.go`; the rule is recorded in
-`specs/034-living-plan-history.md:340` and implemented in
+`specs/035-living-plan-history.md:340` and implemented in
 `server/db/migrations/0031_plan_checkpoints.sql`.

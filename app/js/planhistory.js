@@ -1,4 +1,4 @@
-// Plan history (specs/034-living-plan-history.md:133): choose two points in a
+// Plan history (specs/035-living-plan-history.md:133): choose two points in a
 // plan's history and read what changed. Rendering is pure and exported for
 // tests; mountPlanHistory owns fetching. Nothing here writes.
 

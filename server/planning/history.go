@@ -1,7 +1,7 @@
 package planning
 
 // Plan history: what changed between two frozen sets of inputs
-// (specs/034-living-plan-history.md:133).
+// (specs/035-living-plan-history.md:133).
 //
 // Both points are recomputed by the current scheduler rather than read from a
 // stored schedule, so one comparison never mixes two scheduler versions
@@ -151,7 +151,7 @@ type PlanChanges struct {
 
 // ComparePlanInputs reports what changed from one set of inputs to another.
 // Initiatives and teams are matched by name; a rename reads as removed and
-// added (spec 034 §9).
+// added (spec 035 §9).
 func ComparePlanInputs(from, to BaselineInputs) PlanChanges {
 	fromSched := from.RecomputeWith(ScheduleOptions{})
 	toSched := to.RecomputeWith(ScheduleOptions{})

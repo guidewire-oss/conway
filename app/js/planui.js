@@ -642,7 +642,7 @@ function renderForecast() {
  window.dispatchEvent(new CustomEvent('conway:feature-opened',{detail:{action:'forecast'}}));
 }
 
-// specs/034-living-plan-history.md:133: history reads saved points, so an
+// specs/035-living-plan-history.md:133: history reads saved points, so an
 // unsaved upload preview has nothing to compare.
 function renderHistory() {
   const host = document.getElementById('plan-dash'), plan = current;

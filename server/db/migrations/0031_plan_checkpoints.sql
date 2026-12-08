@@ -1,10 +1,10 @@
 -- +goose Up
--- specs/034-living-plan-history.md:362 — automatic plan history.
+-- specs/035-living-plan-history.md:362 — automatic plan history.
 --
 -- A checkpoint is the plan's inputs as they stood before the first input change
 -- of a later UTC day. The trigger writes it, not the application: every
 -- statement that updates plan inputs is covered, including ones not written yet
--- (spec 034 Decision 3). Only inputs are stored; schedules are recomputed when
+-- (spec 035 Decision 3). Only inputs are stored; schedules are recomputed when
 -- two points are compared (Decision 4).
 CREATE TABLE plan_checkpoints (
  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -26,7 +26,7 @@ ALTER TABLE plans ADD COLUMN inputs_changed_at bigint NOT NULL DEFAULT 0;
 UPDATE plans SET inputs_changed_at = updated_at;
 
 -- The scheduling policy without the three flags that record what the planner
--- has seen rather than what the scheduler is given (spec 034 Decision 5).
+-- has seen rather than what the scheduler is given (spec 035 Decision 5).
 -- Dismissing a setup card must not count as a change to the plan.
 -- +goose StatementBegin
 CREATE FUNCTION plan_scheduling_inputs(policy jsonb) RETURNS jsonb AS $$

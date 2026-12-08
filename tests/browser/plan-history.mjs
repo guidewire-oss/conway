@@ -1,4 +1,4 @@
-// Real-browser journey for specs/034-living-plan-history.md:85, launched by
+// Real-browser journey for specs/035-living-plan-history.md:85, launched by
 // server/planhistory_browser_test.go against an isolated database. The plan
 // arrives with two seeded checkpoints; this script reads them, recovers from a
 // failed request, then makes one real edit and finds the new checkpoint.

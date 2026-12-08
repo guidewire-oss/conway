@@ -7,7 +7,7 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-// specs/034-living-plan-history.md:133 — the comparison between two history points.
+// specs/035-living-plan-history.md:133 — the comparison between two history points.
 var _ = Describe("ComparePlanInputs", func() {
 	var before BaselineInputs
 

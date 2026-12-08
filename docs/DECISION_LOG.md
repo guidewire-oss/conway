@@ -461,22 +461,22 @@ migration scope, behavior requirements and implementation alternatives.
 
 ## Decision 19
 
-**Deliver living plan history as specification 034, ahead of the listed roadmap order.**
+**Deliver living plan history as specification 035, ahead of the listed roadmap order.**
 
 *Context:* The maintainer asked on 2026-11-18 for one plan to stay alive through
 changes and for its journey to be reviewable over a chosen period. The work
 overlaps roadmap items 6 and 8 and was not in the selected order.
 
-*Decision:* Build it in increments under specification 034, starting with
+*Decision:* Build it in increments under specification 035, starting with
 increment 1. The design decisions (how history is kept, what is compared and
 what is refused) are recorded once, in
-[specs/034-living-plan-history.md](../specs/034-living-plan-history.md#11-decision-record),
+[specs/035-living-plan-history.md](../specs/035-living-plan-history.md#11-decision-record),
 and are not repeated here.
 
 *Rejected:* Waiting for items 6 and 8 would have left plans without history
 while those items were specified.
 
-*Cost:* The roadmap order of the later increments is still open (spec 034 Q4).
+*Cost:* The roadmap order of the later increments is still open (spec 035 Q4).
 
 ## Decision 20
 

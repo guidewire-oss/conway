@@ -1,4 +1,4 @@
-// specs/034-living-plan-history.md:133 — the History view's pure rendering.
+// specs/035-living-plan-history.md:133 — the History view's pure rendering.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {

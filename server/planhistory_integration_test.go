@@ -13,7 +13,7 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-// specs/034-living-plan-history.md:85 — checkpoints are written by the database
+// specs/035-living-plan-history.md:85 — checkpoints are written by the database
 // on any input change, and history compares any two points read-only.
 var _ = Describe("living plan history", Label("database"), func() {
 	// Fixed instants, so "an earlier UTC day" is a fact of the test and not of

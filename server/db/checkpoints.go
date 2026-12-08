@@ -8,11 +8,11 @@ import (
 )
 
 // CheckpointRow is a plan's inputs as they stood before the first change on a
-// later UTC day (specs/034-living-plan-history.md:215).
+// later UTC day (specs/035-living-plan-history.md:215).
 //
 // Nothing in Go writes these rows. The plan_checkpoint trigger in migration
 // 0031 does, on every UPDATE of the plans table, so no write path can skip
-// history (spec 034 Decision 3). This file only reads them.
+// history (spec 035 Decision 3). This file only reads them.
 type CheckpointRow struct {
 	ID           int64   `json:"id"`
 	PlanID       string  `json:"planId"`
@@ -25,7 +25,7 @@ type CheckpointRow struct {
 }
 
 // ListCheckpoints returns checkpoint metadata newest-first, without the stored
-// inputs (spec 034 NFR-002).
+// inputs (spec 035 NFR-002).
 func (d *DB) ListCheckpoints(planID string) ([]CheckpointRow, error) {
 	rows, err := d.pool.Query(context.Background(),
 		`SELECT id,plan_id,captured_at FROM plan_checkpoints

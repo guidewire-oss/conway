@@ -16,7 +16,7 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-// Opt-in real-browser acceptance for specs/034-living-plan-history.md:85. The
+// Opt-in real-browser acceptance for specs/035-living-plan-history.md:85. The
 // plan's earlier days are seeded through the same save functions the app uses,
 // with fixed past times, so the browser meets real checkpoints without waiting.
 var _ = Describe("living plan history browser", Label("database", "browser"), func() {
