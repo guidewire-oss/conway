@@ -461,23 +461,22 @@ migration scope, behavior requirements and implementation alternatives.
 
 ## Decision 19
 
-**Keep plan history automatically, in the database, separate from agreements.**
+**Deliver living plan history as specification 034, ahead of the listed roadmap order.**
 
 *Context:* The maintainer asked on 2026-11-18 for one plan to stay alive through
-changes and for its journey to be reviewable over a chosen period. Working plans
-overwrite on save, and a review found managers keeping dated copies instead of
-saving agreements.
+changes and for its journey to be reviewable over a chosen period. The work
+overlaps roadmap items 6 and 8 and was not in the selected order.
 
-*Decision:* Preserve a populated plan's inputs before the first input change of
-a later UTC day, using a trigger on the plans table, and compare any two history
-points by recomputing both schedules. Specification 034 owns the requirements
-and its Decision Record owns the alternatives.
+*Decision:* Build it in increments under specification 034, starting with
+increment 1. The design decisions (how history is kept, what is compared and
+what is refused) are recorded once, in
+[specs/034-living-plan-history.md](../specs/034-living-plan-history.md#11-decision-record),
+and are not repeated here.
 
-*Rejected:* Automatic agreements would make an unreviewed state the reference
-for execution variance. A helper called by each write path could be forgotten.
+*Rejected:* Waiting for items 6 and 8 would have left plans without history
+while those items were specified.
 
-*Cost:* History has day granularity, behaviour lives partly in a migration, and
-dates shown for an old point follow the current scheduler.
+*Cost:* The roadmap order of the later increments is still open (spec 034 Q4).
 
 ## Decision 20
 
