@@ -1310,7 +1310,7 @@ func generate(all []*schedInput, order []*schedInput, teams map[string]Team, tra
 	for pass := 0; pass < maxPinPasses; pass++ {
 		run = generateRun(all, order, teams, tracks, sp, wip, horizon, pBar, rules, capacityLoss, rule, ready)
 		next := pinReadiness(run)
-		if samePinReadiness(all, ready, next) {
+		if samePinReadiness(all, tracks, ready, next) {
 			break
 		}
 		ready = next

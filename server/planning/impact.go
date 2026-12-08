@@ -142,10 +142,14 @@ func CompareEdit(before, after *Schedule, edited []string, pod string, requested
 		return impact.Moved[a].Pod < impact.Moved[b].Pod
 	})
 	// Work that leaves the period first, then the largest slips: they are
-	// what the planner must see.
+	// what the planner must see. Work that enters the period is good news
+	// with no slip to rank, so it comes last.
 	sort.SliceStable(impact.Commits, func(a, b int) bool {
 		if impact.Commits[a].LeavesPeriod != impact.Commits[b].LeavesPeriod {
 			return impact.Commits[a].LeavesPeriod
+		}
+		if impact.Commits[a].EntersPeriod != impact.Commits[b].EntersPeriod {
+			return impact.Commits[b].EntersPeriod
 		}
 		da, db := impact.Commits[a].ToWeek-impact.Commits[a].FromWeek, impact.Commits[b].ToWeek-impact.Commits[b].FromWeek
 		if impact.Commits[a].MissesTarget != impact.Commits[b].MissesTarget {

@@ -901,8 +901,8 @@ func (s *server) applyPlanInitiativeEdits(w http.ResponseWriter, r *http.Request
 	// The impact compares the schedule before the edit with the one after
 	// it, under the plan's saved assumptions: what the engine decided.
 	params := planning.Params{HorizonWeeks: p.HorizonWeeks, CapacityLoss: p.CapacityLoss}
-	// CompareEdit reads placements and commit weeks only, so the comparison
-	// of work-in-progress models that Recompute adds is left out.
+	// CompareEdit never reads the comparison of work-in-progress models that
+	// Recompute adds, so it is left out.
 	before := planning.NewBaselineInputs(teams, inits, params, planScheduling(p)).RecomputeWith(planning.ScheduleOptions{})
 	after := planning.NewBaselineInputs(teams, edited, params, planScheduling(p)).RecomputeWith(planning.ScheduleOptions{})
 	focusPod, focusWeek := "", (*int)(nil)

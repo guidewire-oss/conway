@@ -90,7 +90,7 @@ func reservePins(seq []*schedInput, ready map[string]map[string]int, calendarFor
 		sort.Strings(pods)
 		for _, pod := range pods {
 			pin, d := in.init.PinnedStarts[pod], in.durations[pod]
-			if pin < 0 || d <= 0 || tracks[pod] <= 0 {
+			if !holdsPin(in, pod, tracks) {
 				continue
 			}
 			at, known := ready[in.init.Name][pod]
@@ -139,14 +139,23 @@ func releaseHolds(holds map[string][]pinHold, name string, calendarFor func(stri
 // other from scheduling without end.
 const maxPinPasses = 6
 
-// samePinReadiness reports whether every pinned slice is ready in the same
-// week in both readings, so holds taken from either are the same holds.
-func samePinReadiness(all []*schedInput, a, b map[string]map[string]int) bool {
+// holdsPin reports whether the initiative's pin on a pod reserves weeks: the
+// pin is a real week, the slice has work, and the pod has tracks.
+func holdsPin(in *schedInput, pod string, tracks map[string]int) bool {
+	return in.init.PinnedStarts[pod] >= 0 && in.durations[pod] > 0 && tracks[pod] > 0
+}
+
+// samePinReadiness reports whether every slice that takes a hold is ready in
+// the same week in both readings, so holds taken from either are the same.
+func samePinReadiness(all []*schedInput, tracks map[string]int, a, b map[string]map[string]int) bool {
 	for _, in := range all {
 		if in == nil || in.init.InFlight {
 			continue
 		}
 		for pod := range in.init.PinnedStarts {
+			if !holdsPin(in, pod, tracks) {
+				continue
+			}
 			wa, oka := a[in.init.Name][pod]
 			wb, okb := b[in.init.Name][pod]
 			if oka != okb || wa != wb {

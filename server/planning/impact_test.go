@@ -106,14 +106,17 @@ var _ = Describe("CompareEdit", func() {
 		after := &Schedule{Initiatives: []ScheduledInitiative{
 			{Name: "Mover", CommitWeek: 4, Verdict: verdictOnTime},
 			{Name: "Pushed", Verdict: verdictBeyondHorizon},
-			{Name: "Back", CommitWeek: 7, Verdict: verdictOnTime}}}
+			{Name: "Back", CommitWeek: 7, Verdict: verdictOnTime},
+			{Name: "Slipped", CommitWeek: 6, Verdict: verdictOnTime}}}
+		before.Initiatives = append(before.Initiatives, ScheduledInitiative{Name: "Slipped", CommitWeek: 5, Verdict: verdictOnTime})
 
 		impact := CompareEdit(before, after, []string{"Mover"}, "", nil)
 
-		Expect(impact.Commits).To(HaveLen(2))
+		Expect(impact.Commits).To(HaveLen(3))
 		Expect(impact.Commits[0]).To(Equal(CommitChange{Initiative: "Pushed", FromWeek: 9, LeavesPeriod: true}))
-		Expect(impact.Commits[1]).To(Equal(CommitChange{Initiative: "Back", ToWeek: 7, EntersPeriod: true}))
-		Expect(impact.Summary).To(Equal("Pushed no longer fits in the period. Back now fits in the period."))
+		Expect(impact.Commits[1].Initiative).To(Equal("Slipped"), "a real slip ranks ahead of work that came back")
+		Expect(impact.Commits[2]).To(Equal(CommitChange{Initiative: "Back", ToWeek: 7, EntersPeriod: true}))
+		Expect(impact.Summary).To(Equal("Pushed no longer fits in the period. Slipped commits 1 week later. Back now fits in the period."))
 	})
 
 	It("leaves every edited initiative out of the work an edit moved", func() {
