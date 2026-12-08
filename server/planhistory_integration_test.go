@@ -216,6 +216,17 @@ var _ = Describe("living plan history", Label("database"), func() {
 			Expect(rows[0].CapturedAt).To(Equal(day(0)+30), "the acknowledgement did not move the plan's change time")
 		})
 
+		// A delayed save can arrive carrying an older time. The change time
+		// must not move back, or the next day's first change would be misdated.
+		It("never moves the change time backwards", func() {
+			Expect(database.SavePlanInitiatives(plan.ID, initiatives(9, 1), day(2)+500)).To(Succeed())
+			Expect(database.SavePlanInitiatives(plan.ID, initiatives(10, 1), day(2)+100)).To(Succeed())
+
+			Expect(database.SavePlanInitiatives(plan.ID, initiatives(11, 1), day(3)+5)).To(Succeed())
+			rows := checkpoints()
+			Expect(rows[0].CapturedAt).To(Equal(day(2)+500), "dated by the latest change, not the late arrival")
+		})
+
 		It("keeps one checkpoint per day across several days", func() {
 			Expect(database.SavePlanInitiatives(plan.ID, initiatives(9, 1), day(1)+5)).To(Succeed())
 			Expect(database.SavePlanInitiatives(plan.ID, initiatives(9, 2), day(4)+5)).To(Succeed())
@@ -325,6 +336,27 @@ var _ = Describe("living plan history", Label("database"), func() {
 			Expect(get(base+"?from=elsewhere&to=working", owner).Code).To(Equal(400))
 		})
 
+		It("refuses one checkpoint under two spellings", func() {
+			Expect(database.SavePlanInitiatives(plan.ID, initiatives(9, 1), day(1)+5)).To(Succeed())
+			ref := points()[1]["ref"].(string) // checkpoint:<id>
+			padded := "checkpoint:00" + ref[len("checkpoint:"):]
+
+			rec := get("/api/plan/"+plan.ID+"/history/compare?from="+ref+"&to="+padded, owner)
+
+			Expect(rec.Code).To(Equal(400))
+			Expect(rec.Body.String()).To(ContainSubstring("two different history points"))
+		})
+
+		It("returns the canonical ref for a padded one", func() {
+			Expect(database.SavePlanInitiatives(plan.ID, initiatives(9, 1), day(1)+5)).To(Succeed())
+			ref := points()[1]["ref"].(string)
+			padded := "checkpoint:00" + ref[len("checkpoint:"):]
+
+			body := object(get("/api/plan/"+plan.ID+"/history/compare?from="+padded+"&to=working", owner))
+
+			Expect(body["from"].(map[string]any)["ref"]).To(Equal(ref))
+		})
+
 		It("does not read another plan's checkpoint by its id", func() {
 			Expect(database.SavePlanInitiatives(plan.ID, initiatives(9, 1), day(1)+5)).To(Succeed())
 			ref := points()[1]["ref"].(string)
@@ -349,6 +381,7 @@ var _ = Describe("living plan history", Label("database"), func() {
 			srv.handlePlanItem(rec, httptest.NewRequest("POST", "/api/plan/"+plan.ID+"/history", nil), owner)
 
 			Expect(rec.Code).To(Equal(405))
+			Expect(rec.Body.String()).To(ContainSubstring("is not a route this server has"), "the shared refusal other plan routes use")
 		})
 	})
 })

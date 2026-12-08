@@ -119,6 +119,36 @@ var _ = Describe("ComparePlanInputs", func() {
 		))
 	})
 
+	// AC 3.4: a participation change is reported even when the same team's
+	// estimate changes too.
+	It("reports a team-work field with no wording beside a named change", func() {
+		to := after()
+		it := initiative(&to, "Telemetry GA")
+		w := it.Work["Granite"]
+		w.Weeks = 9
+		w.InPath = false
+		it.Work["Granite"] = w
+
+		got := changeFor(ComparePlanInputs(before, to), "Telemetry GA")
+
+		Expect(got.Changes).To(ContainElements(
+			FieldChange{Kind: ChangeEstimate, Team: "Granite", From: "4 weeks", To: "9 weeks"},
+			FieldChange{Kind: ChangeOther, Team: "Granite", From: "inPath: true", To: "inPath: false"},
+		))
+	})
+
+	It("reports an estimate whose stored value moved but reads the same", func() {
+		a := Initiative{Name: "X", Work: map[string]TeamWork{"Atlas": {InPath: true, DependsOn: []string{"Beacon"}}}}
+		b := Initiative{Name: "X", Work: map[string]TeamWork{"Atlas": {InPath: true, Weeks: 3}}}
+
+		got := initiativeChanges(a, b)
+
+		Expect(got).To(ContainElements(
+			FieldChange{Kind: ChangeDependency, Team: "Atlas", From: "Beacon", To: "none"},
+			FieldChange{Kind: ChangeOther, Team: "Atlas", From: "estimate detail", To: "changed"},
+		))
+	})
+
 	// AC 2.4
 	It("itemises a changed team and a changed plan setting", func() {
 		to := after()
@@ -395,6 +425,15 @@ var _ = Describe("ComparePlanInputs", func() {
 				} else {
 					Expect(got).To(HaveLen(1), "field %s", t.Field(i).Name)
 				}
+			}
+		})
+
+		It("reports a change for every period setting", func() {
+			t := reflect.TypeOf(Params{})
+			for i := 0; i < t.NumField(); i++ {
+				var from, to BaselineInputs
+				reflect.ValueOf(&to.Params).Elem().Field(i).Set(nonZero(t.Field(i).Type))
+				Expect(settingChanges(from, to)).To(HaveLen(1), "field %s", t.Field(i).Name)
 			}
 		})
 

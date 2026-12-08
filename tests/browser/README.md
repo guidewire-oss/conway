@@ -134,7 +134,7 @@ it, then opens a plan with no earlier point. Successful runs write
 ```sh
 CONWAY_TEST_BROWSER=1 \
 CONWAY_TEST_DATABASE_URL='postgres://...isolated-test-database...' \
-go test ./server -ginkgo.focus='living plan history browser'
+go test ./server -ginkgo.focus='living plan history browser' -ginkgo.fail-on-empty -timeout 5m
 ```
 
 Set `PLAYWRIGHT_EXECUTABLE_PATH` when the installed Playwright module and the

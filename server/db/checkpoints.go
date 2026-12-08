@@ -8,7 +8,7 @@ import (
 )
 
 // CheckpointRow is a plan's inputs as they stood before the first change on a
-// later UTC day (specs/034-living-plan-history.md:346).
+// later UTC day (specs/034-living-plan-history.md:348).
 //
 // Nothing in Go writes these rows. The plan_checkpoint trigger in migration
 // 0031 does, on every UPDATE of the plans table, so no write path can skip

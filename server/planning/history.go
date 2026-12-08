@@ -480,6 +480,17 @@ func initiativeChanges(a, b Initiative) []FieldChange {
 			before := len(cs)
 			add(&cs, ChangeEstimate, t, weeksText(wa), weeksText(wb))
 			add(&cs, ChangeDependency, t, listText(wa.DependsOn), listText(wb.DependsOn))
+			// Fields of a team's work with no wording of their own are reported
+			// whether or not a named change sits beside them, so an estimate
+			// change cannot hide a participation change (AC 3.4).
+			for _, c := range unnamedChanges(wa, wb, namedTeamWorkFields) {
+				c.Team = t
+				cs = append(cs, c)
+			}
+			// The estimate reads the same in words but its stored value moved.
+			if weeksText(wa) == weeksText(wb) && (wa.Weeks != wb.Weeks || wa.Estimated != wb.Estimated) {
+				cs = append(cs, FieldChange{Kind: ChangeOther, Team: t, From: "estimate detail", To: "changed"})
+			}
 			if len(cs) == before && !sameJSON(wa, wb) {
 				cs = append(cs, FieldChange{Kind: ChangeOther, Team: t, From: "earlier value", To: "changed"})
 			}
@@ -507,6 +518,10 @@ var namedInitiativeFields = map[string]bool{
 	"work": true, "pinnedStarts": true, "pinnedLanes": true, "leads": true,
 	"epicKeys": true, "description": true,
 }
+
+// The parts of one team's work the comparisons above word: the estimate and
+// what the team waits on. Anything else, such as inPath, is reported by name.
+var namedTeamWorkFields = map[string]bool{"weeks": true, "estimated": true, "dependsOn": true}
 
 var namedTeamFields = map[string]bool{
 	"name": true, "devs": true, "pairs": true, "tracks": true, "site": true,

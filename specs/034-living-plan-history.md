@@ -136,8 +136,8 @@ support.
 
 > Given a plan with checkpoints and agreements
 > When the manager opens History
-> Then the working plan, each checkpoint and each agreement are listed newest
-> first with their kind and time
+> Then the working plan is listed first as the current state, followed by each
+> checkpoint and agreement newest first, every point with its kind and time
 
 **AC 2.2: Initiative changes are itemised**
 
@@ -196,7 +196,9 @@ support.
 
 > Given two points whose stored inputs differ in a field that has no named change
 > When they are compared
-> Then the affected initiative, team or settings group reports an unclassified change
+> Then the affected initiative, team or settings group reports an unclassified change,
+> also when a named change sits beside it. The three scheduling flags that record
+> what the planner has seen (Decision 5) are not inputs and are not reported.
 
 **AC 3.5: Recomputed results are labelled**
 
@@ -218,7 +220,7 @@ support.
 | FR-006 | The system MUST compare any two distinct history points of the same plan | MUST |
 | FR-007 | A comparison MUST itemise added and removed initiatives, and per-initiative changes to priority, target date, team estimates, participating teams and dependencies | MUST |
 | FR-008 | A comparison MUST itemise added, removed and changed teams and changed plan settings | MUST |
-| FR-009 | A comparison MUST report an unclassified change whenever stored inputs differ without a named change | MUST |
+| FR-009 | A comparison MUST report an unclassified change whenever stored inputs differ without a named change. The three scheduling flags that record what the planner has seen (Decision 5) are not inputs and are exempt | MUST |
 | FR-010 | A comparison MUST show each initiative's start and commitment at both points and MUST NOT calculate movement for unscheduled work | MUST |
 | FR-011 | Movement MUST use calendar dates when both points have a period start, week numbers when neither has, and MUST be withheld otherwise | MUST |
 | FR-012 | A comparison MUST summarise counts of added, removed, reprioritised, retargeted and rescoped initiatives, and of commitments that moved later, moved earlier, became unscheduled or became scheduled | MUST |
@@ -270,7 +272,7 @@ support.
 
 | Method | Path | Description | Request | Response |
 |--------|------|-------------|---------|----------|
-| GET | /api/plan/{id}/history | Ordered history points, newest first | — | `{points: HistoryPoint[]}` |
+| GET | /api/plan/{id}/history | The working plan first, then earlier points newest first | — | `{points: HistoryPoint[]}` |
 | GET | /api/plan/{id}/history/compare?from=&to= | What changed from one point to another | two refs | `{from, to, changes: PlanChanges}` |
 
 `PlanChanges` holds a summary, added and removed initiative names, per-initiative
@@ -299,7 +301,7 @@ Errors: 400 for a missing, unknown or repeated ref; 403 and 404 as for the plan.
 | Q1 | [NEEDS CLARIFICATION] Should checkpoints be pruned, for example thinning to weekly after 90 days? | Maintainer | Increment 2 | pending |
 | Q2 | [NEEDS CLARIFICATION] Should initiatives get a stable identity so renames and period roll-over can be followed? | Maintainer | Increment 2 | pending |
 | Q3 | [NEEDS CLARIFICATION] Should day boundaries use the plan's timezone instead of UTC? | Maintainer | Increment 2 | pending |
-| Q4 | [NEEDS CLARIFICATION] Where does this sit in the roadmap order relative to items 6 and 8, which it overlaps? | Maintainer | Before merge | pending: built at the maintainer's request on 2026-11-18 |
+| Q4 | [NEEDS CLARIFICATION] Where does this sit in the roadmap order relative to items 6 and 8, which it overlaps? | Maintainer | Increment 2 | partly resolved: the maintainer asked on 2026-11-18 for increment 1 to be built and proposed ahead of the listed order; where the remaining increments sit relative to items 6 and 8 is pending |
 
 ---
 
@@ -345,7 +347,7 @@ state, which is the working plan.
 
 ### Decision 3: Enforce checkpoints in the database
 
-**Context:** Eight statements in three files update plan inputs today, and new
+**Context:** Seven statements in three files update plan inputs today, and new
 features keep adding more. A helper each one must call can be forgotten, and
 the failure is silent missing history.
 

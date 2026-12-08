@@ -12,7 +12,7 @@ export function pointTime(at) {
 }
 
 export function pointLabel(point) {
-  if (point.kind === 'working') return 'Working plan (now)';
+  if (point.kind === 'working') return `Working plan (now) · last saved ${pointTime(point.at)}`;
   if (point.kind === 'agreement') return `Agreement: ${point.name || 'unnamed'}${point.active ? ' (active)' : ''} · ${pointTime(point.at)}`;
   return `Checkpoint · ${pointTime(point.at)}`;
 }
@@ -43,7 +43,7 @@ const KIND_LABELS = {
 };
 
 // An unnamed kind is shown as stored, so a new setting is visible before it has wording.
-export const changeLabel = (kind) => KIND_LABELS[kind] || kind;
+export const changeLabel = (kind) => (Object.hasOwn(KIND_LABELS, kind) ? KIND_LABELS[kind] : kind);
 
 export function changeText(change) {
   const subject = change.team ? `${changeLabel(change.kind)} (${change.team})` : changeLabel(change.kind);
@@ -52,7 +52,8 @@ export function changeText(change) {
 
 export function positionText(position) {
   if (!position?.scheduled) return 'Not scheduled';
-  return position.commitDate ? `${position.commitDate} (week ${position.commitWeek})` : `Week ${position.commitWeek}`;
+  const at = (date, week) => (date ? `${date} (week ${week})` : `week ${week}`);
+  return `Starts ${at(position.startDate, position.startWeek)} · commits ${at(position.commitDate, position.commitWeek)}`;
 }
 
 const weeksOf = (days) => {
@@ -91,15 +92,15 @@ export function summaryHTML(s) {
   </div>`;
 }
 
-const edgeList = (title, rows, where) => rows.length ? `<h4 class="h6 mt-4">${esc(title)} (${rows.length})</h4>
+const edgeList = (title, rows) => rows.length ? `<h4 class="h6 mt-4">${esc(title)} (${rows.length})</h4>
   <ul class="list-group mb-3">${rows.map((r) => `<li class="list-group-item d-flex flex-wrap justify-content-between gap-2">
-    <span>${esc(r.name)}</span><span class="small text-body-secondary">${trim(r.estimateWeeks)} estimated weeks · ${esc(where)}: ${esc(positionText(r.position))}</span></li>`).join('')}</ul>` : '';
+    <span>${esc(r.name)}</span><span class="small text-body-secondary">${trim(r.estimateWeeks)} estimated weeks · ${esc(positionText(r.position))}</span></li>`).join('')}</ul>` : '';
 
 function initiativesHTML(rows) {
   if (!rows.length) return '';
   return `<h4 class="h6 mt-4">Changed or moved initiatives (${rows.length})</h4>
   <div class="table-responsive" role="region" aria-label="Changed or moved initiatives" tabindex="0"><table class="table table-sm align-middle">
-    <thead><tr><th scope="col">Initiative</th><th scope="col">What changed</th><th scope="col">Commitment before</th><th scope="col">Commitment after</th><th scope="col">Movement</th></tr></thead>
+    <thead><tr><th scope="col">Initiative</th><th scope="col">What changed</th><th scope="col">Start and commitment before</th><th scope="col">Start and commitment after</th><th scope="col">Movement</th></tr></thead>
     <tbody>${rows.map((r) => `<tr>
       <td>${esc(r.name)}</td>
       <td>${r.changes.length ? `<ul class="mb-0 ps-3">${r.changes.map((c) => `<li>${esc(changeText(c))}</li>`).join('')}</ul>` : '<span class="text-body-secondary">No input change; moved by other work</span>'}</td>
@@ -130,8 +131,8 @@ export function comparisonHTML(result) {
       ${c.movementNote ? ` ${esc(c.movementNote)}` : ''}${c.summary.notComparable ? ` ${c.summary.notComparable} commitment${c.summary.notComparable === 1 ? ' is' : 's are'} not comparable.` : ''}</div>
     ${summaryHTML(c.summary)}
     ${nothing ? '<p data-history-none>No differences between these two points.</p>' : ''}
-    ${edgeList('Initiatives added', c.added, 'commitment')}
-    ${edgeList('Initiatives removed', c.removed, 'last commitment')}
+    ${edgeList('Initiatives added', c.added)}
+    ${edgeList('Initiatives removed', c.removed)}
     ${initiativesHTML(c.initiatives)}
     ${teamsHTML(c.teams)}
     ${settingsHTML(c.settings)}

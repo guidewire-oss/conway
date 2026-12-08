@@ -17,12 +17,12 @@ its first edit looked a day later than the epoch and produced a checkpoint dated
 1970. The trigger now sets the column on insert. An independent review found
 this; the specs written from the author's own picture of the write paths did not.
 
-A trigger was chosen over a Go helper because eight statements in three files
+A trigger was chosen over a Go helper because seven statements in three files
 update plan inputs; the trigger also detects unchanged saves for free with
 `IS DISTINCT FROM`.
 
 Provenance: observed 2026-11-18 while writing the integration spec "ignores
 unchanged saves and site edits without losing the earlier state" in
 `server/planhistory_integration_test.go`; the rule is recorded in
-`specs/034-living-plan-history.md:324` and implemented in
+`specs/034-living-plan-history.md:326` and implemented in
 `server/db/migrations/0031_plan_checkpoints.sql`.

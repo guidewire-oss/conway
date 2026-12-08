@@ -17,7 +17,9 @@ const summary = (over = {}) => ({
   movedLater: 3, movedEarlier: 1, newlyUnscheduled: 1, newlyScheduled: 0, notComparable: 0, unchanged: 4,
   teamsChanged: 1, settingsChanged: 1, estimateWeeksFrom: 120, estimateWeeksTo: 131.25, ...over,
 });
-const scheduled = (week, date) => ({ scheduled: true, commitWeek: week, startWeek: 0, commitDate: date });
+const shift = (date, days) => { const d = new Date(`${date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); };
+// Scheduled work that starts three weeks before it commits.
+const scheduled = (week, date) => ({ scheduled: true, startWeek: week - 3, startDate: shift(date, -21), commitWeek: week, commitDate: date });
 const result = (changes = {}) => ({
   from: checkpoint, to: working,
   changes: { summary: summary(), movementBasis: 'dates', added: [], removed: [], initiatives: [], teams: [], settings: [], ...changes },
@@ -26,7 +28,7 @@ const result = (changes = {}) => ({
 test('points are labelled by kind with a UTC time', () => {
   assert.equal(pointTime(1795000000), '2026-11-18 11:06 UTC');
   assert.equal(pointTime(0), 'time unknown');
-  assert.equal(pointLabel(working), 'Working plan (now)');
+  assert.equal(pointLabel(working), 'Working plan (now) · last saved 2026-11-18 11:06 UTC', 'every point shows its time (AC 2.1)');
   assert.equal(pointLabel(checkpoint), 'Checkpoint · 2026-11-17 07:20 UTC');
   assert.equal(pointLabel(agreement), 'Agreement: September agreement (active) · 2026-11-16 03:33 UTC');
 });
@@ -57,14 +59,18 @@ test('changes read as subject, earlier value and later value', () => {
   assert.equal(changeText({ kind: 'priority', from: '2', to: '5' }), 'Stated priority: 2 → 5');
   assert.equal(changeLabel('wipModel'), 'WIP model');
   assert.equal(changeLabel('someFutureSetting'), 'someFutureSetting', 'an unnamed setting stays visible under its stored name');
+  // A stored name that is also an Object.prototype member is still only a name.
+  assert.equal(changeLabel('constructor'), 'constructor');
+  assert.equal(changeText({ kind: 'toString', from: 'a', to: 'b' }), 'toString: a → b');
 });
 
 // AC 3.1
 test('unscheduled work shows no date and no movement figure', () => {
   assert.equal(positionText({ scheduled: false }), 'Not scheduled');
   assert.equal(positionText(undefined), 'Not scheduled');
-  assert.equal(positionText(scheduled(7, '2026-10-26')), '2026-10-26 (week 7)');
-  assert.equal(positionText({ scheduled: true, commitWeek: 0 }), 'Week 0', 'week 0 is a real placement when scheduled');
+  // FR-010: both the start and the commitment are shown at a point.
+  assert.equal(positionText(scheduled(7, '2026-10-26')), 'Starts 2026-10-05 (week 4) · commits 2026-10-26 (week 7)');
+  assert.equal(positionText({ scheduled: true, startWeek: 0, commitWeek: 0 }), 'Starts week 0 · commits week 0', 'week 0 is a real placement when scheduled');
   assert.deepEqual(movementView({ movement: 'newly-unscheduled' }), { text: 'No longer scheduled', tone: 'danger' });
   assert.deepEqual(movementView({ movement: 'newly-scheduled' }), { text: 'Now scheduled', tone: 'success' });
   assert.deepEqual(movementView({ movement: 'unscheduled' }), { text: 'Not scheduled at either point', tone: 'secondary' });
@@ -101,10 +107,12 @@ test('the comparison itemises initiatives, edges, teams and settings', () => {
     teams: [{ name: 'Atlas', status: 'changed', tracksFrom: 2, tracksTo: 1, changes: [{ kind: 'track-override', from: '2', to: '1' }] }],
     settings: [{ kind: 'wipModel', from: 'not set', to: 'drum-gated' }],
   }));
-  assert.match(html, /Initiatives added \(1\)[\s\S]*Audit export[\s\S]*commitment: 2026-11-09 \(week 9\)/);
-  assert.match(html, /Initiatives removed \(1\)[\s\S]*Legacy sync[\s\S]*last commitment: Not scheduled/);
+  assert.match(html, /Initiatives added \(1\)[\s\S]*Audit export[\s\S]*Starts 2026-10-19 \(week 6\) · commits 2026-11-09 \(week 9\)/);
+  assert.match(html, /Initiatives removed \(1\)[\s\S]*Legacy sync[\s\S]*8 estimated weeks · Not scheduled/);
   assert.match(html, /Estimate \(Beacon\): 4 weeks → 9 weeks/);
-  assert.match(html, /2026-11-02 \(week 8\)<\/td><td>2026-12-07 \(week 13\)<\/td><td><span class="badge text-bg-danger">5 weeks later/);
+  // FR-010: start and commitment at both points, each in its own column.
+  assert.match(html, /<th scope="col">Start and commitment before<\/th><th scope="col">Start and commitment after<\/th>/);
+  assert.match(html, /<td>Starts 2026-10-12 \(week 5\) · commits 2026-11-02 \(week 8\)<\/td><td>Starts 2026-11-16 \(week 10\) · commits 2026-12-07 \(week 13\)<\/td><td><span class="badge text-bg-danger">5 weeks later/);
   assert.match(html, /No input change; moved by other work/);
   assert.match(html, /No longer scheduled/);
   assert.match(html, /Atlas[\s\S]*2 → 1 tracks[\s\S]*Tracks: 2 → 1/);

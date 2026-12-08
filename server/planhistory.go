@@ -1,6 +1,6 @@
 package main
 
-// Plan history (specs/034-living-plan-history.md:269): one ordered list of the
+// Plan history (specs/034-living-plan-history.md:271): one ordered list of the
 // working plan, automatic checkpoints and saved agreements, and a comparison
 // between any two of them. Read-only: nothing here writes (FR-014).
 
@@ -36,7 +36,7 @@ var errHistoryRef = errors.New("unknown history point")
 
 func (s *server) handlePlanHistory(w http.ResponseWriter, r *http.Request, p *db.PlanRow, sub string) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		methodNotAllowed(w, r)
 		return
 	}
 	switch sub {
@@ -74,7 +74,9 @@ func (s *server) planHistoryPoints(p *db.PlanRow) ([]historyPoint, error) {
 		points = append(points, historyPoint{Ref: historyAgreement + ":" + b.ID, Kind: historyAgreement,
 			At: b.CreatedAt, Name: b.Name, Active: b.Active})
 	}
-	// Newest first; the working plan leads because nothing is newer than now.
+	// The working plan is always first: it is the current state, whatever its
+	// last-saved time (saving an agreement does not move that time). The
+	// earlier points follow, newest first.
 	sort.SliceStable(points[1:], func(i, j int) bool { return points[1+i].At > points[1+j].At })
 	return points, nil
 }
@@ -95,6 +97,12 @@ func (s *server) comparePlanHistory(w http.ResponseWriter, r *http.Request, p *d
 		var toInputs planning.BaselineInputs
 		to, toInputs, err = s.historyInputs(p, toRef)
 		if err == nil {
+			// Resolved points carry a canonical ref, so two spellings of one
+			// checkpoint ("checkpoint:7" and "checkpoint:007") are caught here.
+			if from.Ref == to.Ref {
+				http.Error(w, "Choose two different history points.", http.StatusBadRequest)
+				return
+			}
 			writeJSON(w, map[string]any{"from": from, "to": to,
 				"changes": planning.ComparePlanInputs(fromInputs, toInputs)})
 			return
@@ -134,7 +142,8 @@ func (s *server) historyInputs(p *db.PlanRow, ref string) (historyPoint, plannin
 			return historyPoint{}, planning.BaselineInputs{}, errHistoryRef
 		}
 		inputs, err := checkpointInputs(c)
-		return historyPoint{Ref: ref, Kind: historyCheckpoint, At: c.CapturedAt}, inputs, err
+		canonical := historyCheckpoint + ":" + strconv.FormatInt(c.ID, 10)
+		return historyPoint{Ref: canonical, Kind: historyCheckpoint, At: c.CapturedAt}, inputs, err
 	case kind == historyAgreement && id != "":
 		b, err := s.db.GetBaseline(p.ID, id)
 		if err != nil {

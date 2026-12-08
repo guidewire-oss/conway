@@ -1,5 +1,5 @@
 -- +goose Up
--- specs/034-living-plan-history.md:346 — automatic plan history.
+-- specs/034-living-plan-history.md:348 — automatic plan history.
 --
 -- A checkpoint is the plan's inputs as they stood before the first input change
 -- of a later UTC day. The trigger writes it, not the application: every
@@ -68,7 +68,9 @@ BEGIN
       VALUES (OLD.id, was_changed_at, OLD.horizon_weeks, OLD.capacity_loss, OLD.teams, OLD.initiatives, OLD.scheduling)
       ON CONFLICT (plan_id, captured_at) DO NOTHING;
     END IF;
-    NEW.inputs_changed_at := NEW.updated_at;
+    -- Never backwards: a delayed concurrent save can carry an older updated_at,
+    -- and an earlier change time would shift the day boundary for later saves.
+    NEW.inputs_changed_at := GREATEST(was_changed_at, NEW.updated_at);
   END IF;
   RETURN NEW;
 END;
