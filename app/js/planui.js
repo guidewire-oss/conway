@@ -30,6 +30,9 @@ import { healthReportHTML, remediesSectionHTML } from './report.js';
 
 let root, current = null, disposeAssistant = null, disposeForecast = null, disposeHistory = null, disposeTimeline = null;
 let requestedPlanID = null;
+// What a click on the timeline selects: an initiative's label, a slice's bar,
+// or an initiative's bar that opens its team rows.
+const TL_SELECTABLE = '[data-select-init], .tl-bar[data-initiative], .tl-bar[data-expand-init]';
 // specs/033-consistent-plan-controls-and-samples.md:117
 const pendingPlanSamples = new Set();
 function syncSampleControls() {
@@ -1235,7 +1238,7 @@ async function renderTimeline() {
   const spanWeeks = (spans.find((sp) => sp.id === spanSel) || spans[0]).weeks;
   host.innerHTML = `
     ${timelineControlsHTML({ lens, horizon, spans, spanSel, initiativeFilter: current.tlInitiativeFilter, teamFilter: current.tlTeamFilter, hideEmpty: current.tlHideEmpty, ghost: current.tlGhost })}
-    <p class="hint">Edits autosave to the working plan. <button class="btn btn-secondary" type="button" id="tl-undo" ${!dragHistory.length || current.isDraft ? 'disabled' : ''}>${icon('undo')} Undo last edit${dragHistory.length ? ` (${dragHistory.length} available)` : ''}</button></p>
+    <p class="hint">${current.isDraft ? '' : 'Click a bar, then drag its middle to move it or an edge to change its estimate. '}Edits autosave to the working plan. <button class="btn btn-secondary" type="button" id="tl-undo" ${!dragHistory.length || current.isDraft ? 'disabled' : ''}>${icon('undo')} Undo last edit${dragHistory.length ? ` (${dragHistory.length} available)` : ''}</button></p>
     <p id="tl-drag-note" role="status" hidden></p>
     <div id="tl-main"></div>
     <div id="tl-inspector"></div>
@@ -1402,16 +1405,20 @@ async function renderTimeline() {
     disposeTimeline = attachTimelineViewport(main, current.timelineViewport);
     // AC 8.4: expanding a row shows its pod slices. One open row at a time, so
     // the lens stays readable — the wireframe is one expanded initiative.
-    main.querySelectorAll('[data-select-init], .tl-bar[data-initiative]').forEach((el) => {
-      el.setAttribute('aria-pressed', String((el.dataset.selectInit || el.dataset.initiative) === current.selectedInitiative));
+    main.querySelectorAll(TL_SELECTABLE).forEach((el) => {
+      const nameOf = (item) => item.dataset.selectInit || item.dataset.expandInit || item.dataset.initiative;
+      el.setAttribute('aria-pressed', String(nameOf(el) === current.selectedInitiative));
       const select = (ev) => {
         ev.stopPropagation();
-        const name = el.dataset.selectInit || el.dataset.initiative;
+        const name = nameOf(el);
         current.selectedInitiative = name;
         if (el.dataset.selectInit) current.tlExpand = current.tlExpand === name ? null : name;
+        // A bar that stands for several teams opens their rows, where each
+        // team's slice has its own handles (specs/036-direct-plan-editing.md:83).
+        if (el.dataset.expandInit) current.tlExpand = name;
         rememberPlanRoute();
         paint();
-        const focus = [...main.querySelectorAll('[data-select-init], .tl-bar[data-initiative]')].find((item) => (item.dataset.selectInit || item.dataset.initiative) === name);
+        const focus = [...main.querySelectorAll(TL_SELECTABLE)].find((item) => nameOf(item) === name);
         focus?.focus({ preventScroll: true });
       };
       el.addEventListener('click', select);

@@ -377,6 +377,24 @@ the result.
 
 ---
 
+### Decision 6: Handles show on the bar; both views edit the same slice
+
+**Context:** The first build could be dragged only in the By team view, and
+nothing on a bar said so. A planner on the default By initiative view saw bars
+that did nothing, found on 2026-12-08 by trying it.
+
+**Decision:** A bar that can be resized shows a grip on each edge when it is
+pointed at, focused or selected, and the edge under the pointer is marked. The
+By initiative view edits the same slices: a one-team initiative on its own
+bar, a several-team initiative on its team rows, which a click on its bar
+opens. Bars there move in time only; choosing a track stays in the By team
+view, where tracks are drawn.
+
+**Alternatives considered:** Dragging a several-team bar as a whole would move
+every team's slice at once, which hides which team's dates changed and cannot
+express a resize. Sending planners to the By team view leaves the default view
+looking broken.
+
 ## 12. Success Metrics
 
 | Metric | Current | Target | How to Measure |

@@ -146,7 +146,9 @@ The `timeline push browser` Ginkgo harness seeds a plan with two initiatives
 back to back on one team track, then runs `timeline-push.mjs` against an
 isolated database. The script drags the second ahead of the first, reads the
 effect before releasing, checks the first moved, undoes it, repeats with the
-preview request failing, and tries a drop the save refuses.
+preview request failing, and tries a drop the save refuses. In the By
+initiative view it then selects a bar, checks its edge handles show, and
+resizes it by the end handle.
 
 ```sh
 CONWAY_TEST_BROWSER=1 \

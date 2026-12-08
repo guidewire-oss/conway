@@ -45,6 +45,9 @@ export function attachDrag(root, { onPin, onResize, onPreview, onProbe, probeDel
     const pod = bar.dataset.pod;
     if (!initiative || !pod) return; // continuation bars carry the same data attrs
     const laneOrigin = Number(bar.dataset.laneOrigin ?? bar.dataset.lane ?? 0);
+    // Only a bar drawn on a team's tracks can change track. A bar in the By
+    // initiative view has no track to move between, so it moves in time only.
+    const canLane = bar.dataset.lane !== undefined;
 
     let startX = 0;
     let startY = 0;
@@ -77,7 +80,7 @@ export function attachDrag(root, { onPin, onResize, onPreview, onProbe, probeDel
     // specs/017-planning-and-execution-usability.md:86: show the exact edit
     // before release. Preview and persistence share the same rounded values.
     const valuesFor = (dx, dy) => {
-      const laneDelta = Math.round(dy / rowHeight(root));
+      const laneDelta = canLane ? Math.round(dy / rowHeight(root)) : 0;
       // specs/019-scheduling-audit-and-gantt-integrity.md:172: a left edge
       // stops at week zero; effort must use that same effective movement.
       const rounded = Math.round(dx / weekWidth(root));
@@ -149,12 +152,23 @@ export function attachDrag(root, { onPin, onResize, onPreview, onProbe, probeDel
         change = `Estimate ${estimate} → ${effort} weeks`;
         if (mode === 'resize-w') change += `; start week ${start} → ${Math.max(0, start + weekDelta)}`;
       } else {
-        change = `Start week ${start} → ${Math.max(0, start + weekDelta)}; lane ${lane} → ${Math.max(1, lane + laneDelta)}`;
+        change = `Start week ${start} → ${Math.max(0, start + weekDelta)}`;
+        if (canLane) change += `; lane ${lane} → ${Math.max(1, lane + laneDelta)}`;
       }
       return `${initiative} · ${pod}: ${change}. Release to save the working plan; the schedule will recalculate.`;
     };
 
+    // The cursor and data-edge say which gesture a press here would start, so
+    // the edges read as handles before anything is dragged.
+    const CURSOR = { move: 'grab', 'resize-w': 'ew-resize', 'resize-e': 'ew-resize' };
+    const showEdge = (m) => {
+      if (m === 'resize-w') bar.dataset.edge = 'start';
+      else if (m === 'resize-e') bar.dataset.edge = 'end';
+      else delete bar.dataset.edge;
+    };
+    const rest = () => { bar.style.cursor = 'grab'; showEdge('move'); };
     bar.style.cursor = 'grab';
+    bar.addEventListener('pointerleave', () => { if (!dragging) rest(); });
     bar.addEventListener('pointerdown', (ev) => {
       if (ev.button !== 0) return;
       if (ev.pointerType !== 'mouse') return; // coarse pointers scroll, never pin
@@ -169,11 +183,17 @@ export function attachDrag(root, { onPin, onResize, onPreview, onProbe, probeDel
       // wiped its width (the "shrinking timeline").
       savedWidth = bar.style.width;
       bar.setPointerCapture(ev.pointerId);
-      bar.style.cursor = mode === 'move' ? 'grabbing' : mode === 'resize-w' ? 'w-resize' : 'e-resize';
+      bar.style.cursor = mode === 'move' ? 'grabbing' : 'ew-resize';
+      showEdge(mode);
       ev.preventDefault();
     });
     bar.addEventListener('pointermove', (ev) => {
-      if (!dragging) return;
+      if (!dragging) {
+        const hover = detectMode(ev);
+        bar.style.cursor = CURSOR[hover];
+        showEdge(hover);
+        return;
+      }
       const dx = ev.clientX - startX;
       const dy = ev.clientY - startY;
       probe(dx, dy);
@@ -190,7 +210,7 @@ export function attachDrag(root, { onPin, onResize, onPreview, onProbe, probeDel
         bar.style.width = `${Math.max(2, startW - movement)}px`;
       } else {
         const rowH = rowHeight(root);
-        bar.style.transform = `translate(${dx}px, ${Math.round(dy / rowH) * rowH}px)`;
+        bar.style.transform = `translate(${dx}px, ${canLane ? Math.round(dy / rowH) * rowH : 0}px)`;
       }
     });
     const release = async (ev) => {
@@ -198,7 +218,7 @@ export function attachDrag(root, { onPin, onResize, onPreview, onProbe, probeDel
       dragging = false;
       stopProbe();
       onPreview?.('');
-      bar.style.cursor = 'grab';
+      rest();
       bar.style.transform = '';
       bar.style.width = savedWidth ?? '';
       bar.style.opacity = '';
@@ -221,7 +241,7 @@ export function attachDrag(root, { onPin, onResize, onPreview, onProbe, probeDel
       dragging = false;
       stopProbe();
       onPreview?.('');
-      bar.style.cursor = 'grab';
+      rest();
       bar.style.transform = '';
       bar.style.width = savedWidth ?? '';
       bar.style.opacity = '';

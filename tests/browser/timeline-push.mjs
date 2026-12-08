@@ -102,6 +102,32 @@ try {
   // The other lens draws the same schedule.
   await page.locator('#tl-by-initiative').click();
   await page.locator('#tl-by-initiative[aria-pressed=true]').waitFor();
+
+  // Story 1 in the default view: a clicked bar shows its edge handles, and
+  // dragging the end handle changes that team's estimate.
+  const audit = bar('Audit export', 'Beacon');
+  await audit.waitFor();
+  const gripOf = (target) => target.evaluate((el) => getComputedStyle(el, '::after').opacity);
+  const grip = () => gripOf(audit);
+  await page.mouse.move(2, 2);
+  assert.equal(await gripOf(bar('Checkout redesign', 'Atlas')), '0', 'no handle until a bar is pointed at or selected');
+  await audit.click();
+  await page.locator('#tl-main .tl-bar[data-initiative="Audit export"][aria-pressed=true]').waitFor();
+  await page.mouse.move(2, 2);
+  assert.equal(await grip(), '1', 'the selected bar keeps its handles');
+  const estimate = Number(await audit.getAttribute('data-estimate'));
+  const box = await audit.boundingBox();
+  await page.mouse.move(box.x + box.width - 3, box.y + box.height / 2);
+  assert.equal(await audit.getAttribute('data-edge'), 'end', 'the edge under the pointer is marked');
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 3 + 3 * await weekPx(), box.y + box.height / 2 + 40, { steps: 6 });
+  await note.getByText('Audit export · Beacon: Estimate', { exact: false }).waitFor();
+  await page.mouse.up();
+  await note.getByText('Saved.', { exact: false }).waitFor();
+  assert.ok(Number(await audit.getAttribute('data-estimate')) > estimate, 'the estimate grew');
+  assert.equal(await startOf('Audit export', 'Beacon'), 0, 'the start edge did not move');
+  await page.locator('#tl-undo').click();
+  await page.waitForFunction((was) => document.querySelector('#tl-main .tl-bar[data-initiative="Audit export"]')?.dataset.estimate === String(was), estimate);
   assert.deepEqual(errors, []);
 } catch (error) {
   await page.screenshot({ path: join(artifacts, 'conway-timeline-push-failure.png'), fullPage: true }).catch(() => {});

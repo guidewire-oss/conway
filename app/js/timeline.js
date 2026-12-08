@@ -143,7 +143,7 @@ export function periodEndHTML(horizon, span) {
     <span class="tl-period-end-label">period end · w${w}</span></div>`;
 }
 
-function barHTML({ left, width, cls = '', label, title, initiative, pod, startWeek, lane, laneOrigin, estimate, lanes, loss }) {
+function barHTML({ left, width, cls = '', label, title, initiative, pod, startWeek, lane, laneOrigin, estimate, lanes, loss, expandFor }) {
   // tl-trunc on every bar (FR-039): the CSS clips overflow with ellipsis, and
   // the full text survives in the title. data-initiative/pod/startWeek carry
   // the drag contract (spec 008): a released drag pins that slice's start.
@@ -151,7 +151,26 @@ function barHTML({ left, width, cls = '', label, title, initiative, pod, startWe
   // data-loss the pod's effective loss percent, so the resize converts
   // duration to effort at the rate the engine will re-apply (spec 014).
   const drag = initiative ? ` role="button" tabindex="0" aria-label="Select ${esc(initiative)} on ${esc(pod)} for precise editing" data-initiative="${esc(initiative)}" data-pod="${esc(pod)}" data-start-week="${startWeek}"${estimate !== undefined ? ` data-estimate="${estimate}"` : ''}${lanes !== undefined ? ` data-lanes="${lanes}"` : ''}${loss !== undefined ? ` data-loss="${loss}"` : ''}${lane !== undefined ? ` data-lane="${lane}"` : ''}${laneOrigin !== undefined ? ` data-lane-origin="${laneOrigin}"` : ''}` : '';
-  return `<div class="tl-bar tl-trunc ${cls}" style="${pct(left)};width:${width.toFixed(2)}%" title="${esc(title)}"${drag}>${esc(label)}</div>`;
+  // A bar that stands for several teams cannot be edited as one slice: it
+  // opens the team rows, where each slice can (specs/036-direct-plan-editing.md:83).
+  const expand = !initiative && expandFor ? ` role="button" tabindex="0" aria-label="Show the teams working on ${esc(expandFor)}" data-expand-init="${esc(expandFor)}"` : '';
+  return `<div class="tl-bar tl-trunc ${cls}" style="${pct(left)};width:${width.toFixed(2)}%" title="${esc(title)}"${drag}${expand}>${esc(label)}</div>`;
+}
+
+// sliceEditAttrs is what a bar needs to be edited in place: the slice it
+// stands for, its absolute effort weeks and the rate that turns a dragged
+// duration back into effort. The schedule's slices only know their
+// post-division duration, so the plan's initiatives supply the effort; the
+// duration is the fallback when the plan is not at hand. In-flight work
+// carries no estimate (its remaining effort is progress-adjusted), and
+// neither does a phased slice, whose bar is not its whole duration: both keep
+// the move gesture and leave resizing to the inspector.
+function sliceEditAttrs(sl, planInitiatives, loss) {
+  const pi = (planInitiatives || []).find((item) => item.name === sl.initiative);
+  const weeks = pi?.work?.[sl.pod]?.weeks;
+  const estimate = pi?.inFlight || sl.phases?.length > 1 ? undefined
+    : (typeof weeks === 'number' && weeks > 0) ? weeks : sl.remainingWeeks;
+  return { initiative: sl.initiative, pod: sl.pod, startWeek: sl.startWeek, estimate, lanes: sl.lanesUsed || 1, loss };
 }
 
 // barGeom clamps a week span to the chart: work that runs past the horizon
@@ -175,7 +194,7 @@ function checkpointHTML(name, week, span) {
 // sliceBar renders one pod slice's span. The handoff glyph marks a slice that
 // waited on another pod (§13.3's "→ handoff"), so the dependency is visible
 // even before the sub-row's text names it.
-function sliceBar(sl, horizon, initiative) {
+function sliceBar(sl, horizon, initiative, edit) {
   // A slice with no duration is a handoff, not work: draw the checkpoint the
   // pod lens draws, so an expanded row cannot hide it behind a zero-width bar.
   // One at or past the visible span falls through to the outside-view note.
@@ -184,7 +203,7 @@ function sliceBar(sl, horizon, initiative) {
   if (!width && sl.startWeek >= horizon) return `<span class="tl-outside">Outside this view: w${sl.startWeek}–w${sl.finishWeek}</span>`;
   const deps = (sl.dependsOn || []).length ? '→ ' : '';
   return barHTML({
-    left, width,
+    left, width, ...(edit || {}),
     label: `${deps}${sl.pod} ${sl.finishWeek - sl.startWeek}w`,
     title: `${sl.pod}: w${sl.startWeek}–w${sl.finishWeek}` +
       ((sl.dependsOn || []).length ? ` (after ${(sl.dependsOn).join(', ')})` : '') +
@@ -214,8 +233,17 @@ export function timelineRowHTML(si, opts = {}) {
   // would push a zero-width marker outside the container. Work that starts
   // beyond the horizon is named by an edge marker instead, so the row still
   // says what happened to it.
+  // Editing in place (specs/036-direct-plan-editing.md:83): a slice's bar
+  // carries the drag contract in this view too. The initiative's own bar is
+  // one team's slice when only one team works on it; otherwise it opens the
+  // team rows. Without the plan at hand the row is read-only, as before.
+  const editable = Array.isArray(opts.planInitiatives);
+  const editOf = (sl) => (editable ? sliceEditAttrs({ ...sl, initiative: si.name }, opts.planInitiatives, opts.podLoss?.[sl.pod]) : null);
+  const worked = (si.slices || []).filter((sl) => sl.finishWeek > sl.startWeek);
+  const only = worked.length === 1 && worked[0].startWeek === si.startWeek && worked[0].finishWeek === si.rawFinishWeek ? worked[0] : null;
+  const rollup = !editable ? {} : only ? editOf(only) : (si.slices || []).length > 1 ? { expandFor: si.name } : {};
   const bar = si.startWeek === si.rawFinishWeek && si.startWeek <= horizon ? checkpointHTML(si.name, si.startWeek, horizon) : work.width > 0 ? barHTML({
-    left: work.left, width: work.width, label: si.name,
+    left: work.left, width: work.width, label: si.name, ...rollup,
     title: `${si.name}: w${si.startWeek}–w${si.rawFinishWeek}, buffer ${si.bufferWeeks}w, commit w${si.commitWeek}` +
       (overrun > 0 ? ` — ${overrun}w past the horizon` : ''),
   }) : (si.startWeek >= horizon
@@ -239,7 +267,7 @@ export function timelineRowHTML(si, opts = {}) {
       return `<div class="tl-subrow" data-pod="${esc(sl.pod)}">
         <span class="hint">└ ${esc(sl.pod)} ${sl.finishWeek - sl.startWeek}w</span>
         ${waits}
-        ${sliceBar(sl, horizon, si.name)}
+        ${sliceBar(sl, horizon, si.name, editOf(sl))}
       </div>`;
     }).join('');
   }
@@ -298,12 +326,15 @@ export function portfolioTimelineHTML(sched, opts = {}) {
   const podQ = opts.podQuery || '';
   const horizon = opts.horizonWeeks || sched.horizonWeeks || 26;
   const span = opts.span || horizon; // the drawn span can exceed the period
+  // Spec 014: each team's effective loss rides its bars, so a resize here
+  // converts duration to effort at the rate the By team view uses.
+  const podLoss = Object.fromEntries((sched.podWeeks || []).map((ps) => [ps.pod, ps.lossPct]));
   const rows = (sched.initiatives || [])
     .slice()
     .sort((a, b) => a.proposedRank - b.proposedRank)
     .filter((si) => !opts.initiativeQuery || initiativeMatch(opts.initiativeQuery, si.name))
     .filter((si) => matchesTimelineTeam(si, podQ, opts.planInitiatives))
-    .map((si) => timelineRowHTML(si, { ...opts, horizonWeeks: span, periodStart: sched.periodStart || opts.periodStart, expand: opts.expand === si.name }))
+    .map((si) => timelineRowHTML(si, { ...opts, podLoss, horizonWeeks: span, periodStart: sched.periodStart || opts.periodStart, expand: opts.expand === si.name }))
     .join('');
   const bands = (opts.calendars || []).length;
   const periodEnd = periodEndHTML(horizon, span);
@@ -425,21 +456,6 @@ export function podLanesHTML(ps, opts = {}) {
   const { placement, lanes } = assignLanes(displaySlices(ps), ps.tracks || 0, opts.pinnedLanes || null);
   const laneOrigins = new Map();
   for (const p of placement) if (p.lead && !laneOrigins.has(p.sl)) laneOrigins.set(p.sl, p.lane);
-  // Spec 008 S4: bars carry the initiative's ABSOLUTE effort weeks for the
-  // right-edge resize (estimateEdits is pod -> effort). The schedule's slices
-  // only know their post-division duration, so the plan's initiatives supply
-  // the effort; the duration is the fallback when the plan is not at hand.
-  // In-flight initiatives carry NO estimate: their remaining effort is
-  // progress-adjusted and the absolute estimate cannot be derived from the
-  // bar, so the resize gesture is withheld (falls through to a move).
-  const effortOf = Object.create(null);
-  for (const pi of opts.planInitiatives || []) effortOf[pi.name] = pi;
-  const effortWeeks = (sl) => {
-    const pi = effortOf[sl.initiative];
-    if (pi?.inFlight) return undefined;
-    const w = pi?.work?.[sl.pod]?.weeks;
-    return (typeof w === 'number' && w > 0) ? w : sl.remainingWeeks;
-  };
   const rows = [];
   for (let lane = 0; lane < lanes; lane++) {
     const inLane = placement.filter((p) => p.lane === lane);
@@ -469,14 +485,13 @@ export function podLanesHTML(ps, opts = {}) {
         left, width,
         cls: lead === false ? 'tl-cont' : '',
         label: `${sl.initiative} ${dur}${collapsed ? wTag : ''}`,
-        initiative: sl.initiative, pod: sl.pod, startWeek: sl.startWeek, lane, laneOrigin: laneOrigins.get(sl),
-        // A phase width is not the whole slice's duration. Keep move gestures
-        // but route split-estimate changes through the precise inspector.
-        estimate: sl.phases?.length > 1 || phase.layoutSplit ? undefined : effortWeeks(sl), lanes: sl.lanesUsed || 1,
         // Spec 014: the pod's effective loss rides the bar, so the resize
         // gesture converts duration to effort at the same rate the engine
-        // will — a 30%-loss pod's drag is not a 10%-loss drag.
-        loss: ps.lossPct,
+        // will: a 30%-loss pod's drag is not a 10%-loss drag.
+        ...sliceEditAttrs(sl, opts.planInitiatives, ps.lossPct), lane, laneOrigin: laneOrigins.get(sl),
+        // A phase width is not the whole slice's duration. Keep move gestures
+        // but route split-estimate changes through the precise inspector.
+        ...(phase.layoutSplit ? { estimate: undefined } : {}),
         title: `${sl.initiative}: w${sl.startWeek}–w${sl.finishWeek} · start by w${sl.latestStartWeek}` +
           (sl.phases?.length || sl.displayPhases ? ` · this phase w${pStart}–w${pEnd}, ${phase.lanes} lanes · use precise controls to edit the total estimate` : '') +
           (sl.slackWeeks === 0 ? ' · no slack' : ` · ${sl.slackWeeks}w slack`) +
