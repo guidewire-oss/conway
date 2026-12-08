@@ -164,7 +164,26 @@ var _ = Describe("CheckPublicURL", func() {
 		Entry("a bare question mark", "https://conway.example.com?", "no query, fragment or credentials"),
 		Entry("a fragment", "https://conway.example.com/#home", "no query, fragment or credentials"),
 		Entry("credentials", "https://user:secret@conway.example.com", "no query, fragment or credentials"),
+		Entry("credentials with whitespace", " https://user:secret@conway.example.com ", "no query, fragment or credentials"),
+		Entry("credentials over plain http", "http://user:secret@conway.example.com", "no query, fragment or credentials"),
 		Entry("leading whitespace", " https://conway.example.com", "surrounding whitespace"),
 		Entry("trailing newline", "https://conway.example.com\n", "surrounding whitespace"),
+	)
+})
+
+var _ = Describe("CheckPublicURL messages", func() {
+	// The message is logged at startup; a password in the URL must not be.
+	DescribeTable("never repeat credentials",
+		func(publicURL string) {
+			err := CheckPublicURL(publicURL)
+			Expect(err).To(HaveOccurred())
+			Expect(err.Error()).NotTo(ContainSubstring("s3cret"))
+			Expect(err.Error()).NotTo(ContainSubstring("user"))
+		},
+		Entry("https", "https://user:s3cret@conway.example.com"),
+		Entry("plain http", "http://user:s3cret@conway.example.com"),
+		Entry("with a query", "https://user:s3cret@conway.example.com?x=1"),
+		Entry("with whitespace", "  https://user:s3cret@conway.example.com"),
+		Entry("unparseable", "https://user:s3cret@conway.example.com:port"),
 	)
 })

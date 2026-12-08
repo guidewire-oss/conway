@@ -74,10 +74,12 @@ var _ = Describe("SSO startup", func() {
 		Expect(requests.Load()).To(BeNumerically(">", 0))
 	})
 
-	It("uses the trimmed public URL it checked", func() {
-		Expect(buildOIDC(context.Background(), "  http://conway.example.test\n")).To(BeNil())
+	// Fails if the trimming is removed: the padded URL would then be refused
+	// for its whitespace and discovery would never be reached.
+	It("trims the public URL before checking and using it", func() {
+		Expect(buildOIDC(context.Background(), "  https://conway.example.test\n")).To(BeNil(), "discovery fails against the stand-in")
 
-		Expect(requests.Load()).To(BeZero())
+		Expect(requests.Load()).To(BeNumerically(">", 0))
 	})
 })
 

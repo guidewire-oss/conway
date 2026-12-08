@@ -220,17 +220,25 @@ func extractGroups(all map[string]json.RawMessage, name string) []string {
 // development runs and never leaves the machine. Anything else is refused,
 // with a message an operator can act on.
 func CheckPublicURL(publicURL string) error {
+	u, err := url.Parse(strings.TrimSpace(publicURL))
+	// These messages reach the server log. A URL that carries credentials, or
+	// that cannot be parsed well enough to tell, is never echoed.
+	if err != nil {
+		return errors.New("CONWAY_PUBLIC_URL is not a valid URL")
+	}
+	if u.User != nil {
+		return errors.New("CONWAY_PUBLIC_URL must be a base URL: no query, fragment or credentials")
+	}
 	if publicURL != strings.TrimSpace(publicURL) {
 		return fmt.Errorf("CONWAY_PUBLIC_URL %q has surrounding whitespace", publicURL)
 	}
-	u, err := url.Parse(publicURL)
-	if err != nil || u.Hostname() == "" {
+	if u.Hostname() == "" {
 		return fmt.Errorf("CONWAY_PUBLIC_URL %q is not a URL with a host", publicURL)
 	}
 	// The callback path is appended to this value, so anything after the path
 	// would end up in the middle of the redirect URI; credentials in a URL
 	// that is logged and sent to the identity provider are never intended.
-	if u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.User != nil {
+	if u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
 		return fmt.Errorf("CONWAY_PUBLIC_URL %q must be a base URL: no query, fragment or credentials", publicURL)
 	}
 	switch u.Scheme {
