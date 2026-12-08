@@ -483,9 +483,9 @@ func initiativeChanges(a, b Initiative) []FieldChange {
 	}
 	sort.Strings(names)
 	for _, t := range names {
-		wa, inA := a.Work[t]
-		wb, inB := b.Work[t]
-		inA, inB = inA && participates(wa), inB && participates(wb)
+		wa, hadA := a.Work[t]
+		wb, hadB := b.Work[t]
+		inA, inB := hadA && participates(wa), hadB && participates(wb)
 		switch {
 		case inA && !inB:
 			cs = append(cs, FieldChange{Kind: ChangeTeamRemoved, Team: t, From: weeksText(wa), To: "not involved"})
@@ -511,8 +511,10 @@ func initiativeChanges(a, b Initiative) []FieldChange {
 			}
 		default:
 			// Neither side counts as taking part, but the stored entries differ
-			// (a dependency note on a team with no work, for example).
-			if !sameJSON(wa, wb) {
+			// (a dependency note on a team with no work, for example), or an
+			// empty entry exists at only one point: a missing key and an empty
+			// entry read the same, so presence is compared as well.
+			if hadA != hadB || !sameJSON(wa, wb) {
 				cs = append(cs, FieldChange{Kind: ChangeOther, Team: t, From: "earlier value", To: "changed"})
 			}
 		}

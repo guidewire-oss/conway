@@ -254,7 +254,11 @@ support.
   are read from this field, never from the plan's general update time, which
   site edits and unchanged saves also move (AC 1.3).
   - Existing plans start with their update time; a plan created populated (a
-    scenario copy) starts with its creation time.
+    scenario copy) starts with its creation time. For an existing plan that
+    value is an upper bound on its last input change, because the update time
+    may have been moved by a site edit or an unchanged save. If that happened
+    on the day of the plan's next input change, the checkpoint for the earlier
+    state is missed once; later days are unaffected.
   - It moves only when an input changes, and never backwards: a late-arriving
     save carrying an older time leaves it where it is.
 

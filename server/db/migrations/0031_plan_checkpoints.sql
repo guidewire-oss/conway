@@ -1,5 +1,5 @@
 -- +goose Up
--- specs/034-living-plan-history.md:358 — automatic plan history.
+-- specs/034-living-plan-history.md:362 — automatic plan history.
 --
 -- A checkpoint is the plan's inputs as they stood before the first input change
 -- of a later UTC day. The trigger writes it, not the application: every

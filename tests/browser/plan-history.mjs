@@ -84,8 +84,25 @@ try {
   await ready();
 
   // A reply that lands while another top-level tab is in front still renders.
+  // The history list is held until the manager has left the Plan tab, so the
+  // reply provably arrives while Plan is not in front.
+  const historyURL = `${base}/api/plan/${plan}/history`;
+  let releaseHistory, historyFetched;
+  const historyHeld = new Promise((resolve) => { releaseHistory = resolve; });
+  const historyReached = new Promise((resolve) => { historyFetched = resolve; });
+  await page.route(historyURL, async (route) => {
+    const response = await route.fetch();
+    historyFetched();
+    await historyHeld;
+    await route.fulfill({ response });
+  });
   await page.reload();
+  await historyReached;
   await page.locator('.tab[data-view="home"]').click();
+  await page.locator('#view-home.active').waitFor();
+  releaseHistory();
+  await page.waitForFunction(() => document.querySelectorAll('#history-from option').length === 3);
+  await page.unroute(historyURL);
   await page.locator('#plan-btn').click();
   await page.locator('.tab[data-view="plan"]').click();
   await ready();

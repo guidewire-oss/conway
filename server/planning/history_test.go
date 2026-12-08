@@ -176,6 +176,16 @@ var _ = Describe("ComparePlanInputs", func() {
 		))
 	})
 
+	It("reports an empty work entry that exists at only one point", func() {
+		a := Initiative{Name: "X", Tier: 1, Work: map[string]TeamWork{}}
+		b := Initiative{Name: "X", Tier: 2, Work: map[string]TeamWork{"Atlas": {}}}
+
+		Expect(initiativeChanges(a, b)).To(ContainElement(
+			FieldChange{Kind: ChangeOther, Team: "Atlas", From: "earlier value", To: "changed"}))
+		Expect(initiativeChanges(b, a)).To(ContainElement(
+			FieldChange{Kind: ChangeOther, Team: "Atlas", From: "earlier value", To: "changed"}))
+	})
+
 	// AC 2.4
 	It("itemises a changed team and a changed plan setting", func() {
 		to := after()
