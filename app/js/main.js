@@ -150,7 +150,8 @@ async function load() {
           await openPlanDestination('setup');
           return false; // Its successful download emits the usage event.
         }
-        return openPlanDestination(action.target === 'view-timeline' ? 'timeline' : action.target === 'view-forecast' ? 'forecast' : action.target === 'view-history' ? 'history' : action.target === 'view-assistant' ? 'assistant' : action.target === 'view-execution' ? 'execution' : action.target === 'view-ready' ? 'ready' : 'linked-sheets');
+        const lens = /[?&]lens=pod(&|$)/.test(action.route || '') ? 'pod' : '';
+        return openPlanDestination(action.target === 'view-timeline' ? 'timeline' : action.target === 'view-forecast' ? 'forecast' : action.target === 'view-history' ? 'history' : action.target === 'view-assistant' ? 'assistant' : action.target === 'view-execution' ? 'execution' : action.target === 'view-ready' ? 'ready' : 'linked-sheets', { lens });
       },
     });
     await announcements.ready;

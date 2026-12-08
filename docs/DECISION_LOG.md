@@ -551,3 +551,27 @@ would treat a shared network as if it were the machine itself.
 
 *Cost:* A deployment that ran SSO over plain HTTP loses the SSO button on
 upgrade until it is put behind TLS; the log and the SSO guide say why.
+
+## Decision 23
+
+**Deliver direct plan editing as spec 036, in three increments.**
+
+*Context:* Spec 008 built timeline drags, but a moved bar only asked for a
+week and landed wherever higher-priority work left room. The maintainer asked
+on 2026-12-08 for placed work to push its neighbours, for priority to be set
+by dragging, and for the edited plan to be saved under a name, and chose live
+edits with a restore point over a private draft.
+
+*Decision:* Record the behaviour and its design choices in
+`specs/036-direct-plan-editing.md`. Build it in three increments: placed work
+holds its week and a drag states its effect before release; then priority by
+dragging initiative rows; then a session tray with a restore point, a named
+baseline and a refusal of stale saves.
+
+*Rejected:* Extending spec 008 in place would bury a change of meaning for
+existing pins inside a spec marked as built. One increment would leave nothing
+usable until all of it was done.
+
+*Cost:* A pin saved before this change now moves higher-priority work that it
+used to wait behind; the feature announcement and the guide say so.
+

@@ -18,25 +18,28 @@ import {
 } from './netgraph.js';
 import { esc, compareScheduleCosts, orderViewHTML, schedulingFromForm, initiativeEditDialogHTML, initiativeEditFromBody, wipModelsTableHTML } from './order.js';
 import { exportBlockPNG } from './exportpng.js';
-import { attachDrag } from './drag.js';
+import { attachDrag, timelineEditFor } from './drag.js';
 import { attachTimelineViewport } from './timeline-viewport.js';
 import { openDocs } from './docs.js';
 import { initiativeMatch } from './filter.js';
 import { term } from './terms.js';
 import { baselineChipHTML, baselinesDrawerHTML, saveErrorMessage, latestOnly, activeBaseline, compareTableHTML } from './baseline.js';
 import { remediesPanelHTML, remediesErrorMessage } from './remedyui.js';
-import { portfolioTimelineHTML, podLensHTML, podSheetHTML, timelineControlsHTML, timelineInspectorHTML, timelineEditsFromRows, matchesTimelineTeam } from './timeline.js';
+import { portfolioTimelineHTML, podLensHTML, podSheetHTML, timelineControlsHTML, timelineInspectorHTML, timelineEditsFromRows, releasePlacementEdit, matchesTimelineTeam } from './timeline.js';
 import { healthReportHTML, remediesSectionHTML } from './report.js';
 
 let root, current = null, disposeAssistant = null, disposeForecast = null, disposeHistory = null, disposeTimeline = null;
 let requestedPlanID = null;
+// What a click on the timeline selects: an initiative's label, a slice's bar,
+// or an initiative's bar that opens its team rows.
+const TL_SELECTABLE = '[data-select-init], .tl-bar[data-initiative], .tl-bar[data-expand-init]';
 // specs/033-consistent-plan-controls-and-samples.md:117
 const pendingPlanSamples = new Set();
 function syncSampleControls() {
   const pending = pendingPlanSamples.has(current?.id);
   root?.querySelectorAll('#plan-init-sample,#plan-roster-sel').forEach(el => { el.disabled = pending; });
 }
-let pendingPlanDestination = '';
+let pendingPlanDestination = '', pendingPlanLens = '';
 const planDestinations = { setup: 'plan setup', order: 'Plan commitments', timeline: 'Timeline', ready: 'Next work', execution: 'Review execution', assistant: 'Planning assistant', forecast: 'Forecasts', history: 'History', 'linked-sheets': 'Linked Google Sheets' };
 function pendingDestinationHTML() {
   return pendingPlanDestination ? `<p data-pending-destination role="status">${current ? 'Complete this plan’s inputs' : 'Choose a plan'} to open ${esc(planDestinations[pendingPlanDestination])}. <button class="btn btn-secondary" type="button" data-cancel-destination>Cancel</button></p>` : '';
@@ -47,9 +50,11 @@ function wirePendingDestination() {
     root.querySelector('[data-pending-destination]')?.remove();
   });
 }
-export async function openPlanDestination(destination) {
+// opts.lens opens the timeline grouped that way ('pod' is By team).
+export async function openPlanDestination(destination, opts = {}) {
   if (!Object.hasOwn(planDestinations, destination)) return false;
   pendingPlanDestination = destination;
+  pendingPlanLens = destination === 'timeline' && opts.lens === 'pod' ? 'pod' : '';
   document.querySelector('.tab[data-view="plan"]')?.click();
   return resumePlanDestination();
 }
@@ -77,6 +82,7 @@ async function resumePlanDestination() {
     root.querySelector('[data-pending-destination]')?.remove();
     return !!setup;
   }
+  if (pendingPlanLens) { current.tlLens = pendingPlanLens; pendingPlanLens = ''; }
   setView(destination);
   if (!document.getElementById('plan-dash')) return false;
   pendingPlanDestination = '';
@@ -180,7 +186,7 @@ function planNotice(message, error = false) {
 }
 async function req(path, opts = {}) {
   const method = opts.method || 'GET';
-  const write = method !== 'GET' && !/\/(schedule(?:\/remedies)?|simulate|compare(?:-to\/[^/]+)?|preview|assistant|forecast)$/.test(path);
+  const write = method !== 'GET' && !/\/(schedule(?:\/remedies)?|simulate|compare(?:-to\/[^/]+)?|preview|impact|assistant|forecast)$/.test(path);
   const planId = current?.id;
   if (write) planNotice('Saving…');
   try {
@@ -207,15 +213,17 @@ export async function restorePlanLocation(route = readRoute(location.href)) {
 }
 
 
-// dragNote paints the drag outcome line above the timeline (success is
-// silence; a refusal names the conflict). Module level so undoDrag — which
-// lives outside renderTimeline's closure — can report too.
-function dragNote(msg) {
+// dragNote paints the drag outcome line above the timeline: a refusal names
+// the conflict, and a saved edit says what it moved (spec 036 Story 2), which
+// is information, not a warning. Module level so undoDrag — which lives
+// outside renderTimeline's closure — can report too.
+function dragNote(msg, { warn = true } = {}) {
   const el = document.getElementById('tl-drag-note');
   if (!el) return;
   el.textContent = msg || '';
   el.hidden = !msg;
-  el.classList.toggle('plan-warn', !!msg);
+  el.classList.toggle('plan-warn', !!msg && warn);
+  el.classList.toggle('hint', !!msg && !warn);
 }
 
 // snapshotDragUndo records the pre-drag scheduling params of the initiative
@@ -1233,7 +1241,7 @@ async function renderTimeline() {
   const spanWeeks = (spans.find((sp) => sp.id === spanSel) || spans[0]).weeks;
   host.innerHTML = `
     ${timelineControlsHTML({ lens, horizon, spans, spanSel, initiativeFilter: current.tlInitiativeFilter, teamFilter: current.tlTeamFilter, hideEmpty: current.tlHideEmpty, ghost: current.tlGhost })}
-    <p class="hint">Edits autosave to the working plan. <button class="btn btn-secondary" type="button" id="tl-undo" ${!dragHistory.length || current.isDraft ? 'disabled' : ''}>${icon('undo')} Undo last edit${dragHistory.length ? ` (${dragHistory.length} available)` : ''}</button></p>
+    <p class="hint">${current.isDraft ? '' : 'Click a bar, then drag its middle to move it or an edge to change its estimate. '}Edits autosave to the working plan. <button class="btn btn-secondary" type="button" id="tl-undo" ${!dragHistory.length || current.isDraft ? 'disabled' : ''}>${icon('undo')} Undo last edit${dragHistory.length ? ` (${dragHistory.length} available)` : ''}</button></p>
     <p id="tl-drag-note" role="status" hidden></p>
     <div id="tl-main"></div>
     <div id="tl-inspector"></div>
@@ -1295,14 +1303,16 @@ async function renderTimeline() {
     }
     return out;
   };
-  const applyTimelineEdit = async (it, edit, pod) => {
-    if (timelineMutationPending || current.isDraft) return false;
+  const applyTimelineEdit = async (it, edit, pod, focus) => {
+    // Never drop an edit silently: say why it was not taken.
+    if (current.isDraft) { dragNote('This plan is an unsaved import. Save the imported inputs before editing the timeline. Nothing was changed.'); return false; }
+    if (timelineMutationPending) { dragNote('The previous edit is still being saved. Nothing was changed; try again in a moment.'); return false; }
     const forPlan = current.id, atEpoch = orderEpoch;
     const undo = snapshotDragUndo(it, pod);
     timelineMutationPending = true;
     try {
       const r = await req('/api/plan/' + forPlan + '/initiatives', {
-        method: 'PATCH', body: JSON.stringify({ initiatives: [edit] }),
+        method: 'PATCH', body: JSON.stringify(focus ? { initiatives: [edit], focus } : { initiatives: [edit] }),
       });
       if (!current || current.id !== forPlan || orderEpoch !== atEpoch) return false;
       if (!r?.ok) {
@@ -1318,6 +1328,8 @@ async function renderTimeline() {
       dragUndo = undo;
       staleOrder();
       await renderCurrentPlanView();
+      // The render rebuilt the note, so the outcome is painted after it.
+      if (d.impact?.summary && current?.id === forPlan) dragNote(`Saved. ${d.impact.summary}`, { warn: false });
       return true;
     } catch (error) {
       if (current?.id === forPlan) dragNote(error.message || 'The edit could not be saved. Your inputs remain available to retry.');
@@ -1326,16 +1338,25 @@ async function renderTimeline() {
       timelineMutationPending = false;
     }
   };
+  // releasePlacement gives a hand-placed slice back to the schedule. It goes
+  // through the same save as a drag, so it reports what moved and one Undo
+  // puts the placement back.
+  const releasePlacement = async (name, pod) => {
+    const it = (current.initiatives || []).find((i) => i.name === name);
+    if (!it || it.inFlight || (!Number.isInteger(it.pinnedStarts?.[pod]) && !Number.isInteger(it.pinnedLanes?.[pod]))) return;
+    await applyTimelineEdit(it, releasePlacementEdit(it, pod), pod, { pod });
+  };
   const paintInspector = () => {
     const holder = document.getElementById('tl-inspector');
     if (!holder) return;
     const si = (sched.initiatives || []).find((i) => i.name === current.selectedInitiative);
-    holder.innerHTML = timelineInspectorHTML(si, sched, { planInitiatives: current.initiatives, pinnedLanes: pinnedLanesByPod() });
+    holder.innerHTML = timelineInspectorHTML(si, sched, { planInitiatives: current.initiatives, pinnedLanes: pinnedLanesByPod(), selectedPod: current.selectedPod });
     const form = holder.querySelector('.tl-precise-edit');
     if (current.isDraft) {
       form?.querySelectorAll('input,button').forEach((el) => { el.disabled = true; });
       if (form) form.insertAdjacentHTML('beforebegin', '<p class="hint">Save the imported inputs before editing the timeline.</p>');
     }
+    holder.querySelectorAll('[data-release-pod]').forEach((button) => button.addEventListener('click', () => releasePlacement(si?.name, button.dataset.releasePod)));
     form?.addEventListener('submit', async (ev) => {
       ev.preventDefault();
       if (timelineMutationPending || current.isDraft) return;
@@ -1344,7 +1365,7 @@ async function renderTimeline() {
       try {
         const rows = [...form.querySelectorAll('.tl-edit-row')].map((row) => {
           const estimate = row.querySelector('[name="estimateWeeks"]');
-          return { pod: row.dataset.pod, startWeek: row.querySelector('[name="startWeek"]').value, lane: row.querySelector('[name="lane"]').value, ...(estimate.disabled ? {} : { estimateWeeks: estimate.value }) };
+          return { pod: row.dataset.pod, shownStart: row.dataset.shownStart, shownLane: row.dataset.shownLane, startWeek: row.querySelector('[name="startWeek"]').value, lane: row.querySelector('[name="lane"]').value, ...(estimate.disabled ? {} : { estimateWeeks: estimate.value }) };
         });
         const edit = timelineEditsFromRows(it, rows);
         const submit = form.querySelector('[type="submit"]');
@@ -1398,21 +1419,38 @@ async function renderTimeline() {
     disposeTimeline = attachTimelineViewport(main, current.timelineViewport);
     // AC 8.4: expanding a row shows its pod slices. One open row at a time, so
     // the lens stays readable — the wireframe is one expanded initiative.
-    main.querySelectorAll('[data-select-init], .tl-bar[data-initiative]').forEach((el) => {
-      el.setAttribute('aria-pressed', String((el.dataset.selectInit || el.dataset.initiative) === current.selectedInitiative));
+    main.querySelectorAll(TL_SELECTABLE).forEach((el) => {
+      const nameOf = (item) => item.dataset.selectInit || item.dataset.expandInit || item.dataset.initiative;
+      // One slice is selected, not every team's: both views mark the same
+      // bar. The team is forgotten when this view does not draw that slice.
+      const sliceBars = [...main.querySelectorAll('.tl-bar[data-initiative]')].filter((item) => item.dataset.initiative === current.selectedInitiative);
+      const pod = sliceBars.some((item) => item.dataset.pod === current.selectedPod) ? current.selectedPod : null;
+      el.setAttribute('aria-pressed', String(nameOf(el) === current.selectedInitiative && (!pod || !el.dataset.pod || el.dataset.pod === pod)));
       const select = (ev) => {
         ev.stopPropagation();
-        const name = el.dataset.selectInit || el.dataset.initiative;
+        const name = nameOf(el);
         current.selectedInitiative = name;
+        current.selectedPod = el.dataset.initiative ? el.dataset.pod : null;
+        // Selecting one team's slice opens that initiative's team rows, so
+        // the other view shows the same slice when the planner switches.
+        if (el.dataset.initiative && ((sched.initiatives || []).find((i) => i.name === name)?.slices || []).length > 1) current.tlExpand = name;
         if (el.dataset.selectInit) current.tlExpand = current.tlExpand === name ? null : name;
+        // A bar that stands for several teams opens their rows, where each
+        // team's slice has its own handles (specs/036-direct-plan-editing.md:83).
+        if (el.dataset.expandInit) current.tlExpand = name;
+        const teams = el.dataset.expandInit ? ((sched.initiatives || []).find((i) => i.name === name)?.slices || []).length : 0;
         rememberPlanRoute();
         paint();
-        const focus = [...main.querySelectorAll('[data-select-init], .tl-bar[data-initiative]')].find((item) => (item.dataset.selectInit || item.dataset.initiative) === name);
+        // A bar that stands for several teams cannot be dragged as one: say
+        // so, and where the bars that can be are.
+        if (teams) dragNote(`${name} is worked on by ${teams} teams, so its bar cannot be dragged as one. Its team rows are open below it: drag a team's bar to move or resize that team's work.`, { warn: false });
+        const focus = [...main.querySelectorAll(TL_SELECTABLE)].find((item) => nameOf(item) === name && (!current.selectedPod || item.dataset.pod === current.selectedPod));
         focus?.focus({ preventScroll: true });
       };
       el.addEventListener('click', select);
       if (el.matches('.tl-bar')) el.addEventListener('keydown', (ev) => {
         if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); select(ev); }
+        if ((ev.key === 'Delete' || ev.key === 'Backspace') && el.dataset.placed !== undefined && !current.isDraft) { ev.preventDefault(); releasePlacement(el.dataset.initiative, el.dataset.pod); }
       });
     });
     paintInspector();
@@ -1455,22 +1493,8 @@ async function renderTimeline() {
       onPin: async (initiative, pod, { startWeek, laneDelta, effort }, origin) => {
         const it = (current.initiatives || []).find((i) => i.name === initiative);
         if (!it) return;
-        const edit = { name: initiative };
-        if (startWeek !== null && startWeek !== undefined) {
-          edit.pinnedStarts = { ...(it.pinnedStarts || {}), [pod]: startWeek };
-        }
-        if (laneDelta) {
-          // The new pod-relative offset: current packed lane + delta, floored
-          // at 0. The server refuses drops that overlap other work (409).
-          const curLane = Number(origin?.lane ?? 0);
-          const offset = Math.max(0, curLane + laneDelta);
-          edit.pinnedLanes = { ...(it.pinnedLanes || {}), [pod]: offset };
-        }
-        // A left-edge drag (Q2): the estimate shrinks so the finish anchors.
-        if (effort !== undefined && Number.isFinite(effort)) {
-          edit.estimateEdits = { [pod]: Math.max(1, effort) };
-        }
-        await applyTimelineEdit(it, edit, pod);
+        const { edit, focus } = timelineEditFor(it, pod, { kind: 'pin', startWeek, laneDelta, effort, lane: origin?.lane });
+        await applyTimelineEdit(it, edit, pod, focus);
       },
       // Spec 008 S4: right-edge resize PATCHes the pod's effort weeks. The
       // server accepts estimateEdits and re-divides by lanes.
@@ -1478,7 +1502,29 @@ async function renderTimeline() {
         if (!Number.isFinite(newEffort)) return; // a mid-render gesture, not an edit
         const it = (current.initiatives || []).find((i) => i.name === initiative);
         if (!it) return;
-        await applyTimelineEdit(it, { name: initiative, estimateEdits: { [pod]: Math.max(1, newEffort) } }, pod);
+        const { edit, focus } = timelineEditFor(it, pod, { kind: 'resize', effort: newEffort });
+        await applyTimelineEdit(it, edit, pod, focus);
+      },
+      // Spec 036 Story 2: before release, ask what the edit would do to the
+      // rest of the plan. A dry run: nothing is saved, and a refusal the save
+      // would give is shown as the reason the drop cannot land.
+      onProbe: async (initiative, pod, gesture) => {
+        const it = (current?.initiatives || []).find((i) => i.name === initiative);
+        if (!it || timelineMutationPending) return '';
+        const forPlan = current.id, atEpoch = orderEpoch;
+        const { edit, focus } = timelineEditFor(it, pod, gesture);
+        const r = await req('/api/plan/' + forPlan + '/initiatives/impact', {
+          method: 'POST', body: JSON.stringify({ initiatives: [edit], focus }),
+        });
+        // An answer worked out from inputs that have since changed is dropped.
+        if (!r || current?.id !== forPlan || orderEpoch !== atEpoch) return '';
+        // Only a refusal the save would repeat is worth saying. Any other
+        // failure leaves the plain preview: the effect is advice, and the
+        // release still saves or reports on its own.
+        if (r.status === 400 || r.status === 409) return `Cannot be saved here: ${(await r.text()).slice(0, 200)}`;
+        if (!r.ok) return '';
+        const d = await r.json();
+        return d.impact?.summary || '';
       },
     });
     // FR-043 (spec 004 Story 3): each pod block exports itself as a PNG. The

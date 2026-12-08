@@ -139,3 +139,20 @@ go test ./server -ginkgo.focus='living plan history browser' -ginkgo.fail-on-emp
 
 Set `PLAYWRIGHT_EXECUTABLE_PATH` when the installed Playwright module and the
 available Chromium build differ; the script passes it to the launcher.
+
+## Timeline push acceptance
+
+The `timeline push browser` Ginkgo harness seeds a plan with two initiatives
+back to back on one team track, then runs `timeline-push.mjs` against an
+isolated database. The script drags the second ahead of the first, reads the
+effect before releasing, checks the first moved, undoes it, repeats with the
+preview request failing, and tries a drop the save refuses. In the By
+initiative view it gives the placement back from the details panel and from
+the keyboard, and selects a bar, checks its edge handles show, and
+resizes it by the end handle.
+
+```sh
+CONWAY_TEST_BROWSER=1 \
+CONWAY_TEST_DATABASE_URL='postgres://...isolated-test-database...' \
+go test ./server -ginkgo.focus='timeline push browser' -ginkgo.fail-on-empty -timeout 5m
+```

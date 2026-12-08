@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { attachDrag } from '../app/js/drag.js';
-import { podLanesHTML } from '../app/js/timeline.js';
+import { attachDrag, timelineEditFor } from '../app/js/drag.js';
+import { podLanesHTML, podLensHTML, portfolioTimelineHTML, releasePlacementEdit, timelineEditsFromRows, timelineInspectorHTML } from '../app/js/timeline.js';
 
 // Spec 008 S4: edge-resize and the drag data contract. These specs stub the
 // minimum DOM surface attachDrag touches — a bar-shaped element with a
@@ -41,7 +41,7 @@ async function drag(bar, x0, y0, x1, y1) {
 }
 
 test('a body drag pins the start week (the pre-S4 contract still holds)', async () => {
-  const bar = makeBar({ initiative: 'Big', pod: 'P', startWeek: '2', estimate: '10', lanes: '1' });
+  const bar = makeBar({ initiative: 'Big', pod: 'P', startWeek: '2', estimate: '10', lanes: '1', lane: '0' });
   const pins = [];
   attachDrag(makeRoot([bar]), {
     onPin: (i, p, e) => pins.push([i, p, e]),
@@ -53,6 +53,16 @@ test('a body drag pins the start week (the pre-S4 contract still holds)', async 
   assert.equal(pins[0][2].startWeek, 3, 'start moves by the dragged weeks');
   assert.equal(pins[0][2].laneDelta, 1, 'lane moves by the dragged rows');
   assert.equal(pins[0][2].effort, undefined, 'a move never edits the estimate');
+});
+
+test('a track change that cannot move the start places no week', async () => {
+  const bar = makeBar({ initiative: 'Big', pod: 'P', startWeek: '0', estimate: '10', lanes: '1', lane: '0' });
+  const pins = [];
+  attachDrag(makeRoot([bar]), { onPin: (i, p, e) => pins.push(e), onResize: () => {} });
+  await drag(bar, 60, 5, 47, 27); // dx=-13 -> one week left of week 0, dy=22 -> +1 lane
+  assert.equal(pins.length, 1);
+  assert.equal(pins[0].laneDelta, 1, 'the track still changes');
+  assert.equal(pins[0].startWeek, null, 'week 0 was not asked for, so it is not placed');
 });
 
 test('dragging a later phase preserves the initial phase lane as the pin origin', async () => {
@@ -301,7 +311,333 @@ test('a cancelled or invalid preview never saves and an in-flight left edge prev
   attachDrag(makeRoot([resize]), { onPreview: message => previews.push(message), onPin: () => assert.fail('invalid resize must not pin'), onResize: () => assert.fail('invalid resize must not save') });
   resize.listeners.pointerdown({ button: 0, pointerType: 'mouse', pointerId: 1, clientX: 116, clientY: 5, preventDefault() {} });
   resize.listeners.pointermove({ clientX: 80, clientY: 5 });
-  assert.match(previews.at(-1), /cannot resize below one estimate week/);
+  assert.match(previews.at(-1), /cannot be shorter than one week on the timeline/);
   await resize.listeners.pointerup({ clientX: 80, clientY: 5 });
-  assert.equal(previews.at(-1), '');
+  assert.match(previews.at(-1), /cannot be shorter than one week on the timeline\. Nothing was changed\.$/, 'the reason stays after release');
+});
+
+// specs/036-direct-plan-editing.md:212: while the pointer rests on a new
+// whole-week position, the drag asks what releasing there would do.
+const tick = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
+const down = (bar, x, y) => bar.listeners.pointerdown({ button: 0, pointerType: 'mouse', pointerId: 1, clientX: x, clientY: y, preventDefault: () => {} });
+const move = (bar, x, y) => bar.listeners.pointermove({ clientX: x, clientY: y });
+
+test('a resting drag asks for the effect of the edit release would save', async () => {
+  const bar = makeBar({ initiative: 'Big', pod: 'P', startWeek: '2', estimate: '10', lanes: '1' });
+  const probes = [], notes = [], pins = [];
+  attachDrag(makeRoot([bar]), {
+    onPin: (i, p, e, origin) => pins.push({ ...e, lane: origin.lane }),
+    onResize: () => {},
+    onPreview: (text) => notes.push(text),
+    onProbe: async (i, p, gesture) => { probes.push(gesture); return 'Moves 2 other slices on 1 team.'; },
+    probeDelay: 5,
+  });
+  down(bar, 60, 5);
+  move(bar, 84, 5); // +2 weeks
+  await tick(20);
+  assert.deepEqual(probes, [{ kind: 'pin', lane: 0, laneDelta: 0, startWeek: 4 }]);
+  assert.match(notes.at(-1), /Start week 2 → 4.*Moves 2 other slices on 1 team\.$/);
+  move(bar, 85, 5); // same whole-week position: the answer stays, nothing is asked again
+  assert.match(notes.at(-1), /Moves 2 other slices on 1 team\.$/);
+  await tick(20);
+  assert.equal(probes.length, 1);
+  await bar.listeners.pointerup({ clientX: 85, clientY: 5 });
+  assert.deepEqual(pins, [{ startWeek: 4, laneDelta: 0, lane: 0 }], 'release saves the edit that was asked about');
+  assert.equal(notes.at(-1), '', 'release clears the preview');
+});
+
+test('a sweep asks once, for the position the pointer rests on', async () => {
+  const bar = makeBar({ initiative: 'Big', pod: 'P', startWeek: '2', estimate: '10', lanes: '1' });
+  const probes = [];
+  attachDrag(makeRoot([bar]), {
+    onPin: () => {}, onResize: () => {}, onPreview: () => {},
+    onProbe: async (i, p, gesture) => { probes.push(gesture.startWeek); return ''; },
+    probeDelay: 15,
+  });
+  down(bar, 60, 5);
+  move(bar, 72, 5);
+  move(bar, 84, 5);
+  move(bar, 96, 5);
+  await tick(40);
+  assert.deepEqual(probes, [5]);
+});
+
+test('an answer for a position the pointer has left is dropped', async () => {
+  const bar = makeBar({ initiative: 'Big', pod: 'P', startWeek: '2', estimate: '10', lanes: '1' });
+  const notes = [];
+  let answer;
+  attachDrag(makeRoot([bar]), {
+    onPin: () => {}, onResize: () => {},
+    onPreview: (text) => notes.push(text),
+    onProbe: () => new Promise((resolve) => { answer = resolve; }),
+    probeDelay: 1,
+  });
+  down(bar, 60, 5);
+  move(bar, 72, 5);
+  await tick(10);
+  move(bar, 96, 5); // moved on before the first answer arrived
+  answer('Moves 9 other slices on 4 teams.');
+  await tick(5);
+  assert.ok(notes.every((text) => !text.includes('Moves 9')), 'the stale answer never shows');
+});
+
+test('releasing before the pointer rests asks nothing', async () => {
+  const bar = makeBar({ initiative: 'Big', pod: 'P', startWeek: '2', estimate: '10', lanes: '1' });
+  const probes = [];
+  attachDrag(makeRoot([bar]), {
+    onPin: () => {}, onResize: () => {}, onPreview: () => {},
+    onProbe: async () => { probes.push(1); return ''; },
+    probeDelay: 10,
+  });
+  down(bar, 60, 5);
+  move(bar, 84, 5);
+  await bar.listeners.pointerup({ clientX: 84, clientY: 5 });
+  await tick(30);
+  assert.equal(probes.length, 0);
+});
+
+test('a right-edge rest asks about the resize, not a move', async () => {
+  const bar = makeBar({ initiative: 'Big', pod: 'P', startWeek: '2', estimate: '10', lanes: '2' });
+  const probes = [];
+  attachDrag(makeRoot([bar]), {
+    onPin: () => {}, onResize: () => {}, onPreview: () => {},
+    onProbe: async (i, p, gesture) => { probes.push(gesture); return ''; },
+    probeDelay: 1, lossFactor: 1,
+  });
+  down(bar, 118, 5);
+  move(bar, 142, 5); // +2 weeks on 2 lanes
+  await tick(10);
+  assert.deepEqual(probes, [{ kind: 'resize', effort: 14 }]);
+});
+
+test('a gesture becomes the edit and the slice it is about', () => {
+  const it = { name: 'Big', pinnedStarts: { Q: 1 }, pinnedLanes: { Q: 0 } };
+  assert.deepEqual(timelineEditFor(it, 'P', { kind: 'pin', startWeek: 4, laneDelta: 0, lane: 1 }), {
+    edit: { name: 'Big', pinnedStarts: { Q: 1, P: 4 } }, focus: { pod: 'P', startWeek: 4 },
+  });
+  assert.deepEqual(timelineEditFor(it, 'P', { kind: 'pin', startWeek: null, laneDelta: -3, lane: 1 }), {
+    edit: { name: 'Big', pinnedLanes: { Q: 0, P: 0 } }, focus: { pod: 'P' },
+  }, 'a lane-only drag asks for no week and floors the offset at the first track');
+  assert.deepEqual(timelineEditFor(it, 'P', { kind: 'pin', startWeek: 3, laneDelta: 0, effort: 0.04, lane: 0 }), {
+    edit: { name: 'Big', pinnedStarts: { Q: 1, P: 3 }, estimateEdits: { P: 0.1 } }, focus: { pod: 'P', startWeek: 3 },
+  }, 'a left-edge resize moves the start and never drops below the smallest estimate');
+  assert.deepEqual(timelineEditFor(it, 'P', { kind: 'resize', effort: 14 }), {
+    edit: { name: 'Big', estimateEdits: { P: 14 } }, focus: { pod: 'P' },
+  });
+});
+
+// Spec 036 Story 1: the edges read as handles before anything is dragged, and
+// a bar in the By initiative view edits the same slice the By team view does.
+test('pointing at an edge marks it as a handle; leaving clears the mark', () => {
+  const bar = makeBar({ initiative: 'Big', pod: 'P', startWeek: '2', estimate: '10', lanes: '1' });
+  attachDrag(makeRoot([bar]), { onPin: () => {}, onResize: () => {} });
+  bar.listeners.pointermove({ clientX: 117, clientY: 5 });
+  assert.equal(bar.dataset.edge, 'end');
+  assert.equal(bar.style.cursor, 'ew-resize');
+  bar.listeners.pointermove({ clientX: 3, clientY: 5 });
+  assert.equal(bar.dataset.edge, 'start');
+  bar.listeners.pointermove({ clientX: 60, clientY: 5 });
+  assert.equal(bar.dataset.edge, undefined);
+  assert.equal(bar.style.cursor, 'grab');
+  bar.listeners.pointermove({ clientX: 117, clientY: 5 });
+  bar.listeners.pointerleave({});
+  assert.equal(bar.dataset.edge, undefined);
+});
+
+test('a bar that cannot be resized offers no edge handle', () => {
+  const bar = makeBar({ initiative: 'Running', pod: 'P', startWeek: '2' });
+  attachDrag(makeRoot([bar]), { onPin: () => {}, onResize: () => {} });
+  bar.listeners.pointermove({ clientX: 117, clientY: 5 });
+  assert.equal(bar.dataset.edge, undefined);
+  assert.equal(bar.style.cursor, 'grab');
+});
+
+test('a bar with no track moves in time only, however far it is dragged down', async () => {
+  const bar = makeBar({ initiative: 'Big', pod: 'P', startWeek: '2', estimate: '10', lanes: '1' });
+  const pins = [];
+  const notes = [];
+  attachDrag(makeRoot([bar]), { onPin: (i, p, e) => pins.push(e), onResize: () => {}, onPreview: (m) => notes.push(m) });
+  bar.listeners.pointerdown({ button: 0, pointerType: 'mouse', pointerId: 1, clientX: 60, clientY: 5, preventDefault: () => {} });
+  bar.listeners.pointermove({ clientX: 84, clientY: 49 });
+  assert.match(notes.at(-1), /Start week 2 → 4\./);
+  assert.doesNotMatch(notes.at(-1), /lane/);
+  await bar.listeners.pointerup({ clientX: 84, clientY: 49 });
+  assert.deepEqual(pins, [{ startWeek: 4, laneDelta: 0 }]);
+});
+
+test('a purely vertical drag on a bar with no track saves nothing', async () => {
+  const bar = makeBar({ initiative: 'Big', pod: 'P', startWeek: '2', estimate: '10', lanes: '1' });
+  const pins = [];
+  attachDrag(makeRoot([bar]), { onPin: (i, p, e) => pins.push(e), onResize: () => {} });
+  await drag(bar, 60, 5, 60, 60);
+  assert.deepEqual(pins, []);
+});
+
+const editSched = {
+  horizonWeeks: 26,
+  podWeeks: [{ pod: 'Atlas', lossPct: 30 }, { pod: 'Beacon', lossPct: 10 }],
+  initiatives: [
+    { name: 'Solo', proposedRank: 1, startWeek: 2, rawFinishWeek: 6, commitWeek: 7, bufferWeeks: 1,
+      slices: [{ pod: 'Atlas', startWeek: 2, finishWeek: 6, remainingWeeks: 4, lanesUsed: 1 }] },
+    { name: 'Pair', proposedRank: 2, startWeek: 0, rawFinishWeek: 9, commitWeek: 10, bufferWeeks: 1,
+      slices: [{ pod: 'Atlas', startWeek: 6, finishWeek: 9, remainingWeeks: 3 }, { pod: 'Beacon', startWeek: 0, finishWeek: 5, remainingWeeks: 5 }] },
+  ],
+};
+const editPlan = [
+  { name: 'Solo', work: { Atlas: { weeks: 3 } } },
+  { name: 'Pair', work: { Atlas: { weeks: 2 }, Beacon: { weeks: 5 } } },
+];
+
+test('By initiative: a one-team initiative is edited on its own bar', () => {
+  const html = portfolioTimelineHTML(editSched, { planInitiatives: editPlan });
+  assert.match(html, /data-initiative="Solo" data-pod="Atlas" data-start-week="2" data-estimate="3" data-lanes="1" data-loss="30"/);
+  assert.doesNotMatch(html, /data-lane=/, 'no track to move between in this view');
+});
+
+test('By initiative: a several-team bar opens the team rows, whose bars are edited', () => {
+  const closed = portfolioTimelineHTML(editSched, { planInitiatives: editPlan });
+  assert.match(closed, /data-expand-init="Pair"/);
+  assert.doesNotMatch(closed, /data-initiative="Pair"/);
+  const open = portfolioTimelineHTML(editSched, { planInitiatives: editPlan, expand: 'Pair' });
+  assert.match(open, /data-initiative="Pair" data-pod="Atlas" data-start-week="6" data-estimate="2"/);
+  assert.match(open, /data-initiative="Pair" data-pod="Beacon" data-start-week="0" data-estimate="5"[^>]*data-loss="10"/);
+});
+
+test('By initiative: work in flight keeps the move and loses the resize', () => {
+  const html = portfolioTimelineHTML(editSched, { planInitiatives: [{ ...editPlan[0], inFlight: true }, editPlan[1]] });
+  assert.match(html, /data-initiative="Solo" data-pod="Atlas" data-start-week="2" data-lanes/);
+});
+
+test('By initiative: without the plan at hand the bars stay read-only', () => {
+  const html = portfolioTimelineHTML(editSched, {});
+  assert.doesNotMatch(html, /data-initiative=|data-expand-init=/);
+});
+
+// The two views must say the same thing about the same slice (spec 036).
+const placedPlan = [
+  { name: 'Solo', work: { Atlas: { weeks: 3 } }, pinnedStarts: { Atlas: 2 } },
+  { name: 'Pair', work: { Atlas: { weeks: 2 }, Beacon: { weeks: 5 } }, pinnedStarts: { Atlas: 4 } },
+];
+const teamSched = { ...editSched, podWeeks: [
+  { pod: 'Atlas', tracks: 1, lossPct: 30, weeks: [], slices: [
+    { initiative: 'Solo', pod: 'Atlas', startWeek: 2, finishWeek: 6, remainingWeeks: 4, lanesUsed: 1 },
+    { initiative: 'Pair', pod: 'Atlas', startWeek: 6, finishWeek: 9, remainingWeeks: 3 }] },
+  { pod: 'Beacon', tracks: 1, lossPct: 10, weeks: [], slices: [{ initiative: 'Pair', pod: 'Beacon', startWeek: 0, finishWeek: 5, remainingWeeks: 5 }] },
+] };
+const sliceAttrs = (html) => Object.fromEntries([...html.matchAll(/<div class="tl-bar[^>]*data-initiative="[^>]*>/g)].map(([tag]) => {
+  const attr = (name) => tag.match(new RegExp(` data-${name}="([^"]*)"`))?.[1] ?? '';
+  return [`${attr('initiative')}|${attr('pod')}`, ['start-week', 'estimate', 'lanes', 'loss', 'placed'].map(attr).join(',')];
+}));
+
+test('both views give every slice the same start, estimate, loss and hand-placed mark', () => {
+  const byInitiative = { ...sliceAttrs(portfolioTimelineHTML(teamSched, { planInitiatives: placedPlan, expand: 'Pair' })) };
+  const byTeam = sliceAttrs(podLensHTML(teamSched, { planInitiatives: placedPlan }));
+  assert.deepEqual(Object.keys(byTeam).sort(), ['Pair|Atlas', 'Pair|Beacon', 'Solo|Atlas']);
+  assert.deepEqual(byInitiative, byTeam);
+  assert.equal(byTeam['Solo|Atlas'], '2,3,1,30,2');
+  assert.equal(byTeam['Pair|Beacon'], '0,5,1,10,', 'work nobody placed carries no mark');
+});
+
+test('a hand-placed slice is marked in text, and says so when it could not land where asked', () => {
+  for (const html of [portfolioTimelineHTML(teamSched, { planInitiatives: placedPlan, expand: 'Pair' }), podLensHTML(teamSched, { planInitiatives: placedPlan })]) {
+    assert.match(html, /title="[^"]*placed by hand at week 2 · [^"]*"[^>]*data-initiative="Solo"[^>]*>⌖ /);
+    assert.match(html, /title="[^"]*placed by hand at week 4; starts in week 6 · [^"]*"[^>]*data-initiative="Pair" data-pod="Atlas"/);
+    assert.match(html, /⌖ was placed by hand/);
+  }
+});
+
+test('the inspector places only the rows the planner changed', () => {
+  const pi = { name: 'Pair', work: { Atlas: { weeks: 2 }, Beacon: { weeks: 5 } }, pinnedStarts: { Atlas: 4 } };
+  const rows = [
+    { pod: 'Atlas', shownStart: '6', shownLane: '1', startWeek: '6', lane: '1', estimateWeeks: '2' },
+    { pod: 'Beacon', shownStart: '0', shownLane: '1', startWeek: '3', lane: '1', estimateWeeks: '5' },
+  ];
+  const edit = timelineEditsFromRows(pi, rows);
+  assert.deepEqual(edit.pinnedStarts, { Atlas: 4, Beacon: 3 }, 'the untouched row keeps the week it was given, not the week it landed on');
+  assert.deepEqual(edit.pinnedLanes, {});
+  const untouched = timelineEditsFromRows({ ...pi, pinnedStarts: {} }, rows.map((r) => ({ ...r, startWeek: r.shownStart })));
+  assert.deepEqual(untouched.pinnedStarts, {}, 'applying without a change places nothing');
+});
+
+test('releasing a placement drops that team\'s week and lane and keeps the others', () => {
+  const pi = { name: 'Pair', work: { Atlas: { weeks: 2 }, Beacon: { weeks: 5 } }, pinnedStarts: { Atlas: 4, Beacon: 1 }, pinnedLanes: { Atlas: 1 } };
+  assert.deepEqual(releasePlacementEdit(pi, 'Atlas'), { name: 'Pair', pinnedStarts: { Beacon: 1 }, pinnedLanes: {} });
+  assert.deepEqual(releasePlacementEdit({ name: 'Bare' }, 'Atlas'), { name: 'Bare', pinnedStarts: {}, pinnedLanes: {} });
+});
+
+test('the details panel offers release only for work placed by hand', () => {
+  const html = timelineInspectorHTML(teamSched.initiatives[1], teamSched, { planInitiatives: placedPlan });
+  assert.match(html, /data-release-pod="Atlas"[^>]*>Let the schedule place it</);
+  assert.doesNotMatch(html, /data-release-pod="Beacon"/);
+  const running = timelineInspectorHTML(teamSched.initiatives[1], teamSched, { planInitiatives: [placedPlan[0], { ...placedPlan[1], inFlight: true }] });
+  assert.doesNotMatch(running, /data-release-pod/);
+});
+
+// A one-week estimate draws two weeks once capacity loss is applied. The
+// handle must still take it down to one drawn week instead of snapping back.
+test('the end handle shrinks a two-week bar with a one-week estimate to one drawn week', async () => {
+  const bar = makeBar({ initiative: 'Short', pod: 'P', startWeek: '3', estimate: '1', lanes: '1', loss: '10', weeks: '2' });
+  const saved = [], notes = [];
+  attachDrag(makeRoot([bar]), { onPin: () => {}, onResize: (i, p, effort) => saved.push(effort), onPreview: (m) => notes.push(m) });
+  bar.listeners.pointerdown({ button: 0, pointerType: 'mouse', pointerId: 1, clientX: 117, clientY: 5, preventDefault: () => {} });
+  bar.listeners.pointermove({ clientX: 105, clientY: 5 });
+  assert.match(notes.at(-1), /Estimate 1 → 0\.9 weeks/);
+  await bar.listeners.pointerup({ clientX: 105, clientY: 5 });
+  assert.deepEqual(saved, [0.9]);
+  assert.deepEqual(timelineEditFor({ name: 'Short' }, 'P', { kind: 'resize', effort: 0.9 }).edit.estimateEdits, { P: 0.9 });
+});
+
+test('a bar already one week long refuses to shrink and keeps saying why', async () => {
+  const bar = makeBar({ initiative: 'Short', pod: 'P', startWeek: '3', estimate: '0.9', lanes: '1', loss: '10', weeks: '1' });
+  const notes = [];
+  attachDrag(makeRoot([bar]), { onPin: () => assert.fail('must not save'), onResize: () => assert.fail('must not save'), onPreview: (m) => notes.push(m) });
+  await drag(bar, 117, 5, 93, 5);
+  assert.equal(notes.at(-1), 'Short · P cannot be shorter than one week on the timeline. Nothing was changed.');
+});
+
+test('shrinking past the bar\'s own start is refused, not rounded to one week', async () => {
+  const bar = makeBar({ initiative: 'Short', pod: 'P', startWeek: '3', estimate: '1', lanes: '1', loss: '10', weeks: '2' });
+  attachDrag(makeRoot([bar]), { onPin: () => assert.fail('must not save'), onResize: () => assert.fail('must not save') });
+  await drag(bar, 117, 5, 81, 5); // three weeks left on a two-week bar
+});
+
+// Every drag that changes nothing says why, and keeps saying it after release.
+test('dragging work that starts in week 0 earlier is refused with the reason', async () => {
+  const bar = makeBar({ initiative: 'First', pod: 'P', startWeek: '0', estimate: '4', lanes: '1', lane: '0' });
+  const notes = [];
+  attachDrag(makeRoot([bar]), { onPin: () => assert.fail('must not save'), onResize: () => {}, onPreview: (m) => notes.push(m) });
+  await drag(bar, 60, 5, 24, 5);
+  assert.equal(notes.at(-1), 'First · P already starts in week 0, the first week of the plan, and cannot start earlier. Nothing was changed.');
+});
+
+test('dragging a bar with no track up or down says where tracks are chosen', async () => {
+  const bar = makeBar({ initiative: 'Big', pod: 'P', startWeek: '2', estimate: '10', lanes: '1' });
+  const notes = [];
+  attachDrag(makeRoot([bar]), { onPin: () => assert.fail('must not save'), onResize: () => {}, onPreview: (m) => notes.push(m) });
+  await drag(bar, 60, 5, 60, 60);
+  assert.equal(notes.at(-1), 'Big · P moves in time only in this view. Choose its track in the By team view. Nothing was changed.');
+});
+
+test('pressing the edge of a bar that cannot be resized says why it will move instead', () => {
+  for (const [fixed, reason] of [['in-flight', /because the work is in flight/], ['phased', /drawn in separate phases; change it in the details panel/]]) {
+    const bar = makeBar({ initiative: 'Running', pod: 'P', startWeek: '2', lane: '0', fixed });
+    const notes = [];
+    attachDrag(makeRoot([bar]), { onPin: () => {}, onResize: () => {}, onPreview: (m) => notes.push(m) });
+    bar.listeners.pointerdown({ button: 0, pointerType: 'mouse', pointerId: 1, clientX: 117, clientY: 5, preventDefault: () => {} });
+    bar.listeners.pointermove({ clientX: 141, clientY: 5 });
+    assert.match(notes.at(-1), /^Running · P: Start week 2 → 4/);
+    assert.match(notes.at(-1), reason);
+  }
+  const body = makeBar({ initiative: 'Running', pod: 'P', startWeek: '2', lane: '0', fixed: 'in-flight' });
+  const quiet = [];
+  attachDrag(makeRoot([body]), { onPin: () => {}, onResize: () => {}, onPreview: (m) => quiet.push(m) });
+  body.listeners.pointerdown({ button: 0, pointerType: 'mouse', pointerId: 1, clientX: 60, clientY: 5, preventDefault: () => {} });
+  body.listeners.pointermove({ clientX: 84, clientY: 5 });
+  assert.doesNotMatch(quiet.at(-1), /cannot be changed/, 'a press on the body is an ordinary move');
+});
+
+test('bars say why they have no resize handles', () => {
+  const html = portfolioTimelineHTML(editSched, { planInitiatives: [{ ...editPlan[0], inFlight: true }, editPlan[1]] });
+  assert.match(html, /data-initiative="Solo"[^>]*data-fixed="in-flight"/);
+  assert.doesNotMatch(html, /data-initiative="Pair"[^>]*data-fixed/);
 });

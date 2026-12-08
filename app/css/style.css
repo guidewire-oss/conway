@@ -595,6 +595,25 @@ table.sortable thead th.sort-desc::after { content: " ▼"; font-size: 9px; opac
    bars advertise grabbability. */
 .tl-bar[data-draggable="1"] { touch-action: none; }
 .tl-bar[data-initiative]:active { cursor: grabbing !important; }
+.tl-bar[data-edge]:active { cursor: ew-resize !important; }
+/* Placed by hand (spec 036): the label carries the mark; the underline makes
+   placed work findable at a glance in either view. */
+.tl-bar.tl-placed { box-shadow: inset 0 -2px 0 var(--amber); }
+.tl-edit-row[data-current="1"] { border-color: var(--bs-primary, #3766ba); }
+/* Edge handles (spec 036): a bar that can be resized shows a grip on each
+   edge when it is pointed at, focused or selected; the grip under the pointer
+   fills in. A bar at week zero has no start grip: that edge cannot move. */
+.tl-bar[data-draggable="1"][data-estimate]::before,
+.tl-bar[data-draggable="1"][data-estimate]::after { content: ""; position: absolute; top: 0; bottom: 0; width: 5px;
+  opacity: 0; background: linear-gradient(to right, transparent 1px, var(--bg) 1px, var(--bg) 2px, transparent 2px, transparent 3px, var(--bg) 3px, var(--bg) 4px, transparent 4px); }
+.tl-bar[data-draggable="1"][data-estimate]::before { left: 0; }
+.tl-bar[data-draggable="1"][data-estimate]::after { right: 0; }
+.tl-bar[data-draggable="1"][data-estimate][data-start-week="0"]::before { display: none; }
+.tl-bar[data-draggable="1"][data-estimate]:is(:hover, :focus-visible, [aria-pressed="true"])::before,
+.tl-bar[data-draggable="1"][data-estimate]:is(:hover, :focus-visible, [aria-pressed="true"])::after { opacity: 1; }
+.tl-bar[data-draggable="1"][data-edge="start"]::before,
+.tl-bar[data-draggable="1"][data-edge="end"]::after { background: var(--bg); }
+.tl-bar[data-draggable="1"][aria-pressed="true"] { outline: 2px solid var(--bs-primary, #3766ba); outline-offset: 1px; z-index: 2; }
 
 /* Fullscreen timeline (spec 008): the by-pod lens pinned over everything,
    scrollable, with its own exit affordances. */

@@ -1,6 +1,6 @@
 # Drag-to-Edit the Timeline, Fully Propagated
 
-**Status:** In Progress (S1–S3 merged; S4 edge-resize + undo in review)
+**Status:** In Progress (S1–S3 merged; S4 edge-resize + undo in review). Spec 036 changes what a start pin means: it now holds its weeks against work of any priority (specs/036-direct-plan-editing.md:207), where Decision 1 below had it snap behind higher-priority work.
 **Author(s):** opencode (implementer), Anoop (product owner)
 **Date:** 2026-08-26
 **Story/Ticket:** next slice after spec 007; user-directed
