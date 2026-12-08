@@ -192,15 +192,18 @@ problem, the decisions taken and the alternatives rejected, and stays alive as
 the code evolves. Start with
 [specs/001-plan-execution-order.md](specs/001-plan-execution-order.md).
 
-## Status — v0.1.0
+## Status — v0.2.0
 
-This is the first public release. The three lenses are real and used; the
-rough edges are known and recorded. Expect: the planning engine and its views
-to work end to end on imported orgs; the Jira mining to want a well-kept board
-(it degrades honestly and tells you what it could not use); and the game to be
-played with a facilitator. See the
-[issue tracker](https://github.com/guidewire-oss/conway/issues) for what is
-next.
+The second public release. Since v0.1.0 the plan can be edited directly on the
+timeline with a preview of what each change moves, plans keep their history
+and any two points can be compared, forecasts are recorded and checked against
+later outcomes, and teams have weekly execution reviews and ready-work queues.
+Expect: the planning engine and its views to work end to end on imported orgs;
+the Jira mining to want a well-kept board (it degrades honestly and tells you
+what it could not use); and the game to be played with a facilitator. See the
+[releases](https://github.com/guidewire-oss/conway/releases) for what changed
+and the [issue tracker](https://github.com/guidewire-oss/conway/issues) for
+what is next.
 
 ## Contributing — the gates
 
