@@ -200,7 +200,11 @@ test('every path that drops a baseline comparison drops its retained state too',
   const { readFileSync } = await import('node:fs');
   const src = readFileSync(new URL('../app/js/planui.js', import.meta.url), 'utf8');
   const helper = src.slice(src.indexOf('function clearBaselineComparison()'));
-  assert.match(helper.slice(0, 220), /current\.baselineCompare = null;\s*current\.baselineComparisonState = null;/);
+  const body = helper.slice(0, helper.indexOf('\n}\n'));
+  assert.match(body, /current\.baselineCompare = null;\s*current\.baselineComparisonState = null;/);
+  // An in-flight comparison is invalidated before the state is dropped, so a
+  // late reply cannot repopulate the drawer after a save, delete or dismissal.
+  assert.ok(body.indexOf('compareGate.claim();') > 0 && body.indexOf('compareGate.claim();') < body.indexOf('current.baselineCompare = null;'));
   // Outside the helper, a bare reset must be followed at once by a state reset
   // (a new comparison starting, or the invalidation path).
   const outside = src.replace(helper.slice(0, helper.indexOf('\n}\n') + 3), '');

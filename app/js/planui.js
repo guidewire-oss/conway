@@ -913,6 +913,9 @@ function wireBaselineDelegation() {
 // working-plan edit then warned about a comparison that no longer existed.
 function clearBaselineComparison() {
   if (!current) return;
+  // Claimed first: a comparison still in flight must not land after the clear
+  // and put a result for the old baseline or order back in the drawer.
+  compareGate.claim();
   current.baselineCompare = null;
   current.baselineComparisonState = null;
 }
@@ -921,7 +924,6 @@ function clearBaselineComparison() {
 // a second click that does nothing reads as broken (button audit, 2026-08-23).
 function onCompareClick(btn) {
   if (current.baselineCompare && !current.baselineCompare.to && current.baselineCompare.baseline?.id === btn.dataset.id) {
-    compareGate.claim();
     clearBaselineComparison();
     updateBaselineComparison();
     return;
