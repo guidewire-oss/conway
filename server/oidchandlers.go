@@ -211,6 +211,13 @@ func (s *server) oidcCookieSecure() bool {
 }
 
 func (s *server) stateCookie(value string, maxAge int) *http.Cookie {
+	// #nosec G124 -- HttpOnly and SameSite=Lax are always set. Secure follows
+	// the scheme of the configured public URL (oidcCookieSecure): always set
+	// over https. With a plain-HTTP public URL it is left off, because the
+	// browser would never send a Secure cookie back and sign-in could not
+	// complete. Nothing here limits that to local development: an operator who
+	// publishes Conway over plain HTTP has no transport security for any part
+	// of the sign-in, and a cookie flag would not repair that.
 	return &http.Cookie{
 		Name:     oidcStateCookie,
 		Value:    value,

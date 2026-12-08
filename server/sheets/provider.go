@@ -70,6 +70,7 @@ func NewGoogleProvider(path string) (*GoogleProvider, error) {
 	if err := json.Unmarshal(b, &credentials); err != nil || credentials.Type != "service_account" || credentials.Email == "" || credentials.PrivateKey == "" {
 		return nil, errors.New("the configured Sheets file must contain service account credentials")
 	}
+	// #nosec G101 -- the key is read from the operator's credentials file above; nothing is written in source.
 	cfg := jwt.Config{Email: credentials.Email, PrivateKey: []byte(credentials.PrivateKey), PrivateKeyID: credentials.PrivateKeyID, Scopes: []string{"https://www.googleapis.com/auth/spreadsheets.readonly"}, TokenURL: "https://oauth2.googleapis.com/token"} //nolint:gosec // G101: fixed public OAuth endpoint; private key comes only from server configuration.
 	base := &http.Client{Timeout: 25 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("redirect refused") }}
 	ctx := context.WithValue(context.Background(), oauth2.HTTPClient, base)

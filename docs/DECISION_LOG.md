@@ -499,3 +499,31 @@ versions for no added fix.
 
 *Cost:* The pin must be raised again whenever the scan reports a new advisory;
 until then every pull request fails that job.
+
+## Decision 21
+
+**Build on Go 1.27 and move the linters and scanners that depend on it.**
+
+*Context:* The maintainer asked on 2026-12-07 to move to the latest Go release.
+Go 1.27.4 was the current stable release at <https://go.dev/dl/?mode=json> that
+day. Three pinned tools do not run under Go 1.27: golangci-lint v2.12.2
+(built with Go 1.26) and govulncheck v1.1.4 crash, and gosec v2.22.5 cannot
+load packages. gosec v2.27.1, v2.28.0 and v2.29.0 fail the same way.
+
+*Decision:* Declare Go 1.27.4 in `go.mod`, `go-pack.yml`, the `Dockerfile` and
+`factory.yaml`. Pin golangci-lint v2.15.0, govulncheck v1.10.0 and gosec
+v2.30.0, each the current release on that day. gosec v2.30.0 has rules the old
+version lacked and reported four findings in existing code; each is annotated
+`#nosec` with its reason where it occurs, because none is a defect: a cookie
+whose Secure flag follows the scheme of the configured public URL, a JSON
+document served as JSON, an upload already bounded by a size-limited reader, and a key
+read from an operator's file.
+
+*Rejected:* Keeping Go 1.26.11 with the older tools cleared the advisories but
+was not the release asked for. Changing the cookie to always set Secure would
+break sign-in wherever the public URL is plain HTTP, local development
+included. Refusing a plain-HTTP public URL outside localhost is a change to
+sign-in behaviour and is left for its own decision.
+
+*Cost:* Five places now move together: the four Go declarations and the tool
+pins. A newer gosec may flag more existing code on its next upgrade.

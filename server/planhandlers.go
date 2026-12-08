@@ -1526,6 +1526,7 @@ func readUpload(w http.ResponseWriter, r *http.Request) ([]byte, error) {
 		// G120 no longer applies: r.Body is wrapped in a MaxBytesReader above, so
 		// reads past maxUpload fail and parsing cannot consume an unbounded body.
 		// gosec matches the call pattern and cannot see the wrapper.
+		// #nosec G120 -- standalone gosec reads this form; golangci-lint reads the nolint below.
 		if err := r.ParseMultipartForm(maxUpload); err != nil { //nolint:gosec // G120: body bounded by MaxBytesReader
 			return nil, err
 		}
