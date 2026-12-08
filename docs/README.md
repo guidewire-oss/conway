@@ -34,6 +34,7 @@ contents first, then closes the embedded guide on a subsequent press.
 | Find newly available capabilities | [Feature announcements](../app/docs.html#feature-news) |
 | Inspect capacity or edit placement | [Timeline](../app/docs.html#timeline) |
 | Preserve and compare a commitment | [Agreements](../app/docs.html#baselines) |
+| See how a plan changed over a period | [Plan history](../app/docs.html#plan-history) |
 | Prepare and release a team's next work | [Next work and release decisions](../app/docs.html#next-work) |
 | Connect Jira evidence to initiatives | [Execution review](../app/docs.html#execution) |
 | Complete a review and follow accountable actions | [Weekly review and action states](../app/docs.html#weekly-review) |
@@ -77,6 +78,7 @@ function or database method alone may not describe the behavior users see.
 | Calculation source | Implementation |
 |---|---|
 | Finite scheduling, ranking, buffers and release limits | [schedule.go](../server/planning/schedule.go) |
+| History comparison and commitment movement | [history.go](../server/planning/history.go) |
 | Planning demand and what-if levers | [simulate.go](../server/planning/simulate.go) |
 | Weekly calendar enforcement | [calendars.go](../server/planning/calendars.go) |
 | Evidence-based execution proxies | [actuals.go](../server/planning/actuals.go) |

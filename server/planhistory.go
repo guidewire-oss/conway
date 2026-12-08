@@ -1,0 +1,183 @@
+package main
+
+// Plan history (specs/035-living-plan-history.md:285): one ordered list of the
+// working plan, automatic checkpoints and saved agreements, and a comparison
+// between any two of them. Read-only: nothing here writes (FR-014).
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"sort"
+	"strconv"
+	"strings"
+
+	"conway/server/db"
+	"conway/server/planning"
+)
+
+const (
+	historyWorking    = "working"
+	historyCheckpoint = "checkpoint"
+	historyAgreement  = "agreement"
+)
+
+// historyPoint is one entry in a plan's history.
+type historyPoint struct {
+	Ref    string `json:"ref"`
+	Kind   string `json:"kind"`
+	At     int64  `json:"at"`
+	Name   string `json:"name,omitempty"`
+	Active bool   `json:"active,omitempty"`
+}
+
+var errHistoryRef = errors.New("unknown history point")
+
+func (s *server) handlePlanHistory(w http.ResponseWriter, r *http.Request, p *db.PlanRow, sub string) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w, r)
+		return
+	}
+	switch sub {
+	case "history":
+		points, err := s.planHistoryPoints(p)
+		if err != nil {
+			s.logger().Error().Str("path", r.URL.Path).Err(err).Msg("request failed")
+			http.Error(w, "The plan history could not be read.", http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, map[string]any{"points": points})
+	case "history/compare":
+		s.comparePlanHistory(w, r, p)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+// planHistoryPoints lists metadata only; no stored inputs are read (NFR-002).
+func (s *server) planHistoryPoints(p *db.PlanRow) ([]historyPoint, error) {
+	points := []historyPoint{{Ref: historyWorking, Kind: historyWorking, At: p.UpdatedAt}}
+	checkpoints, err := s.db.ListCheckpoints(p.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range checkpoints {
+		points = append(points, historyPoint{Ref: historyCheckpoint + ":" + strconv.FormatInt(c.ID, 10),
+			Kind: historyCheckpoint, At: c.CapturedAt})
+	}
+	baselines, err := s.db.ListBaselines(p.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, b := range baselines {
+		points = append(points, historyPoint{Ref: historyAgreement + ":" + b.ID, Kind: historyAgreement,
+			At: b.CreatedAt, Name: b.Name, Active: b.Active})
+	}
+	// The working plan is always first: it is the current state, whatever its
+	// last-saved time (saving an agreement does not move that time). The
+	// earlier points follow, newest first.
+	sort.SliceStable(points[1:], func(i, j int) bool { return points[1+i].At > points[1+j].At })
+	return points, nil
+}
+
+func (s *server) comparePlanHistory(w http.ResponseWriter, r *http.Request, p *db.PlanRow) {
+	fromRef, toRef := r.URL.Query().Get("from"), r.URL.Query().Get("to")
+	if fromRef == "" || toRef == "" {
+		http.Error(w, "Choose two history points to compare.", http.StatusBadRequest)
+		return
+	}
+	if fromRef == toRef {
+		http.Error(w, "Choose two different history points.", http.StatusBadRequest)
+		return
+	}
+	from, fromInputs, err := s.historyInputs(p, fromRef)
+	if err == nil {
+		var to historyPoint
+		var toInputs planning.BaselineInputs
+		to, toInputs, err = s.historyInputs(p, toRef)
+		if err == nil {
+			// Resolved points carry a canonical ref, so two spellings of one
+			// checkpoint ("checkpoint:7" and "checkpoint:007") are caught here.
+			if from.Ref == to.Ref {
+				http.Error(w, "Choose two different history points.", http.StatusBadRequest)
+				return
+			}
+			writeJSON(w, map[string]any{"from": from, "to": to,
+				"changes": planning.ComparePlanInputs(fromInputs, toInputs)})
+			return
+		}
+	}
+	if errors.Is(err, errHistoryRef) {
+		http.Error(w, "That history point does not exist in this plan.", http.StatusBadRequest)
+		return
+	}
+	// The working plan's own inputs can be invalid (duplicate names, a bad
+	// calendar window). That is the plan's state, not a server fault.
+	if msg, bad := windowError(err); bad {
+		http.Error(w, "The working plan cannot be compared: "+msg, http.StatusBadRequest)
+		return
+	}
+	s.logger().Error().Str("path", r.URL.Path).Err(err).Msg("request failed")
+	http.Error(w, "A stored history point could not be read.", http.StatusInternalServerError)
+}
+
+// historyInputs resolves a ref to the inputs stored at that point.
+func (s *server) historyInputs(p *db.PlanRow, ref string) (historyPoint, planning.BaselineInputs, error) {
+	kind, id, _ := strings.Cut(ref, ":")
+	switch {
+	case ref == historyWorking:
+		inputs, err := s.planScheduleFor(p, scheduleRequest{})
+		return historyPoint{Ref: ref, Kind: historyWorking, At: p.UpdatedAt}, inputs, err
+	case kind == historyCheckpoint:
+		n, err := strconv.ParseInt(id, 10, 64)
+		if err != nil {
+			return historyPoint{}, planning.BaselineInputs{}, errHistoryRef
+		}
+		c, err := s.db.GetCheckpoint(p.ID, n)
+		if err != nil {
+			return historyPoint{}, planning.BaselineInputs{}, err
+		}
+		if c == nil {
+			return historyPoint{}, planning.BaselineInputs{}, errHistoryRef
+		}
+		inputs, err := checkpointInputs(c)
+		canonical := historyCheckpoint + ":" + strconv.FormatInt(c.ID, 10)
+		return historyPoint{Ref: canonical, Kind: historyCheckpoint, At: c.CapturedAt}, inputs, err
+	case kind == historyAgreement && id != "":
+		b, err := s.db.GetBaseline(p.ID, id)
+		if err != nil {
+			return historyPoint{}, planning.BaselineInputs{}, err
+		}
+		if b == nil {
+			return historyPoint{}, planning.BaselineInputs{}, errHistoryRef
+		}
+		var inputs planning.BaselineInputs
+		if err := json.Unmarshal(b.Inputs, &inputs); err != nil {
+			return historyPoint{}, planning.BaselineInputs{}, fmt.Errorf("agreement %s inputs: %w", b.ID, err)
+		}
+		return historyPoint{Ref: ref, Kind: historyAgreement, At: b.CreatedAt, Name: b.Name, Active: b.Active}, inputs, nil
+	}
+	return historyPoint{}, planning.BaselineInputs{}, errHistoryRef
+}
+
+// checkpointInputs turns the stored plan columns into scheduler inputs, the
+// same way planScheduleFor reads the live plan row.
+func checkpointInputs(c *db.CheckpointRow) (planning.BaselineInputs, error) {
+	var teams []planning.Team
+	var inits []planning.Initiative
+	var sp planning.SchedulingParams
+	if err := json.Unmarshal(c.Teams, &teams); err != nil {
+		return planning.BaselineInputs{}, fmt.Errorf("checkpoint %d teams: %w", c.ID, err)
+	}
+	if err := json.Unmarshal(c.Initiatives, &inits); err != nil {
+		return planning.BaselineInputs{}, fmt.Errorf("checkpoint %d initiatives: %w", c.ID, err)
+	}
+	if len(c.Scheduling) > 0 {
+		if err := json.Unmarshal(c.Scheduling, &sp); err != nil {
+			return planning.BaselineInputs{}, fmt.Errorf("checkpoint %d scheduling: %w", c.ID, err)
+		}
+	}
+	return planning.NewBaselineInputs(teams, inits,
+		planning.Params{HorizonWeeks: c.HorizonWeeks, CapacityLoss: c.CapacityLoss}, sp), nil
+}

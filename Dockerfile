@@ -2,10 +2,12 @@
 # Conway — single static Go binary that serves the SPA (app/) + the game/auth API.
 # Build context is the repo root.
 
-# Pinned to the patch, not golang:1.26: govulncheck found five stdlib
-# vulnerabilities in go1.26.5, all fixed in 1.26.6, and a floating minor tag
-# silently builds the shipped binary against whichever patch is cached.
-FROM golang:1.26.6 AS build
+# Pinned to the patch, not golang:1.26: a floating minor tag silently builds
+# the shipped binary against whichever patch is cached. Raised from 1.26.6 to
+# 1.26.11 on 2026-12-07, when govulncheck reported standard-library advisories
+# in net/http, crypto/tls, crypto/x509 and net/textproto fixed in 1.26.9 to
+# 1.26.11. Keep this in step with go-version in .github/workflows/go-pack.yml.
+FROM golang:1.26.11 AS build
 WORKDIR /src
 # deps are vendored (vendor/ at the repo root, alongside go.mod) so the build is
 # hermetic — no module proxy needed at build time (the corp TLS proxy can block

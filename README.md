@@ -63,6 +63,10 @@ what slips, and what is the binding constraint?*
 - **Baselines.** Freeze the agreed order — schedule, roster, parameters — into
   a named, immutable baseline. Compare any two later; the chip tells you when
   the plan's inputs have drifted from the agreement.
+- **Plan history.** Conway keeps a plan's earlier states automatically as its
+  inputs change. Compare any two points to see added and removed initiatives,
+  priority, scope and target changes, and, where comparable, how each commitment moved.
+  [The history guide](app/docs.html#plan-history) explains checkpoints and limits.
 - **Named scenarios and remedy previews.** Copy working inputs into an independent named plan without an inherited agreement, or review a proposed remedy and affected commitments before applying it.
 - **Execution review and follow-up.** Prepare a weekly agenda that separates delivery exceptions from data gaps, using a selected snapshot and agreed baseline or a manual review. Record accountable actions, resolve them with evidence, and preserve an immutable review conclusion. [The review guide](app/docs.html#weekly-review) explains comparison limits and the action lifecycle.
 - **Per-pod capacity loss.** An ops-heavy pod and a greenfield pod do not lose
