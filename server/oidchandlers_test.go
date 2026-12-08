@@ -2,7 +2,10 @@ package main
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"sync/atomic"
 	"time"
 
 	"conway/server/oidc"
@@ -32,32 +35,49 @@ var _ = Describe("the OIDC flow store", func() {
 // public URL off this machine. The refusal comes before discovery, so no
 // request leaves for the identity provider.
 var _ = Describe("SSO startup", func() {
-	configure := func() {
-		for k, v := range map[string]string{
-			"CONWAY_OIDC_ISSUER":    "https://idp.example.test",
-			"CONWAY_OIDC_CLIENT_ID": "conway",
-			"CONWAY_OIDC_ROLE_MAP":  "conway-admins=admin",
-		} {
-			old, had := os.LookupEnv(k)
-			Expect(os.Setenv(k, v)).To(Succeed())
-			DeferCleanup(func() {
-				if had {
-					_ = os.Setenv(k, old)
-				} else {
-					_ = os.Unsetenv(k)
-				}
-			})
-		}
+	// A stand-in identity provider that counts every request it receives.
+	var requests atomic.Int64
+	var idp *httptest.Server
+	setenv := func(k, v string) {
+		old, had := os.LookupEnv(k)
+		Expect(os.Setenv(k, v)).To(Succeed())
+		DeferCleanup(func() {
+			if had {
+				_ = os.Setenv(k, old)
+			} else {
+				_ = os.Unsetenv(k)
+			}
+		})
 	}
+	BeforeEach(func() {
+		requests.Store(0)
+		idp = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			requests.Add(1)
+			http.Error(w, "no discovery document here", http.StatusNotFound)
+		}))
+		DeferCleanup(idp.Close)
+		setenv("CONWAY_OIDC_ISSUER", idp.URL)
+		setenv("CONWAY_OIDC_CLIENT_ID", "conway")
+		setenv("CONWAY_OIDC_ROLE_MAP", "conway-admins=admin")
+	})
 
-	It("stays off for a plain-HTTP public URL on another host", func() {
-		configure()
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-		started := time.Now()
+	It("stays off for a plain-HTTP public URL on another host, without contacting the identity provider", func() {
+		Expect(buildOIDC(context.Background(), "http://conway.example.test")).To(BeNil())
 
-		Expect(buildOIDC(ctx, "http://conway.example.test")).To(BeNil())
-		Expect(time.Since(started)).To(BeNumerically("<", time.Second), "refused before any discovery request")
+		Expect(requests.Load()).To(BeZero(), "refused before discovery")
+	})
+
+	// The counter is real: an accepted public URL does reach discovery.
+	It("contacts the identity provider once the public URL is acceptable", func() {
+		Expect(buildOIDC(context.Background(), "https://conway.example.test")).To(BeNil(), "discovery fails against the stand-in")
+
+		Expect(requests.Load()).To(BeNumerically(">", 0))
+	})
+
+	It("uses the trimmed public URL it checked", func() {
+		Expect(buildOIDC(context.Background(), "  http://conway.example.test\n")).To(BeNil())
+
+		Expect(requests.Load()).To(BeZero())
 	})
 })
 

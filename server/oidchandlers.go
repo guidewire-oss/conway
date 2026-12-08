@@ -42,6 +42,8 @@ const oidcStateCookie = "conway_oidc_state"
 // (with a log line) when SSO is not configured or discovery fails — the server
 // then runs with password login only rather than refusing to boot.
 func buildOIDC(ctx context.Context, publicURL string) *oidc.Provider {
+	// One value is both checked and used for the redirect URI.
+	publicURL = strings.TrimSpace(publicURL)
 	issuer := os.Getenv("CONWAY_OIDC_ISSUER")
 	clientID := os.Getenv("CONWAY_OIDC_CLIENT_ID")
 	if issuer == "" || clientID == "" {

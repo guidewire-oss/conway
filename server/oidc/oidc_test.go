@@ -159,5 +159,12 @@ var _ = Describe("CheckPublicURL", func() {
 		Entry("another scheme", "ftp://conway.example.com", "must start with https://"),
 		Entry("no scheme", "conway.example.com", "not a URL with a host"),
 		Entry("empty", "", "not a URL with a host"),
+		Entry("a port with no hostname", "https://:8443", "not a URL with a host"),
+		Entry("a query string", "https://conway.example.com?tenant=a", "no query, fragment or credentials"),
+		Entry("a bare question mark", "https://conway.example.com?", "no query, fragment or credentials"),
+		Entry("a fragment", "https://conway.example.com/#home", "no query, fragment or credentials"),
+		Entry("credentials", "https://user:secret@conway.example.com", "no query, fragment or credentials"),
+		Entry("leading whitespace", " https://conway.example.com", "surrounding whitespace"),
+		Entry("trailing newline", "https://conway.example.com\n", "surrounding whitespace"),
 	)
 })

@@ -60,7 +60,7 @@ Set these environment variables on the `conway` service:
 
 | Variable | Required | Meaning |
 |----------|----------|---------|
-| `CONWAY_PUBLIC_URL` | yes | Externally reachable base URL. Redirect URI is `<it>/api/oidc/callback`. Must be `https://`. Plain `http://` is accepted only on this machine (`localhost`, a `*.localhost` name, `127.0.0.0/8` or `::1`) for local development; with any other plain-HTTP URL SSO stays off and the log says why. |
+| `CONWAY_PUBLIC_URL` | yes | Externally reachable base URL. Redirect URI is `<it>/api/oidc/callback`. Must be `https://`. Plain `http://` is accepted only on this machine (`localhost`, a `*.localhost` name, `127.0.0.0/8` or `::1`) for local development; with any other plain-HTTP URL SSO stays off and the log says why. Give the base URL only: no query string, fragment, credentials or surrounding spaces. |
 | `CONWAY_OIDC_ISSUER` | yes | Issuer URL; discovery is `<issuer>/.well-known/openid-configuration`. |
 | `CONWAY_OIDC_CLIENT_ID` | yes | OAuth client ID registered with the IdP. |
 | `CONWAY_OIDC_CLIENT_SECRET` | no | **Leave unset.** Only for providers that force a confidential client — PKCE is the default and recommended auth method (see below). |
