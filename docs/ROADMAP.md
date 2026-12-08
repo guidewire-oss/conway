@@ -1,6 +1,6 @@
 # Product delivery roadmap
 
-Updated 2026-11-18: living plan history added at the maintainer's request.
+Updated 2026-12-08: direct plan editing on the timeline added at the maintainer's request.
 The maintainer selected the remaining delivery order below on 2026-09-07
 after reviewing the feature proposals. This order supersedes the
 previous sequence and priority suggestions in
@@ -25,6 +25,7 @@ Live connection validation remains a separate release check.
 | 1 | Evidence-linked planning assistant | 100% | Merged PR 83; optional live model validation required before enabling |
 | 2 | Calibrated portfolio forecasts | 100% implementation | Scenarios merged in PR 84; prediction history merged in PR 85. Distinct-work validation (spec 029), held-out evaluation (spec 030) and prospective model registration (spec 031) implemented; PR 86 review pending. Repeated prospective observations and domain review remain a deployment requirement before production calibration claims |
 | Added 2026-11-18 | Living plan history (spec 035) | Increment 1 of 4 | Automatic checkpoints and comparison between any two history points implemented; PR review pending. Journey summary, change authorship and scenario promotion remain. Overlaps items 6 and 8; its place in this order is an open question for the maintainer (spec 035 Q4) |
+| Added 2026-12-08 | Direct plan editing on the timeline (spec 036) | Increment 1 of 3 | Hand-placed work holds its week and a drag states its effect before release: implemented, PR review pending. Priority by dragging initiative rows, then a session tray with a restore point, named baseline and stale-save refusal, remain. Builds on spec 008 and spec 035 |
 | 3 | Flow improvement experiments | 0% | Planned; explicit hypotheses, comparable before/after measures and guardrails |
 | 4 | Outcome and minimum-scope planning | 0% | Planned; extend lightweight review outcomes into initiative scope choices |
 | 5 | Milestones and external dependencies | 0% | Planned; acceptance events, vendor commitments and release conditions |
