@@ -621,14 +621,14 @@ export function initiativeEditDialogHTML(it) {
         <b class="text-break">Edit “${esc(it.name)}”</b>
         <p class="hint mb-0">Sequencing attributes — the same fields an uploaded sheet can carry. Dates are YYYY-MM-DD inside the period.</p>
       </div>
-      <div class="ord-edit-body px-4 py-2 overflow-auto flex-grow-1" data-edit-body>
+      <div class="px-4 py-2 overflow-auto flex-grow-1" data-edit-body>
         <div class="row g-3">
         ${field('ie-priority', 'Priority', `<input class="form-control" id="ie-priority" type="number" min="1" step="1" value="${v(it.statedPriority)}" placeholder="unranked">`, '1 is highest; blank is unranked.')}
         ${field('ie-target', 'Target date', `<input class="form-control" id="ie-target" type="date" value="${esc(it.targetDate || '')}">`)}
         ${field('ie-tier', 'Tier', `<input class="form-control" id="ie-tier" type="number" min="1" max="4" step="1" value="${v(it.tier)}" placeholder="unscored">`, '1 contractual to 4 aspirational.')}
         ${field('ie-cod', 'Cost of delay per week', `<input class="form-control" id="ie-cod" type="number" min="0" max="10" step="0.5" value="${v(it.costOfDelayPerWeek)}" placeholder="1">`, '1 to 10; the ratios between initiatives are what count.')}
         ${field('ie-earliest', 'Earliest start', `<input class="form-control" id="ie-earliest" type="date" value="${esc(it.earliestStart || '')}">`)}
-        ${field('ie-kit', 'Full-kit readiness %', `<input class="form-control" id="ie-kit" type="number" min="0" max="100" step="1" value="${it.kitPct !== undefined && it.kitPct !== null ? Math.round(it.kitPct * 100) : ''}" placeholder="100">`, 'Blank means 100.')}
+        ${field('ie-kit', 'Full-kit readiness %', `<input class="form-control" id="ie-kit" type="number" min="0" max="100" step="1" value="${it.kitPct !== undefined && it.kitPct !== null ? Math.round(it.kitPct * 100) : ''}" placeholder="not entered">`, 'Blank counts as 0: a full-kit gate, when one is set, then holds this initiative.')}
         ${field('ie-after', 'After initiatives', `<input class="form-control" id="ie-after" value="${esc((it.afterInitiatives || []).map(quoteName).join(', '))}" placeholder="none">`, 'Comma-separated. Put a name that contains a comma in double quotes.', 'col-12')}
         ${field('ie-progress', 'Progress %', `<input class="form-control" id="ie-progress" type="number" min="0" max="100" step="1" value="${it.progressPct ? Math.round(it.progressPct * 100) : ''}" placeholder="0">`, 'How much is already done. Counts only when the initiative is in flight.')}
         <div class="col-12 d-flex flex-column gap-2">

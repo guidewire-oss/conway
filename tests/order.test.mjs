@@ -867,7 +867,11 @@ test('the initiative edit dialog lays every field out to be read and reached', (
   }
   assert.ok(html.slice(actions).includes('id="ie-save"') && html.slice(actions).includes('id="ie-cancel"'));
   // Inputs fill their column instead of being capped narrower than their label.
-  assert.ok(!html.includes('sched-f'), 'no capped field wrapper');
+  assert.doesNotMatch(html, /class="(?:[^"]*\s)?sched-f(?:\s[^"]*)?"/, 'no capped field wrapper');
+  // A blank readiness is saved as 0, which a full-kit gate holds: the hint says so.
+  assert.doesNotMatch(html, /Blank means 100/);
+  assert.match(html, /id="ie-kit"[^>]*placeholder="not entered"/);
+  assert.match(html, /Blank counts as 0/);
   // The list of initiatives gets a full row: it holds names.
   assert.match(html, /<div class="col-12">\s*<label[^>]*for="ie-after"/);
   // Yes/no choices are checkboxes with their words beside them, not a stretched control.

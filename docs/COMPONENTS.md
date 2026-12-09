@@ -106,13 +106,14 @@ deliberate deviations from BS defaults:
 Also: one modal at a time (opening a second hides the first), and the legacy
 `hidden` attribute stays callers' source of truth, synced on every hide path.
 
-### The initiative editor — `.ord-edit-box` / `.ord-edit-body`
+### The initiative editor — `.ord-edit-box`
 
 The editor is laid out with Bootstrap's grid, `form-label`, `form-control`
-and `form-check`. Two custom rules remain because the legacy overlay box
+and `form-check`, and its field area scrolls through Bootstrap's
+`overflow-auto`. One custom rule remains because the legacy overlay box
 scrolls as a whole, which pushed Save below the fold in a short window: the
-box stops scrolling and the field area gets `min-height: 0`, so the fields
-scroll and the actions stay in view. Remove both if the editor moves onto
+box stops scrolling and is a little taller, so only the fields scroll and the
+actions stay in view. Remove it if the editor moves onto
 `modal-dialog-scrollable`.
 
 ### Native disclosures
