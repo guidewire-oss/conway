@@ -15,9 +15,9 @@ import (
 )
 
 const (
-	// requestTimeout bounds one call to Conway (specs/038-assistant-tool-server.md:138).
+	// requestTimeout bounds one call to Conway (specs/038-assistant-tool-server.md:139).
 	requestTimeout = 30 * time.Second
-	// maxResponseBytes is the most one tool call returns (specs/038-assistant-tool-server.md:139).
+	// maxResponseBytes is the most one tool call returns (specs/038-assistant-tool-server.md:140).
 	// A larger answer is refused, not cut: half a JSON document reads as a whole one.
 	maxResponseBytes = 1 << 20
 )

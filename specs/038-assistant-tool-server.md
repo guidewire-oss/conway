@@ -127,6 +127,7 @@ paste.
 | FR-010 | The guided-question tool MUST NOT ask Conway to use an external model | MUST |
 | FR-011 | User documentation MUST explain what the tool server is, when to choose it over the in-app assistant, how to build and configure it, and its limits | MUST |
 | FR-012 | A person MUST be able to test the settings and the connection from the command line without an assistant, and get the reason for a failure | MUST |
+| FR-013 | Each published release MUST carry the tool server for Linux and macOS on amd64 and arm64, with checksums | MUST |
 
 ---
 
@@ -185,7 +186,7 @@ Each tool returns Conway's JSON response as text.
   answer says measured progress is unknown.
 - A network transport. The program is started by the assistant on the
   person's machine.
-- Published binaries. The first version is built from a checkout.
+- Windows binaries, package-manager installs and signed binaries.
 - Deployment-specific configuration (an organisation's address, install
   scripts). That belongs to whoever operates the deployment.
 
@@ -195,7 +196,7 @@ Each tool returns Conway's JSON response as text.
 
 | # | Question | Owner | Target Date | Resolution |
 |---|----------|-------|-------------|------------|
-| Q1 | Should releases attach `conway-mcp` binaries so a person does not need Go and a checkout? | maintainer | 2027-01-15 | [NEEDS CLARIFICATION] |
+| Q1 | Should releases attach `conway-mcp` binaries so a person does not need Go and a checkout? | maintainer | 2026-12-09 | resolved: yes, archives for Linux and macOS on amd64 and arm64 with checksums are attached when a release is published |
 
 ---
 

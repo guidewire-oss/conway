@@ -48,7 +48,17 @@ Limits:
 
 ## Set it up
 
-1. Build the program. You need Go and a checkout of this repository.
+1. Get the program. Releases that include it attach one archive per platform
+   (`conway-mcp_<version>_<os>_<arch>.tar.gz`, for Linux and macOS on amd64
+   and arm64) and a `SHA256SUMS` file. Download the one for your machine from
+   the release that matches your Conway, check it, and unpack it:
+
+   ```sh
+   sha256sum -c SHA256SUMS --ignore-missing
+   tar -xzf conway-mcp_<version>_<os>_<arch>.tar.gz
+   ```
+
+   Or build it from a checkout, which needs Go:
 
    ```sh
    make -f Makefile.conway build-mcp     # writes var/conway-mcp
