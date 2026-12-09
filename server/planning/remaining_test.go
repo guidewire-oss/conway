@@ -129,6 +129,13 @@ var _ = Describe("work already done on an initiative in flight", func() {
 		Expect(scoreComponent(s, "capacity").Reason).To(ContainSubstring("under 0.1 of under 0.1 weeks of work"))
 	})
 
+	It("names an overload under a tenth of a week in the capacity reason", func() {
+		// Atlas has 23.4 weeks; 23.44 asked leaves 0.04 without capacity.
+		inits := []Initiative{{Name: "Harbour", StatedPriority: 1, Work: map[string]TeamWork{"Atlas": podWork(23.44)}}}
+		s := scoreOf(scoreTeams(), inits, scoreSettings())
+		Expect(scoreComponent(s, "capacity").Reason).To(HaveSuffix("under 0.1 weeks have no capacity."))
+	})
+
 	It("leaves a negative estimate on work not in flight counted as it was", func() {
 		inits := []Initiative{
 			{Name: "Harbour", StatedPriority: 1, Work: map[string]TeamWork{"Atlas": podWork(8)}},

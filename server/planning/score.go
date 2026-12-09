@@ -200,7 +200,7 @@ func ComputeScore(sched *Schedule, teams []Team, inits []Initiative, params Para
 			"%d of %d initiatives commit on time. A late one keeps part of its credit until it is a full period late.", onTime, n)),
 		component(scoreCapacity, "Capacity", scoreCapacityWeight, capacity, fmt.Sprintf(
 			"%s of %s weeks of work fall on teams with room for them; %s weeks have no capacity.",
-			sliverWeeks(demand-excess), sliverWeeks(demand), scoreWeeks(excess))),
+			sliverWeeks(demand-excess), sliverWeeks(demand), sliverWeeks(excess))),
 		component(scoreFlow, "Flow", scoreFlowWeight, flow, fmt.Sprintf(
 			"%d of %d initiatives have no dependency cycle and no unresolved team dependency.", clean, n)),
 		component(scoreCertainty, "Certainty", scoreCertaintyWeight, certainty, fmt.Sprintf(
