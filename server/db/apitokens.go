@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -59,9 +60,12 @@ func (d *DB) CreateAPIToken(t APITokenRow, maxLive int) (int64, error) {
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('api_tokens:' || $1, 0))`, t.Owner); err != nil {
 		return 0, err
 	}
+	// Read the clock after the lock: a request that waited for it must not
+	// judge expiry by the time it arrived.
+	now := time.Now().Unix()
 	if _, err := tx.Exec(ctx,
 		`UPDATE api_tokens SET revoked_at=$2, revoked_by='expired' WHERE owner=$1 AND revoked_at=0 AND expires_at<=$2`,
-		t.Owner, t.CreatedAt); err != nil {
+		t.Owner, now); err != nil {
 		return 0, err
 	}
 	var live int

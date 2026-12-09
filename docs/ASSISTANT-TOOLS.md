@@ -39,7 +39,7 @@ Limits:
 - It cannot change a plan. The token is read-only and no tool sends a saving
   request. A what-if is computed and discarded.
 - It sees the plans your account can open, with the roles your account has
-  now. A token reads plans and nothing else in Conway.
+  now. A token reads plans and its own identity, and nothing else in Conway.
 - `get_schedule` leaves out the week-by-week capacity grid unless the
   assistant asks for `detail`.
 - One answer is at most 1 MiB. A larger one is refused with a message, not cut.
@@ -65,8 +65,10 @@ takes `--version v1.2.3` to install a particular release (use the one your
 Conway runs), `--dir` for another folder, `--name` for another name in Claude
 Code, and `--no-claude` to install without registering. `CONWAY_URL` and
 `CONWAY_TOKEN` in the environment answer its two questions. The token is
-typed hidden and is never an argument. If it stops, it says why and whether
-anything was installed. Run it again to update the program or replace an
+typed hidden and is never a command-line argument, of the script or of
+anything it runs. If it stops, it says why and whether
+anything was installed. Run it from an ordinary terminal: Claude Code does
+not accept a new server from a script it is running itself. Run it again to update the program or replace an
 expired token.
 
 The steps by hand, or for another assistant:

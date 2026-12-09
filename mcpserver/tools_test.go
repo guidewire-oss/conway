@@ -450,11 +450,12 @@ var _ = Describe("the assistant tool server", func() {
 
 		It("refuses more than one argument instead of ignoring the rest", func() {
 			fake.json("GET /api/me", `{"username":"dana","roles":["manager"]}`)
-			code, handled, out, errOut := run(good(), "--check", "--unknown")
+			code, handled, out, errOut := run(good(), "--check", testToken)
 			Expect(handled).To(BeTrue())
 			Expect(code).To(Equal(2))
 			Expect(out).To(BeEmpty())
 			Expect(errOut).To(ContainSubstring("one argument at most"))
+			Expect(errOut).NotTo(ContainSubstring(testToken), "a token typed as an argument is not echoed")
 			Expect(fake.requests()).To(BeEmpty())
 		})
 

@@ -6,6 +6,7 @@ import { openModal, closeModal } from './modal.js';
 import { esc } from './order.js';
 
 const DAY = 86400;
+export const TOKEN_NAME_MAX = 60;
 export const TOKEN_EXPIRY_CHOICES = [7, 30, 90];
 
 const day = (unix) => new Date(unix * 1000).toISOString().slice(0, 10);
@@ -52,7 +53,7 @@ export function tokensPanelHTML() {
     <p>An access token lets a program, such as an AI assistant's tool server or a report script, read your plans as you. Tokens are <b>read-only</b>: they can read and run schedules and what-ifs, and can never change saved data. <button type="button" class="btn btn-link p-0 docs-link" data-docs="api-tokens">How tokens work</button></p>
     <form id="token-form" class="row g-2 align-items-end mb-3">
       <div class="col-sm-6"><label class="form-label" for="token-name">Name</label>
-        <input class="form-control" id="token-name" maxlength="60" required placeholder="The program that will use it"></div>
+        <input class="form-control" id="token-name" required placeholder="The program that will use it"></div>
       <div class="col-sm-3"><label class="form-label" for="token-days">Expires in</label>
         <select class="form-select" id="token-days">${TOKEN_EXPIRY_CHOICES.map((d) => `<option value="${d}"${d === 30 ? ' selected' : ''}>${d} days</option>`).join('')}</select></div>
       <div class="col-sm-3"><button type="submit" class="btn btn-primary w-100" id="token-create">Create token</button></div>
@@ -106,6 +107,11 @@ async function refresh(ov) {
 async function create(ov) {
   const mine = opening;
   const name = ov.querySelector('#token-name');
+  // Counted the way the server counts: characters, so an emoji is one.
+  if ([...name.value.trim()].length > TOKEN_NAME_MAX) {
+    status(ov, `Give the token a name of at most ${TOKEN_NAME_MAX} characters.`, true);
+    return;
+  }
   let r;
   try {
     r = await authFetch('/api/tokens', {
@@ -113,7 +119,12 @@ async function create(ov) {
       body: JSON.stringify({ name: name.value, expiresInDays: Number(ov.querySelector('#token-days').value) }),
     });
   } catch {
-    if (mine === opening) status(ov, 'The token was not created: Conway could not be reached. Check your connection and try again.', true);
+    // No answer is not a refusal: the token may have been created and its
+    // value lost with the answer. Say so, and show the list so it can be seen.
+    if (mine === opening) {
+      status(ov, 'Conway could not be reached, so it is not known whether the token was created. If it appears in the list below, revoke it and create another: its value cannot be shown again.', true);
+      await refresh(ov);
+    }
     return;
   }
   if (mine !== opening) return; // the panel was closed meanwhile; the token is listed next time

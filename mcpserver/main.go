@@ -83,8 +83,10 @@ func command(args []string, c *conway, stdout, stderr io.Writer) (code int, hand
 		return 0, false
 	}
 	if len(args) > 1 {
-		// "--check --typo" must not run the check and report success.
-		fmt.Fprintf(stderr, "conway-mcp: one argument at most, but got %d: %s.\n\n%s", len(args), strings.Join(args, " "), usage)
+		// "--check --typo" must not run the check and report success. The
+		// arguments are counted, not repeated: one of them may be a token
+		// typed where it does not belong.
+		fmt.Fprintf(stderr, "conway-mcp: one argument at most, but got %d. Settings come from the environment, not from arguments.\n\n%s", len(args), usage)
 		return 2, true
 	}
 	switch strings.TrimLeft(args[0], "-") {

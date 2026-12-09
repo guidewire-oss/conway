@@ -165,7 +165,7 @@ Tools. `plan` is always a plan id from `list_plans`.
 | `whoami` | none | `GET /api/me` |
 | `list_plans` | none | `GET /api/plan` |
 | `get_plan` | `plan` | `GET /api/plan/{plan}` |
-| `get_schedule` | `plan`, `detail` (optional) | `POST /api/plan/{plan}/schedule` with an empty body |
+| `get_schedule` | `plan`, `detail` (optional) | `POST /api/plan/{plan}/schedule` with an empty body, or `{"wipModels":true}` when `detail` is set |
 | `ask_plan` | `plan`, `task` (`schedule`, `changes` or `review`), `initiative`, `team`, `reviewDate`, `timezone` (optional; a review defaults to today in UTC) | `POST /api/plan/{plan}/assistant` |
 | `what_if` | `plan`, `levers` | `POST /api/plan/{plan}/simulate` |
 | `list_history` | `plan` | `GET /api/plan/{plan}/history` |

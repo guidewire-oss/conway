@@ -79,6 +79,7 @@ test('the panel says tokens are read-only and offers bounded expiries', () => {
 test('an unread list gives the reason, escaped, and a retry', () => {
   const html = tokensUnreadHTML('<b>offline</b>');
   assert.match(html, /role="alert"/);
-  assert.match(html, /could not be read: &lt;b&gt;offline/);
+  assert.match(html, /could not be read: &lt;b&gt;offline&lt;\/b&gt;</);
+  assert.ok(!html.includes('<b>'));
   assert.match(html, /data-retry-tokens/);
 });
