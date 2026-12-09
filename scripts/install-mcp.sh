@@ -47,7 +47,8 @@ Install conway-mcp, the assistant tool server, and register it with Claude Code.
   --dir        the folder to put conway-mcp in
   --name       the name to register in Claude Code
   --scope      where Claude Code keeps it: user (every project of yours, the
-               default), local (the folder you run this in) or project
+               default) or local (the folder you run this in). Not project:
+               that file is shared, and this holds your token
   --no-claude  install only; print the command to register it yourself
 
 It picks the build for this machine's operating system and processor, checks
@@ -62,16 +63,19 @@ while [ $# -gt 0 ]; do
     --version) [ $# -ge 2 ] || fail "--version needs a value, such as v1.2.3."; version="$2"; shift 2 ;;
     --dir) [ $# -ge 2 ] || fail "--dir needs a folder."; dir="$2"; shift 2 ;;
     --name) [ $# -ge 2 ] || fail "--name needs a value."; name="$2"; shift 2 ;;
-    --scope) [ $# -ge 2 ] || fail "--scope needs a value: user, local or project."; scope="$2"; shift 2 ;;
+    --scope) [ $# -ge 2 ] || fail "--scope needs a value: user or local."; scope="$2"; shift 2 ;;
     --no-claude) register=0; shift ;;
     -h|--help) usage; exit 0 ;;
     *) fail "'$1' is not an option. Run with --help to see them." ;;
   esac
 done
 
+# Project scope is refused on purpose: Claude Code keeps it in a file meant to
+# be committed and shared, and this definition holds the access token.
 case "$scope" in
-  user|local|project) ;;
-  *) fail "--scope is '$scope'; it must be user (every project of yours), local (this folder only) or project." ;;
+  user|local) ;;
+  project) fail "--scope project would write your access token into the project's shared .mcp.json, which is meant to be committed. Use user (every project of yours) or local (this folder only)." ;;
+  *) fail "--scope is '$scope'; it must be user (every project of yours) or local (this folder only)." ;;
 esac
 # These values are written into a JSON definition. A line break or other
 # control character in one would make it something else than was typed.

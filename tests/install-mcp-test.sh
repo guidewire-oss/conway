@@ -166,7 +166,7 @@ run "$work/7.log" CONWAY_URL="$url" CONWAY_TOKEN="$token" bash "$installer" --ve
 expect "exits 0" "[ $rc -eq 0 ]"
 expect "says it was not found" "grep -q 'was not found' '$work/7.log'"
 expect "shows registration through standard input, with no token on a command line" "grep -q 'claude mcp add-json --scope user conway - < that-file' '$work/7.log' && ! grep -q 'CONWAY_TOKEN=' '$work/7.log'"
-expect "the definition it prints is JSON naming the installed program, space and all" "grep -o '{\"type\".*}' '$work/7.log' | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d[\"command\"].endswith(\"/no claude here/conway-mcp\") and d[\"env\"]=={\"CONWAY_URL\":\"YOUR_CONWAY_ADDRESS\",\"CONWAY_TOKEN\":\"YOUR_TOKEN\"} else 1)'"
+expect "the definition it prints is JSON naming the installed program, space and all" "grep -o '{\"type\".*}' '$work/7.log' | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d[\"command\"]==sys.argv[1] and d[\"env\"]=={\"CONWAY_URL\":\"YOUR_CONWAY_ADDRESS\",\"CONWAY_TOKEN\":\"YOUR_TOKEN\"} else 1)' '$work/no claude here/conway-mcp'"
 expect "the token is not printed" "! grep -q '$token' '$work/7.log'"
 
 echo "prints its help even when it has no file to read back"
@@ -185,6 +185,8 @@ echo "registers in the scope asked for"
 rm -f "$work/registered"; : >"$work/claude.log"
 run "$work/11.log" "$with_claude" CONWAY_URL="$url" CONWAY_TOKEN="$token" bash "$installer" --version "$tag" --scope local
 expect "passes the scope on" "[ $rc -eq 0 ] && grep -qx 'mcp add-json --scope local conway -' '$work/claude.log'"
+run "$work/11c.log" "$with_claude" CONWAY_URL="$url" CONWAY_TOKEN="$token" bash "$installer" --version "$tag" --scope project
+expect "refuses the shared project scope, with the reason" "[ $rc -ne 0 ] && grep -q 'shared .mcp.json' '$work/11c.log' && ! grep -q 'scope project' '$work/claude.log'"
 run "$work/11b.log" bash "$installer" --version "$tag" --scope everywhere
 expect "refuses a scope Claude Code does not have" "[ $rc -ne 0 ] && grep -q \"must be user\" '$work/11b.log'"
 
