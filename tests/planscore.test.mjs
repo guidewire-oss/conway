@@ -151,7 +151,24 @@ test('a history point shows its scope beside its score', () => {
 
 test('the plan head can place the score at the right edge, text beside it', () => {
   const html = scoreBadgeHTML(score, { split: 'plan-score-split', align: 'end' });
-  assert.match(html, /class="d-flex flex-row-reverse align-items-center gap-3 mb-2" data-score-badge/);
+  assert.match(html, /class="d-flex justify-content-end align-items-center gap-3 mb-2" data-score-badge/);
   assert.match(html, /<div class="text-end">/);
-  assert.doesNotMatch(scoreBadgeHTML(score), /flex-row-reverse/);
+  assert.ok(html.indexOf('data-score-scope') < html.indexOf('data-score-circle'), 'reading order matches the order on screen');
+  const left = scoreBadgeHTML(score, { split: 'plan-score-split' });
+  assert.ok(left.indexOf('data-score-circle') < left.indexOf('data-score-scope'));
+  assert.doesNotMatch(left, /justify-content-end/);
+});
+
+test('a change in what is left out counts as a change', () => {
+  assert.equal(scoreChanged(score, { ...score, scope: { ...score.scope, excluded: 2 } }), true);
+  assert.equal(scoreChanged(score, { ...score, value: 43 }), true);
+  assert.equal(scoreChanged(score, { ...score }), false);
+});
+
+test('each component shows its own reason', () => {
+  const html = scoreBreakdownHTML(score);
+  for (const c of score.components) {
+    const button = html.split('<button').find((part) => part.includes(`data-score-component="${c.key}"`));
+    assert.ok(button.includes(`data-bs-title="${c.reason.replace(/&/g, '&amp;')}"`), c.key);
+  }
 });

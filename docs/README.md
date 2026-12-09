@@ -38,7 +38,7 @@ contents first, then closes the embedded guide on a subsequent press.
 | Place work by hand and read what it moves | [Editing safely](../app/docs.html#timeline-editing) |
 | Read plans from a script or your own assistant | [Access tokens](../app/docs.html#api-tokens) |
 | Ask an AI assistant questions about a plan | [Assistant tool server](ASSISTANT-TOOLS.md) |
-| Understand the plan score and what moves it | In-app guide, "Plan score"; [spec 039](../specs/039-plan-score.md) |
+| Understand the plan score and what moves it | [In-app guide, "Plan score"](../app/docs.html#plan-score); [spec 039](../specs/039-plan-score.md) |
 | Prepare and release a team's next work | [Next work and release decisions](../app/docs.html#next-work) |
 | Connect Jira evidence to initiatives | [Execution review](../app/docs.html#execution) |
 | Complete a review and follow accountable actions | [Weekly review and action states](../app/docs.html#weekly-review) |

@@ -23,7 +23,7 @@ export const TERMS = {
   },
   'score-delivery': {
     label: 'Delivery',
-    tip: 'The share of initiatives that commit on time, weighted by priority. On time means by the target date, or by the end of the period when there is none. A late initiative keeps part of its credit until it is a full period late.',
+    tip: 'The priority-weighted credit initiatives earn for committing on time. On time means by the target date, or by the end of the period when there is none. A late initiative keeps part of its credit until it is a full period late.',
   },
   'score-capacity': {
     label: 'Capacity',
@@ -31,7 +31,7 @@ export const TERMS = {
   },
   'score-flow': {
     label: 'Flow',
-    tip: 'The share of initiatives with no dependency cycle and no dependency on a team that is not part of the initiative.',
+    tip: 'The priority-weighted share of initiatives with no dependency cycle and no dependency on a team that is not part of the initiative.',
   },
   'score-certainty': {
     label: 'Certainty',

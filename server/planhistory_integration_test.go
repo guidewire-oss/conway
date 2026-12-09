@@ -340,6 +340,7 @@ var _ = Describe("living plan history", Label("database"), func() {
 			Expect(working["word"]).NotTo(BeEmpty())
 			Expect(working["ruleVersion"]).To(BeNumerically("==", planning.ScoreRuleVersion))
 			Expect(working["scope"].(map[string]any)["counted"]).To(BeNumerically("==", 2), "scope travels with every score (Decision 5)")
+			Expect(scores[ref].(map[string]any)["scope"].(map[string]any)["counted"]).To(BeNumerically("==", 2))
 
 			changes := object(get("/api/plan/"+plan.ID+"/history/compare?from="+ref+"&to=working", owner))["changes"].(map[string]any)
 			movement := changes["scoreMovement"].(map[string]any)
@@ -356,16 +357,32 @@ var _ = Describe("living plan history", Label("database"), func() {
 				return object(rec)
 			}
 			Expect(post("simulate", map[string]any{})).NotTo(HaveKey("scoreMovement"))
+
+			// The score alone, for callers that cannot take a whole schedule.
+			only := post("schedule?only=score", map[string]any{})
+			Expect(only).To(HaveLen(1))
+			Expect(only["score"].(map[string]any)["value"]).To(BeNumerically(">=", 0))
+
+			// FR-018: a score held from before a rule change is not compared.
+			stale := map[string]any{"value": 50, "ruleVersion": planning.ScoreRuleVersion + 1}
+			rec := httptest.NewRecorder()
+			srv.handlePlanItem(rec, httptest.NewRequest("POST", "/api/plan/"+plan.ID+"/score/movement",
+				bytes.NewReader(encode(map[string]any{"before": stale}))), owner)
+			Expect(rec.Code).To(Equal(409))
+			Expect(rec.Body.String()).To(ContainSubstring("The scoring rule has changed since that score was computed, so the two cannot be compared. Reload the plan."))
 			levered := post("simulate", map[string]any{"levers": []planning.Lever{{Type: "addCapacity", Pod: "Atlas", N: 1}}})
 			Expect(levered).To(HaveKey("scoreMovement"))
 			Expect(levered["scoreMovement"].(map[string]any)["summary"]).NotTo(BeEmpty())
 
 			before := post("schedule", map[string]any{})["score"]
 			Expect(before).NotTo(BeNil())
-			Expect(database.SavePlanTeams(plan.ID, teams(1), day(0)+40)).To(Succeed())
+			// Far more Beacon work than Beacon can do: the score has to fall, and say why.
+			Expect(database.SavePlanInitiatives(plan.ID, initiatives(90, 1), day(0)+40)).To(Succeed())
 			moved := post("score/movement", map[string]any{"before": before})["scoreMovement"].(map[string]any)
 			Expect(moved["before"]).To(Equal(before.(map[string]any)["value"]))
-			Expect(moved["summary"]).NotTo(BeEmpty())
+			Expect(moved["change"]).To(BeNumerically("<", 0))
+			Expect(moved["summary"]).To(ContainSubstring("Delivery -"))
+			Expect(moved["summary"]).To(ContainSubstring("Scope changed by 0 initiatives and +86 weeks."))
 
 			// FR-015: a preview is compared with the saved score, and saves nothing.
 			saved := post("schedule", map[string]any{})["score"]

@@ -780,10 +780,12 @@ func (s *server) simulatePlan(w http.ResponseWriter, r *http.Request, p *db.Plan
 func (s *server) leverScoreMovement(p *db.PlanRow, draft []planning.Initiative, levers []planning.Lever) *planning.ScoreMovement {
 	base, err := s.planScheduleFor(p, scheduleRequest{Initiatives: draft})
 	if err != nil {
+		s.logger().Error().Str("plan", p.ID).Err(err).Msg("what-if score movement: the plan could not be scheduled")
 		return nil
 	}
 	levered, err := s.planScheduleFor(p, scheduleRequest{Initiatives: draft, Levers: levers})
 	if err != nil {
+		s.logger().Error().Str("plan", p.ID).Err(err).Msg("what-if score movement: the levered plan could not be scheduled")
 		return nil
 	}
 	return planning.CompareScores(base.RecomputeWith(planning.ScheduleOptions{}).Score,
@@ -802,8 +804,14 @@ func (s *server) planScoreMovement(w http.ResponseWriter, r *http.Request, p *db
 		Initiatives []planning.Initiative `json:"initiatives"`
 		Levers      []planning.Lever      `json:"levers"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)).Decode(&body); err != nil || body.Before == nil {
+	// An upload preview carries its initiatives, so the limit is the upload's.
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxUpload)).Decode(&body); err != nil || body.Before == nil {
 		http.Error(w, "Send the earlier score as \"before\".", http.StatusBadRequest)
+		return
+	}
+	if body.Before.RuleVersion != planning.ScoreRuleVersion {
+		// FR-018: scores computed by different rules are never compared.
+		http.Error(w, "The scoring rule has changed since that score was computed, so the two cannot be compared. Reload the plan.", http.StatusConflict)
 		return
 	}
 	inputs, err := s.planScheduleFor(p, scheduleRequest{Initiatives: body.Initiatives, Levers: body.Levers})
@@ -1049,6 +1057,12 @@ func (s *server) schedulePlan(w http.ResponseWriter, r *http.Request, p *db.Plan
 		Int("held", held).
 		Int64("durMs", time.Since(started).Milliseconds()).
 		Msg("schedule computed")
+	if r.URL.Query().Get("only") == "score" {
+		// The score with its reasons, without the grid and placements: a large
+		// plan's schedule is too big for some callers (the tool server caps answers).
+		writeJSON(w, map[string]any{"score": sched.Score})
+		return
+	}
 	writeJSON(w, sched)
 }
 

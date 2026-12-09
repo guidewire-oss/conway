@@ -134,6 +134,8 @@ func (s *server) historyPointScore(p *db.PlanRow, ref string) (historyScore, boo
 	}
 	_, inputs, err := s.historyInputs(p, ref)
 	if err != nil {
+		// The point is listed without a score; the reason belongs in the log.
+		s.logger().Error().Str("plan", p.ID).Str("ref", ref).Err(err).Msg("history score: the point could not be scored")
 		return historyScore{}, false
 	}
 	full := inputs.RecomputeWith(planning.ScheduleOptions{}).Score

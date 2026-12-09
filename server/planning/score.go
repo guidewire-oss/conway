@@ -310,25 +310,30 @@ func scoreTeamRows(teams []Team, counted []Initiative, params Params) ([]ScoreTe
 		row := ScoreTeam{Team: load.Team, DemandWeeks: round1(load.DemandWeeks), InRoster: inRoster[load.Team]}
 		derived := fmt.Sprintf("%s over %s weeks, less %s%% capacity loss", tracksCount(load.Tracks), scoreWeeks(params.HorizonWeeks),
 			strconv.FormatFloat(round1(load.LossPct), 'f', -1, 64))
+		// The arithmetic keeps full precision; only what is shown is rounded,
+		// so a sliver of work on a team with no capacity still counts.
+		capacityWeeks := 0.0
 		if row.InRoster {
-			row.CapacityWeeks = round1(load.CapacityWeeks)
+			capacityWeeks = load.CapacityWeeks
+			row.CapacityWeeks = round1(capacityWeeks)
 		}
-		row.ExcessWeeks = round1(math.Max(0, row.DemandWeeks-row.CapacityWeeks))
+		rawExcess := math.Max(0, load.DemandWeeks-capacityWeeks)
+		row.ExcessWeeks = round1(rawExcess)
 		switch {
 		case !row.InRoster:
 			row.Reason = fmt.Sprintf("%s weeks asked of a team that is not in the roster, so none of it has capacity.",
 				scoreWeeks(row.DemandWeeks))
-		case row.DemandWeeks == 0:
+		case load.DemandWeeks == 0:
 			row.Reason = fmt.Sprintf("No work in this plan. %s weeks unused (%s).", scoreWeeks(row.CapacityWeeks), derived)
-		case row.ExcessWeeks > 0:
+		case rawExcess > 0:
 			row.Reason = fmt.Sprintf("%s weeks asked of %s available (%s). %s weeks have no capacity.",
 				scoreWeeks(row.DemandWeeks), scoreWeeks(row.CapacityWeeks), derived, scoreWeeks(row.ExcessWeeks))
 		default:
 			row.Reason = fmt.Sprintf("%s weeks asked of %s available (%s). All of it fits.",
 				scoreWeeks(row.DemandWeeks), scoreWeeks(row.CapacityWeeks), derived)
 		}
-		demand += row.DemandWeeks
-		excess += row.ExcessWeeks
+		demand += load.DemandWeeks
+		excess += rawExcess
 		rows = append(rows, row)
 	}
 	sort.SliceStable(rows, func(i, j int) bool {
@@ -542,7 +547,11 @@ func shiftDetail(key string, shift float64, before, after *PlanScore) string {
 		}
 		name, most := "", 0.0
 		for _, t := range after.Teams {
-			if d := t.ExcessWeeks - was[t.Team]; sameWay(-d) && math.Abs(d) > math.Abs(most) {
+			old, both := was[t.Team]
+			if !both {
+				continue // a team that was only added is scope, not a cause
+			}
+			if d := t.ExcessWeeks - old; sameWay(-d) && math.Abs(d) > math.Abs(most) {
 				name, most = t.Team, d
 			}
 		}

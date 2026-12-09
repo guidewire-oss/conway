@@ -430,7 +430,7 @@ function renderPlan() {
       <button id="plan-draft-save" class="btn btn-primary">Save initiatives</button>
       <button class="btn btn-secondary" id="plan-draft-discard">Discard</button></p>` : ''}
     ${unknown.length ? `<p class="plan-warn">${icon('warning')} ${unknown.length} pod(s) referenced by initiatives but missing from the roster: ${unknown.map(esc).join(', ')} — <button type="button" id="unknown-fix" class="btn btn-secondary warn-act">switch roster</button> or fix the sheet. <button type="button" class="btn btn-link p-0 usage-link" data-anchor="warnings">learn more</button></p>` : ''}
-    ${nTeams > 0 && nInit > 0 ? '<section id="plan-score" class="mb-2" aria-label="Plan score"></section>' : ''}
+    ${nTeams > 0 ? '<section id="plan-score" class="mb-2" aria-label="Plan score"></section>' : ''}
     ${nTeams > 0 && nInit > 0 ? `<div class="plan-views"><div class="btn-group" role="group" aria-label="Plan workspace">
       <button class="btn-secondary btn ${view() === 'order' ? 'active' : ''}" id="view-order" aria-pressed="${view() === 'order'}">Plan commitments</button><button class="btn-secondary btn ${view() === 'network' ? 'active' : ''}" id="plan-view-network" aria-pressed="${view() === 'network'}">Dependencies</button><button class="btn-secondary btn ${view() === 'timeline' ? 'active' : ''}" id="view-timeline" aria-pressed="${view() === 'timeline'}">Timeline</button><button class="btn-secondary btn ${view() === 'ready' ? 'active' : ''}" id="view-ready" aria-pressed="${view() === 'ready'}">Next work</button><button class="btn-secondary btn ${view() === 'execution' ? 'active' : ''}" id="view-execution" aria-pressed="${view() === 'execution'}">Review execution</button><button class="btn btn-secondary ${view() === 'forecast' ? 'active' : ''}" id="view-forecast" aria-pressed="${view() === 'forecast'}">Forecasts</button><button class="btn btn-secondary ${view() === 'history' ? 'active' : ''}" id="view-history" aria-pressed="${view() === 'history'}">History</button><button class="btn btn-secondary ${view() === 'assistant' ? 'active' : ''}" id="view-assistant" aria-pressed="${view() === 'assistant'}">Planning assistant</button><button class="btn-secondary btn" id="view-report" title="one printable card: verdicts, capacity, conflicts, remedies (spec 013)">${icon('report')}Report</button>
     </div>${baselineChipHTML(current.baselines)}</div>` : ''}
@@ -526,6 +526,8 @@ function renderPlan() {
     current.levers = current.levers || [];
     current.netMode = current.netMode || 'after';
     renderCurrentPlanView();
+  } else {
+    paintPlanScore(); // says there is no work to score yet
   }
 }
 
@@ -539,12 +541,14 @@ const view = () => ['network', 'timeline', 'ready', 'execution', 'assistant', 'f
 function paintPlanScore() {
   const el = document.getElementById('plan-score');
   if (!el || !current) return;
+  // Never an unexplained gap: say why there is no score and what to do.
+  const absent = (absentReason) => { el.innerHTML = scoreBadgeHTML({ value: null, absentReason }); };
+  if (!(current.initiatives || []).length) { absent('There is no work to score yet: add initiatives with estimates.'); return; }
+  // A failed request must not leave the earlier score looking current.
+  if (current.scoreLoadFailed && !current.schedule?.score) { absent('The plan score could not be loaded. Reload the page to try again.'); return; }
+  // While a request is in flight the last score stays, so the head does not flicker.
   const score = current.schedule?.score || current.lastScore;
-  if (!score) {
-    // Never an unexplained gap: say why there is no score and what to do.
-    el.innerHTML = current.scoreLoadFailed ? scoreBadgeHTML({ value: null, absentReason: 'The plan score could not be loaded. Reload the page to try again.' }) : '';
-    return;
-  }
+  if (!score) { el.innerHTML = ''; return; }
   const opened = [...el.querySelectorAll('details')].filter((d) => d.open).map((d) => Object.keys(d.dataset)[0]);
   const scored = score.value !== null && score.value !== undefined;
   el.innerHTML = `${scoreBadgeHTML(score, { split: 'plan-score-split', align: 'end' })}
@@ -573,6 +577,7 @@ function paintPlanScore() {
 // save and every preview is measured the same way.
 async function settlePlanScore() {
   if (!current || !document.getElementById('plan-score')) return;
+  if (!(current.initiatives || []).length) { paintPlanScore(); return; }
   const forPlan = current.id, atEpoch = orderEpoch;
   if (!current.schedule) {
     const r = await req('/api/plan/' + forPlan + '/schedule', { method: 'POST', body: JSON.stringify(orderRequestBody()) });
@@ -598,7 +603,10 @@ async function settlePlanScore() {
   const body = preview ? { before, ...orderRequestBody() } : { before };
   const r = await req('/api/plan/' + forPlan + '/score/movement', { method: 'POST', body: JSON.stringify(body) });
   if (!r || !r.ok || !current || current.id !== forPlan || orderEpoch !== atEpoch) return;
-  try { current.scoreMovement = (await r.json()).scoreMovement || null; } catch { return; }
+  let movement;
+  try { movement = (await r.json()).scoreMovement || null; } catch { return; }
+  if (!current || current.id !== forPlan || orderEpoch !== atEpoch) return; // the body read can outlast the plan
+  current.scoreMovement = movement;
   paintPlanScore();
 }
 
@@ -2410,9 +2418,9 @@ const fmtLead = (weeks, horizon) => {
 // renderDash ensures we have a simulation result (current inputs = no levers), then paints.
 async function renderDash() {
   if (!current || view() !== 'network') return;
-  window.dispatchEvent(new CustomEvent('conway:feature-opened', { detail: { action: 'network' } }));
-  if (!current.sim) { await runSim(); return; }
-  paintDash();
+  if (!current.sim) await runSim(); else paintDash();
+  // Only a network that was drawn counts as having opened the view.
+  if (current?.sim && view() === 'network') window.dispatchEvent(new CustomEvent('conway:feature-opened', { detail: { action: 'network' } }));
 }
 
 // specs/019-scheduling-audit-and-gantt-integrity.md:150: discard stale what-if results.

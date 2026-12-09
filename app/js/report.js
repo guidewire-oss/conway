@@ -8,7 +8,7 @@
 // computes a verdict, a rho, or a schedule of its own, so a number on the card
 // cannot contradict the Order view by construction.
 
-import { scoreBadgeHTML, scoreBreakdownHTML } from './planscore.js';
+import { scoreBadgeHTML, scoreBreakdownHTML, scoreInitiativesHTML } from './planscore.js';
 import { esc } from './order.js';
 import { activeBaseline, fmtWhen } from './baseline.js';
 import { remedyKindLabel } from './remedyui.js';
@@ -154,7 +154,7 @@ export function healthReportHTML(sched, opts = {}) {
       <h2>${esc(opts.planName || 'Plan')} — health report</h2>
       <p class="hint">${fitSentence(sched)}${period}</p>
     </div>
-    ${scoreBadgeHTML(sched.score)}${scoreBreakdownHTML(sched.score)}
+    ${scoreBadgeHTML(sched.score)}${scoreBreakdownHTML(sched.score)}${scoreInitiativesHTML(sched.score)}
     ${verdictSectionHTML(sched)}
     ${capacitySectionHTML(sched)}
     ${conflictsSectionHTML(sched)}

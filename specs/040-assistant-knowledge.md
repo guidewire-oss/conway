@@ -145,7 +145,7 @@ which the user guide explains.
 
 > Given a Conway deployment from before this feature
 > When the assistant asks for a definition or a guide section
-> Then the tool says that this Conway does not offer it and which version does
+> Then the tool says that this Conway does not offer it and names the first Conway release that does
 
 **AC 4.3: A token can read knowledge and nothing more**
 
@@ -162,7 +162,7 @@ which the user guide explains.
 | FR-001 | Conway MUST keep one glossary of its terms: each with a name, a definition, how the value is derived and the guide section that explains it | MUST |
 | FR-002 | Every term and field that a tool answer uses MUST have a glossary entry | MUST |
 | FR-003 | The page's tooltips and contextual help for those terms MUST take their text from the same glossary | MUST |
-| FR-004 | Conway MUST serve its purpose statement, its glossary and the text of its user guide to a signed-in person and to an access token | MUST |
+| FR-004 | Conway MUST serve its purpose statement, its glossary and the text of its user guide to a signed-in person and to an access token. The knowledge routes (`GET /api/knowledge` and below) MUST be added to the access-token read allow-list of spec 037 as an explicit exception to its plan-routes-only rule, with that allow-list's tests updated; a token still reaches nothing else new | MUST |
 | FR-005 | The tool server MUST offer tools to read what Conway is for, to look up a term, to search the guide and to read a guide section | MUST |
 | FR-006 | A lookup of an unknown term MUST say so and offer the closest known terms | MUST |
 | FR-007 | A guide search with no match MUST say so and list the sections | MUST |
@@ -201,6 +201,12 @@ which the user guide explains.
 **Reason** (part of each computed result)
 - text, inputs (the values and dates the reason rests on)
 
+### Relationships
+
+- A GlossaryEntry points to at most one GuideSection, the one that explains it
+- A GuideSection may be pointed to by many GlossaryEntries
+- A Reason belongs to exactly one computed result and may name GlossaryEntries by term
+
 Nothing here is stored per plan or per person.
 
 ---
@@ -215,6 +221,8 @@ Conway, readable by a session or an access token:
 | `GET /api/knowledge/glossary` | all entries; `?term=` returns one, or the closest when unknown |
 | `GET /api/knowledge/guide` | section list; `?q=` returns matching sections with extracts |
 | `GET /api/knowledge/guide/{section}` | one section's text |
+
+**Older deployments.** A Conway from before this feature answers `GET /api/knowledge` with 404. The tool server treats that 404 as "this Conway does not offer knowledge" and names the first release that does, a constant compiled into the tool server alongside the tools themselves. No probe of the older server is needed: the tool server never has to learn that server's version, only that the route is absent.
 
 Tool server:
 

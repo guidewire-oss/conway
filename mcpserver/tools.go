@@ -113,7 +113,9 @@ func newServer(c *conway, version string) *mcp.Server {
 			if err != nil {
 				return nil, err
 			}
-			raw, err := c.call(ctx, http.MethodPost, p, nil, struct{}{})
+			// only=score keeps the answer small; an older Conway ignores it and
+			// sends the whole schedule, from which the score is still read.
+			raw, err := c.call(ctx, http.MethodPost, p, url.Values{"only": {"score"}}, struct{}{})
 			if err != nil {
 				return nil, err
 			}

@@ -3,6 +3,7 @@ package planning
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -172,6 +173,31 @@ var _ = Describe("ComputeScore", func() {
 		Expect(flow).To(BeNumerically("<", 1))
 	})
 
+	It("counts a dependency on a team outside the initiative as a flow problem, by weight", func() {
+		inits := []Initiative{
+			{Name: "Harbour", Work: map[string]TeamWork{"Atlas": podWork(2, "Beacon")}},
+			{Name: "Lantern", Work: map[string]TeamWork{"Atlas": podWork(2)}},
+		}
+		s := scoreOf(scoreTeams(), inits, scoreSettings())
+		Expect(scoreRow(s, "Harbour").FlowProblems).To(ContainElement(ContainSubstring("Beacon")))
+		Expect(scoreRow(s, "Lantern").FlowProblems).To(BeEmpty())
+		harbour, lantern := scoreRow(s, "Harbour").Weight, scoreRow(s, "Lantern").Weight
+		Expect(scoreComponent(s, "flow").Value).To(BeNumerically("~", lantern/(harbour+lantern), 1e-9))
+	})
+
+	It("adds the weighted components into the whole-number score", func() {
+		s := scoreOf(scoreTeams(), overloaded(), scoreSettings())
+		Expect(scoreComponent(s, "capacity").Value).To(BeNumerically("~", 23.4/60, 1e-9))
+		Expect(scoreComponent(s, "capacity").Points).To(Equal(11.7))
+		sum := 0.0
+		for _, c := range s.Components {
+			Expect(c.Points).To(BeNumerically("~", float64(c.Weight)*c.Value, 0.05))
+			sum += float64(c.Weight) * c.Value
+		}
+		Expect(*s.Value).To(Equal(int(math.Round(sum))))
+		Expect(*s.Value).To(BeNumerically("<", 100))
+	})
+
 	It("leaves out an initiative with no work and lists it as excluded", func() {
 		inits := []Initiative{
 			{Name: "Harbour", Work: map[string]TeamWork{"Atlas": podWork(4)}},
@@ -288,6 +314,15 @@ var _ = Describe("ComputeScore on thin plans", func() {
 		Expect(s.AbsentReason).To(Equal("There is no estimated work to score yet: add an estimate to at least one initiative."))
 	})
 
+	It("does not round small work on a team without capacity down to nothing", func() {
+		inits := []Initiative{
+			{Name: "Harbour", Work: map[string]TeamWork{"Atlas": podWork(4)}},
+			{Name: "Lantern", Work: map[string]TeamWork{"Comet": podWork(0.04)}},
+		}
+		s := scoreOf(scoreTeams(), inits, scoreSettings())
+		Expect(scoreComponent(s, "capacity").Value).To(BeNumerically("<", 1))
+	})
+
 	It("says how a team's capacity was derived", func() {
 		s := scoreOf(scoreTeams(), overloaded(), scoreSettings())
 		Expect(scoreTeam(s, "Atlas").Reason).To(MatchRegexp(`^[\d.]+ weeks asked of [\d.]+ available \(\d+ tracks? over 26 weeks, less 10% capacity loss\)\. `))
@@ -351,6 +386,13 @@ var _ = Describe("CompareScores", func() {
 			{Name: "Meridian", Counted: "late", CommitWeek: 42, DeadlineWeek: 26, Credit: 0.4, Weight: 1},
 		}
 		Expect(CompareScores(before, after).Cause).To(Equal("Delivery +2: Meridian commits 5 weeks earlier."))
+	})
+
+	It("does not name a team that was only added as the cause of a capacity shift", func() {
+		before, after := handScore(50, 20, 20), handScore(44, 20, 14)
+		before.Teams = []ScoreTeam{{Team: "Atlas", ExcessWeeks: 2}}
+		after.Teams = []ScoreTeam{{Team: "Atlas", ExcessWeeks: 5}, {Team: "Comet", ExcessWeeks: 30}}
+		Expect(CompareScores(before, after).Cause).To(Equal("Capacity -6: Atlas has 3 more weeks without capacity."))
 	})
 
 	It("names the initiative behind a delivery change", func() {

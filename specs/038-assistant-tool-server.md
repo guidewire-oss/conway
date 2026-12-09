@@ -117,7 +117,7 @@ paste.
 |----|------------|----------|
 | FR-001 | The tool server MUST speak the Model Context Protocol over standard input and output and offer tools only | MUST |
 | FR-002 | It MUST read the Conway address and the access token from its environment, and MUST NOT accept the token as a tool argument | MUST |
-| FR-003 | It MUST offer tools to: identify the token's owner, list plans, read a plan, compute the schedule, ask a guided question, run a what-if, list history points, compare two history points, list saved agreements, and compare the current plan to an agreement | MUST |
+| FR-003 | It MUST offer tools to: identify the token's owner, list plans, read a plan, compute the schedule, ask a guided question, run a what-if, list history points, compare two history points, list saved agreements, compare the current plan to an agreement, and read the plan score (spec 039) | MUST |
 | FR-004 | Every tool MUST be read-only and MUST be advertised as such | MUST |
 | FR-005 | A tool that fails MUST return an error result that states the reason in plain words; a refusal from Conway MUST carry Conway's message | MUST |
 | FR-006 | The token MUST NOT appear in any tool result, error or log line | MUST |
@@ -172,9 +172,9 @@ Tools. `plan` is always a plan id from `list_plans`.
 | `compare_history` | `plan`, `from`, `to` | `GET /api/plan/{plan}/history/compare` |
 | `list_agreements` | `plan` | `GET /api/plan/{plan}/baseline` |
 | `compare_to_agreement` | `plan`, `agreement` | `POST /api/plan/{plan}/baseline/{agreement}/compare` with an empty body |
-| `get_plan_score` | `plan` | `POST /api/plan/{plan}/schedule` with an empty body; returns only its `score` (spec 039) |
+| `get_plan_score` | `plan` | `POST /api/plan/{plan}/schedule?only=score` with an empty body; returns only its `score` (spec 039) |
 
-Each tool returns Conway's JSON response as text.
+Each tool returns Conway's JSON response as text, with one exception: `get_plan_score` returns the `score` member alone. When the response has no `score`, because the Conway it is connected to predates spec 039, the tool answers with an error result saying that this Conway does not compute a plan score yet and needs a newer version.
 
 ---
 

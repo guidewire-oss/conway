@@ -179,4 +179,6 @@ test('recent points list their score with its word, newest first, and unscored p
   assert.match(html, /Working plan/);
   assert.doesNotMatch(html, /Checkpoint ·/);
   assert.equal(historyScoresHTML([working], {}), '');
+  const both = historyScoresHTML([working, checkpoint], { working: { value: 62, word: 'Needs attention' }, 'checkpoint:7': { value: 48, word: 'At risk' } });
+  assert.ok(both.indexOf('62 · Needs attention') < both.indexOf('48 · At risk'), 'points keep the order given, newest first');
 });

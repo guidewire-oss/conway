@@ -59,12 +59,15 @@ export function scoreBadgeHTML(score, opts = {}) {
     ? `<button type="button" class="${look}" data-score-circle aria-controls="${esc(opts.split)}" aria-expanded="false" data-bs-toggle="tooltip" data-bs-title="${esc(split)}" title="${esc(split)}" aria-label="Plan score ${esc(score.value)} of 100, ${esc(score.word)}. Show what it is made of">${number}</button>`
     : `<div class="${look}">${number}</div>`;
   // align 'end' puts the circle at the right edge with its text to the left.
+  // The text then comes first in the document too, so the reading order a
+  // screen reader follows is the order on screen.
   const end = opts.align === 'end';
-  return `<div class="d-flex${end ? ' flex-row-reverse' : ''} align-items-center gap-3 mb-2" data-score-badge>
-    <div class="text-center flex-shrink-0">${circle}
-      <div class="small fw-semibold mt-1" data-score-word>${esc(score.word)}</div></div>
-    <div${end ? ' class="text-end"' : ''}><div><strong>Plan score</strong> <span class="hint">out of 100</span></div>
-      <div class="hint" data-score-scope>${esc(scopeText(score.scope))}</div></div>
+  const mark = `<div class="text-center flex-shrink-0">${circle}
+      <div class="small fw-semibold mt-1" data-score-word>${esc(score.word)}</div></div>`;
+  const text = `<div${end ? ' class="text-end"' : ''}><div><strong>Plan score</strong> <span class="hint">out of 100</span></div>
+      <div class="hint" data-score-scope>${esc(scopeText(score.scope))}</div></div>`;
+  return `<div class="d-flex${end ? ' justify-content-end' : ''} align-items-center gap-3 mb-2" data-score-badge>
+    ${end ? text + mark : mark + text}
   </div>`;
 }
 
@@ -135,11 +138,12 @@ export function scoreTrendHTML(score) {
 }
 
 // scoreChanged says whether two scores differ in anything a manager would
-// see: the number, a component's points or the scope.
+// see: the number, a component's points or the scope, what is left out included.
 export function scoreChanged(before, after) {
   if (!before || !after) return false;
   if (before.value !== after.value) return true;
-  if (before.scope?.counted !== after.scope?.counted || before.scope?.weeks !== after.scope?.weeks) return true;
+  if (before.scope?.counted !== after.scope?.counted || before.scope?.weeks !== after.scope?.weeks
+    || before.scope?.excluded !== after.scope?.excluded) return true;
   const points = (s) => (s.components || []).map((c) => c.points).join('|');
   return points(before) !== points(after);
 }

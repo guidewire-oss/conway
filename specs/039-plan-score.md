@@ -187,8 +187,8 @@ and nothing that says "better".
 
 | ID | Requirement | Priority |
 |----|------------|----------|
-| FR-001 | The schedule MUST carry a plan score from 0 to 100, a whole number, with its four component values | MUST |
-| FR-002 | Delivery MUST be the weighted share of initiatives with work that commit on time, using the weight the schedule already gives each initiative, and MUST carry 40 of the 100 points | MUST |
+| FR-001 | The schedule MUST carry a plan score from 0 to 100, a whole number, with its four component values. The weighted sum MUST be rounded to the nearest whole number, halves away from zero, before the word is chosen | MUST |
+| FR-002 | Delivery MUST be the weighted share of the credit that initiatives with work earn for committing on time (FR-003, FR-004), using the weight the schedule already gives each initiative, and MUST carry 40 of the 100 points | MUST |
 | FR-003 | An initiative MUST count as on time when its commit date is on or before its target date, or on or before the end of the period when it has no target date | MUST |
 | FR-004 | A late initiative MUST earn partial credit that falls with the weeks it is late and reaches zero at one full period late; an initiative that is not scheduled MUST earn none | MUST |
 | FR-005 | Capacity MUST be the share of all demanded work that falls within its team's capacity, and MUST carry 30 points | MUST |
@@ -220,7 +220,7 @@ and nothing that says "better".
 | ID | Requirement | Threshold | How to Verify |
 |----|------------|-----------|---------------|
 | NFR-001 | Deterministic | The same saved plan gives the same score and reasons on every computation | Spec computing a plan twice |
-| NFR-002 | No second computation | The score is derived from the schedule already computed; opening a view triggers no extra schedule run | Request log in a browser journey |
+| NFR-002 | No second computation | The score of the plan on screen is derived from the schedule already computed; switching between views that read it triggers no extra schedule run. Scoring earlier history points is the exception (Decision 4): each of the 30 most recent points costs one schedule on first request and is then remembered by the server | Request log in a browser journey |
 | NFR-003 | Monotone | Raising one component with the others unchanged never lowers the score | Property spec over generated plans |
 | NFR-004 | Accessible | Every tooltip's text is reachable by keyboard and exposed to assistive technology | Browser journey using focus only |
 | NFR-005 | Readable reasons | Each reason is one sentence a manager can read without the guide | Review against the demo plan |

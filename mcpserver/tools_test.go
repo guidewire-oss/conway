@@ -171,6 +171,7 @@ var _ = Describe("the assistant tool server", func() {
 			Expect(isErr).To(BeFalse())
 			Expect(text).To(MatchJSON(`{"value":42,"word":"At risk","teams":[{"team":"Atlas","reason":"60 weeks asked of 23.4 available."}]}`))
 			Expect(fake.requests()[0].Body).To(MatchJSON(`{}`), "an empty body scores what is saved")
+			Expect(fake.requests()[0].Query).To(Equal("only=score"), "a large plan's schedule would exceed the answer size limit")
 		})
 
 		It("says so when this Conway does not compute a score", func() {

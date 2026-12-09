@@ -154,8 +154,6 @@ export function historyFormHTML(points, selection) {
   </form>`;
 }
 
-// mountPlanHistory renders into host and returns a dispose function. live()
-// guards every response: a reply for a plan the manager has left is dropped.
 // historyScoresHTML lists the score of each recent point, newest first, so
 // the trend is visible without comparing pairs (specs/039-plan-score.md
 // AC 2.3). Every score is computed by the current rule, so they compare.
@@ -168,6 +166,8 @@ export function historyScoresHTML(points, scores) {
     <p class="hint">Each point is scored from what it recorded, by today's rule.</p>`;
 }
 
+// mountPlanHistory renders into host and returns a dispose function. live()
+// guards every response: a reply for a plan the manager has left is dropped.
 export function mountPlanHistory(host, { plan, request, live }) {
   let disposed = false, ticket = 0;
   const section = document.createElement('section');
