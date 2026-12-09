@@ -160,17 +160,19 @@ func ComputeScore(sched *Schedule, teams []Team, inits []Initiative, params Para
 				continue
 			}
 			pieces++
-			score.Scope.Weeks += w.loadWeeks(it)
 			enteredWeeks += w.Weeks
 			if w.Estimated {
 				estimatedPieces++
 			}
 		}
 	}
-	score.Scope.Weeks = round1(score.Scope.Weeks)
-	// Judged on what was entered, not on what is left: a plan whose work is
-	// all done in flight is estimated, and still has a score.
-	if round1(enteredWeeks) <= 0 {
+	// Scope is what the plan contains, not what is left of it: entering
+	// progress on work in flight must not read as removing scope
+	// (specs/039-plan-score.md, Decision 8).
+	score.Scope.Weeks = round1(enteredWeeks)
+	// Judged on what was entered, before rounding: a plan whose work is all
+	// done in flight, or is a sliver of a week, is estimated and has a score.
+	if enteredWeeks <= 0 {
 		// Work with no estimate would earn full marks for delivery and
 		// capacity: a number that says nothing about the plan.
 		score.AbsentReason = "There is no estimated work to score yet: add an estimate to at least one initiative."
@@ -320,9 +322,9 @@ func scoreTeamRows(teams []Team, counted []Initiative, params Params) ([]ScoreTe
 		// With work in flight the demand is what is left, and the reason says
 		// how much was left out, so the number can be checked against the estimates.
 		asked, left := "asked", ""
-		if row.DoneWeeks > 0 {
+		if load.DoneWeeks > 0 {
 			asked = "left to do"
-			left = fmt.Sprintf(" %s weeks already done on work in flight are not counted.", scoreWeeks(row.DoneWeeks))
+			left = fmt.Sprintf(" %s weeks already done on work in flight are not counted.", sliverWeeks(load.DoneWeeks))
 		}
 		derived := fmt.Sprintf("%s over %s weeks, less %s%% capacity loss", tracksCount(load.Tracks), scoreWeeks(params.HorizonWeeks),
 			strconv.FormatFloat(round1(load.LossPct), 'f', -1, 64))
@@ -344,7 +346,7 @@ func scoreTeamRows(teams []Team, counted []Initiative, params Params) ([]ScoreTe
 		case !row.InRoster:
 			row.Reason = fmt.Sprintf("%s weeks %s of a team that is not in the roster, so none of it has capacity.%s",
 				scoreWeeks(row.DemandWeeks), asked, left)
-		case load.DemandWeeks == 0 && row.DoneWeeks > 0:
+		case load.DemandWeeks == 0 && load.DoneWeeks > 0:
 			row.Reason = fmt.Sprintf("No work left in this plan. %s weeks unused (%s).%s", scoreWeeks(row.CapacityWeeks), derived, left)
 		case load.DemandWeeks == 0:
 			row.Reason = fmt.Sprintf("No work in this plan. %s weeks unused (%s).", scoreWeeks(row.CapacityWeeks), derived)

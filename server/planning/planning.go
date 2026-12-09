@@ -46,20 +46,20 @@ func (w TeamWork) effortWeeks(it Initiative) float64 {
 // the plan score: the entered weeks, less the share already done when the
 // initiative is in flight (specs/039-plan-score.md, Decision 8). Unlike
 // effortWeeks it does not look at Estimated, so work that is not in flight
-// counts exactly as it did before.
+// counts exactly as it did before, whatever was entered for it.
 func (w TeamWork) loadWeeks(it Initiative) float64 {
+	if !it.InFlight {
+		return w.Weeks
+	}
 	if w.Weeks <= 0 {
 		return 0
 	}
-	if it.InFlight {
-		return w.Weeks * (1 - clampFrac(it.ProgressPct))
-	}
-	return w.Weeks
+	return w.Weeks * (1 - clampFrac(it.ProgressPct))
 }
 
 // doneWeeks is the part of the entered weeks left out of loadWeeks.
 func (w TeamWork) doneWeeks(it Initiative) float64 {
-	if w.Weeks <= 0 {
+	if !it.InFlight || w.Weeks <= 0 {
 		return 0
 	}
 	return w.Weeks - w.loadWeeks(it)

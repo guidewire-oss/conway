@@ -41,13 +41,16 @@ test('a team with work already done in flight shows how much was left out', asyn
   const { doneWeeksNoteHTML } = await import('../app/js/networklegend.js');
   const html = doneWeeksNoteHTML(30.4);
   assert.match(html, /data-done-weeks/);
-  assert.match(html, /30 weeks already done on work in flight are not counted/);
+  assert.match(html, /30\.4 weeks already done on work in flight are not counted/);
+  assert.match(doneWeeksNoteHTML(0.3), /0\.3 weeks already done on work in flight are not counted/);
+  assert.match(doneWeeksNoteHTML(0.04), /under 0\.1 weeks already done on work in flight are not counted/);
+  assert.match(doneWeeksNoteHTML(29.96), />30 weeks already done/);
   assert.equal(doneWeeksNoteHTML(1), '<span class="hint d-block" data-done-weeks>1 week already done on work in flight is not counted</span>');
 });
 
 test('a team with nothing done in flight shows no note', async () => {
   const { doneWeeksNoteHTML } = await import('../app/js/networklegend.js');
-  for (const v of [0, undefined, null, 0.3, Number.NaN]) assert.equal(doneWeeksNoteHTML(v), '');
+  for (const v of [0, undefined, null, -2, Number.NaN]) assert.equal(doneWeeksNoteHTML(v), '');
 });
 
 test('the glossary says load, the circle number and capacity count the weeks left', () => {

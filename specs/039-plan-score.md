@@ -415,9 +415,12 @@ schedule justified, and the diagram and the timeline disagreed.
 
 **Decision:** We will count, for an initiative in flight, each team's
 estimate less the share already done, everywhere a team's demand is totalled:
-the plan score's Capacity and scope, the load in the Dependencies view and
-its what-if, and the number and size of a team's circle. A team's reason and
-the diagram say how many weeks were left out. This is scoring rule version 2.
+the plan score's Capacity, the load in the Dependencies view, its what-if
+loads and the lead times and "fits" verdicts the what-if derives from them,
+and the number and size of a team's circle. A team's reason and the diagram
+say how many weeks were left out. Scope beside the score stays the weeks
+entered, so entering progress never reads as scope removed (Decision 5).
+This is scoring rule version 2.
 
 **Alternatives considered:**
 - Change the plan score only: rejected, the diagram and the score would then
@@ -428,8 +431,11 @@ the diagram say how many weeks were left out. This is scoring rule version 2.
   percentage per initiative, entered by hand.
 
 **Consequences:** Plans with work in flight score higher and show lower
-loads; plans without are unchanged. Scores computed under rule version 1 are
-not compared with scores under version 2 (Decision 4). The numbers are only
+loads and shorter what-if lead times; plans without are unchanged. Earlier
+points in history are rescored under version 2 (Decision 4, FR-018), so
+history stays comparable. Only a score a page still holds from before the
+change can be on version 1, and the movement route refuses to compare it. The
+numbers are only
 as accurate as the percentage a person entered, and it applies to every team
 on the initiative alike. Progress entered on an initiative not marked in
 flight is ignored, as it is by the schedule.

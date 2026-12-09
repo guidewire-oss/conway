@@ -54,7 +54,7 @@ var _ = Describe("work already done on an initiative in flight", func() {
 		Expect(net.Nodes[0].Initiatives).To(Equal(2))
 	})
 
-	It("is left out of the plan score's capacity and scope, and the reason says so", func() {
+	It("is left out of the plan score's capacity, and the reason says so, while scope stays what was entered", func() {
 		s := scoreOf(scoreTeams(), carried(), scoreSettings())
 		atlas := scoreTeam(s, "Atlas")
 		Expect(atlas.DemandWeeks).To(Equal(18.0))
@@ -64,7 +64,7 @@ var _ = Describe("work already done on an initiative in flight", func() {
 			"30 weeks already done on work in flight are not counted."))
 		Expect(scoreComponent(s, "capacity").Value).To(Equal(1.0))
 		Expect(scoreComponent(s, "capacity").Reason).To(ContainSubstring("18 of 18 weeks of work"))
-		Expect(s.Scope.Weeks).To(Equal(18.0))
+		Expect(s.Scope.Weeks).To(Equal(48.0))
 	})
 
 	It("still reports what has no capacity when the remainder does not fit", func() {
@@ -97,10 +97,42 @@ var _ = Describe("work already done on an initiative in flight", func() {
 		s := scoreOf(scoreTeams(), inits, scoreSettings())
 		Expect(s.AbsentReason).To(BeEmpty())
 		Expect(s.Value).NotTo(BeNil())
-		Expect(s.Scope.Weeks).To(Equal(0.0))
+		Expect(s.Scope.Weeks).To(Equal(40.0))
 		Expect(scoreComponent(s, "capacity").Value).To(Equal(1.0))
 		Expect(scoreTeam(s, "Atlas").Reason).To(Equal("No work left in this plan. 23.4 weeks unused (1 track over 26 weeks, less 10% capacity loss). " +
 			"40 weeks already done on work in flight are not counted."))
+	})
+
+	It("does not read as removed scope when progress is entered", func() {
+		fresh := carried()
+		fresh[0].InFlight, fresh[0].ProgressPct = false, 0
+		before := scoreOf(scoreTeams(), fresh, scoreSettings())
+		after := scoreOf(scoreTeams(), carried(), scoreSettings())
+		Expect(after.Scope).To(Equal(before.Scope))
+	})
+
+	It("says so when the work already done is too small to round to a tenth of a week", func() {
+		inits := []Initiative{{Name: "Harbour", StatedPriority: 1, InFlight: true, ProgressPct: 0.004, Work: map[string]TeamWork{"Atlas": podWork(10)}}}
+		atlas := scoreTeam(scoreOf(scoreTeams(), inits, scoreSettings()), "Atlas")
+		Expect(atlas.Reason).To(ContainSubstring("10 weeks left to do of 23.4 available"))
+		Expect(atlas.Reason).To(HaveSuffix("under 0.1 weeks already done on work in flight are not counted."))
+	})
+
+	It("scores a plan whose whole estimate is under a tenth of a week", func() {
+		inits := []Initiative{{Name: "Harbour", StatedPriority: 1, Work: map[string]TeamWork{"Atlas": podWork(0.04)}}}
+		s := scoreOf(scoreTeams(), inits, scoreSettings())
+		Expect(s.AbsentReason).To(BeEmpty())
+		Expect(s.Value).NotTo(BeNil())
+	})
+
+	It("leaves a negative estimate on work not in flight counted as it was", func() {
+		inits := []Initiative{
+			{Name: "Harbour", StatedPriority: 1, Work: map[string]TeamWork{"Atlas": podWork(8)}},
+			{Name: "Lantern", StatedPriority: 2, Work: map[string]TeamWork{"Atlas": podWork(-3)}},
+		}
+		atlas := loadOf(Utilization(&Plan{Initiatives: inits}, scoreTeams(), scoreParams()), "Atlas")
+		Expect(atlas.DemandWeeks).To(BeNumerically("~", 5, 1e-9))
+		Expect(atlas.DoneWeeks).To(BeZero())
 	})
 
 	It("is a new scoring rule, so scores from before it are not compared with scores after", func() {
