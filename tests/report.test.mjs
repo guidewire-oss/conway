@@ -143,3 +143,16 @@ test('a plan without a schedule states that and offers nothing else (FR-010)', (
   assert.match(html, /No schedule yet/);
   assert.ok(!html.includes('Verdicts'), 'no sections render');
 });
+
+// specs/039-plan-score.md FR-013
+test('the card shows the plan score with its scope and components', () => {
+  const html = healthReportHTML({ ...sched, score: {
+    value: 42, word: 'At risk', scope: { counted: 6, excluded: 0, weeks: 120 },
+    components: [{ key: 'delivery', label: 'Delivery', weight: 40, points: 4.4, reason: '1 of 6 initiatives commit on time.' }],
+  } }, {});
+  assert.match(html, />42</);
+  assert.match(html, /At risk/);
+  assert.match(html, /6 initiatives, 120 weeks of work/);
+  assert.match(html, /Delivery 4\.4 of 40/);
+  assert.doesNotMatch(healthReportHTML(sched, {}), /data-score-badge/);
+});

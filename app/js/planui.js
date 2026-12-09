@@ -27,6 +27,7 @@ import { baselineChipHTML, baselinesDrawerHTML, saveErrorMessage, latestOnly, ac
 import { remediesPanelHTML, remediesErrorMessage } from './remedyui.js';
 import { portfolioTimelineHTML, podLensHTML, podSheetHTML, timelineControlsHTML, timelineInspectorHTML, timelineEditsFromRows, releasePlacementEdit, matchesTimelineTeam } from './timeline.js';
 import { healthReportHTML, remediesSectionHTML } from './report.js';
+import { scoreBadgeHTML, scoreBreakdownHTML, scoreInitiativesHTML, scoreTeamReason, scoreMovementHTML, scoreChanged } from './planscore.js';
 
 let root, current = null, disposeAssistant = null, disposeForecast = null, disposeHistory = null, disposeTimeline = null;
 let requestedPlanID = null;
@@ -424,6 +425,7 @@ function renderPlan() {
       <button id="plan-draft-save" class="btn btn-primary">Save initiatives</button>
       <button class="btn btn-secondary" id="plan-draft-discard">Discard</button></p>` : ''}
     ${unknown.length ? `<p class="plan-warn">${icon('warning')} ${unknown.length} pod(s) referenced by initiatives but missing from the roster: ${unknown.map(esc).join(', ')} — <button type="button" id="unknown-fix" class="btn btn-secondary warn-act">switch roster</button> or fix the sheet. <button type="button" class="btn btn-link p-0 usage-link" data-anchor="warnings">learn more</button></p>` : ''}
+    ${nTeams > 0 && nInit > 0 ? '<section id="plan-score" class="mb-2" aria-label="Plan score"></section>' : ''}
     ${nTeams > 0 && nInit > 0 ? `<div class="plan-views"><div class="btn-group" role="group" aria-label="Plan workspace">
       <button class="btn-secondary btn ${view() === 'order' ? 'active' : ''}" id="view-order" aria-pressed="${view() === 'order'}">Plan commitments</button><button class="btn-secondary btn ${view() === 'network' ? 'active' : ''}" id="plan-view-network" aria-pressed="${view() === 'network'}">Dependencies</button><button class="btn-secondary btn ${view() === 'timeline' ? 'active' : ''}" id="view-timeline" aria-pressed="${view() === 'timeline'}">Timeline</button><button class="btn-secondary btn ${view() === 'ready' ? 'active' : ''}" id="view-ready" aria-pressed="${view() === 'ready'}">Next work</button><button class="btn-secondary btn ${view() === 'execution' ? 'active' : ''}" id="view-execution" aria-pressed="${view() === 'execution'}">Review execution</button><button class="btn btn-secondary ${view() === 'forecast' ? 'active' : ''}" id="view-forecast" aria-pressed="${view() === 'forecast'}">Forecasts</button><button class="btn btn-secondary ${view() === 'history' ? 'active' : ''}" id="view-history" aria-pressed="${view() === 'history'}">History</button><button class="btn btn-secondary ${view() === 'assistant' ? 'active' : ''}" id="view-assistant" aria-pressed="${view() === 'assistant'}">Planning assistant</button><button class="btn-secondary btn" id="view-report" title="one printable card: verdicts, capacity, conflicts, remedies (spec 013)">${icon('report')}Report</button>
     </div>${baselineChipHTML(current.baselines)}</div>` : ''}
@@ -526,8 +528,55 @@ const view = () => ['network', 'timeline', 'ready', 'execution', 'assistant', 'f
 
 // specs/027-evidence-linked-planning-assistant.md:264: completed operations honor
 // the current destination and preserve assistant question and evidence selections.
+// The plan score sits in the plan head, so every view shows it
+// (specs/039-plan-score.md FR-012, FR-013). It reads the schedule the views
+// already cache; a view that does not compute one fetches it once here.
+function paintPlanScore() {
+  const el = document.getElementById('plan-score');
+  if (!el || !current) return;
+  const score = current.schedule?.score || current.lastScore;
+  if (!score) { el.innerHTML = ''; return; }
+  const open = el.querySelector('details')?.open;
+  el.innerHTML = `${scoreBadgeHTML(score)}${scoreBreakdownHTML(score)}
+    ${current.scoreIsPreview ? '<p class="hint mb-1">This score includes the changes you are trying, which are not saved.</p>' : ''}
+    <p id="plan-score-move" class="mb-1" role="status" aria-live="polite">${scoreMovementHTML(current.scoreMovement)}</p>
+    ${scoreInitiativesHTML(score)}
+    <a class="small" href="docs.html#plan-score" target="_blank" rel="noopener">How the score works</a>`;
+  const details = el.querySelector('details');
+  if (details && open) details.open = true;
+}
+
+async function settlePlanScore() {
+  if (!current || !document.getElementById('plan-score')) return;
+  const forPlan = current.id, atEpoch = orderEpoch;
+  if (!current.schedule) {
+    const r = await req('/api/plan/' + forPlan + '/schedule', { method: 'POST', body: JSON.stringify(orderRequestBody()) });
+    let payload = null;
+    if (r && r.ok) { try { payload = await r.json(); } catch { /* no score to show */ } }
+    if (!current || current.id !== forPlan || orderEpoch !== atEpoch) return;
+    if (payload && !current.schedule) current.schedule = payload;
+  }
+  const score = current.schedule?.score;
+  if (!score) { paintPlanScore(); return; }
+  const before = current.scoreBefore;
+  current.scoreBefore = null;
+  current.lastScore = score;
+  current.scoreIsPreview = !!current.isDraft || (current.levers || []).length > 0;
+  paintPlanScore();
+  if (!before || current.scoreIsPreview || !scoreChanged(before, score)) return;
+  const r = await req('/api/plan/' + forPlan + '/score/movement', { method: 'POST', body: JSON.stringify({ before }) });
+  if (!r || !r.ok || !current || current.id !== forPlan || orderEpoch !== atEpoch) return;
+  try { current.scoreMovement = (await r.json()).scoreMovement || null; } catch { return; }
+  paintPlanScore();
+}
+
 async function renderCurrentPlanView() {
  if(!current)return;
+ paintPlanScore();
+ try { return await renderPlanView(); } finally { await settlePlanScore(); }
+}
+
+async function renderPlanView() {
  switch(view()) {
   case 'order': return renderOrder();
   case 'timeline': return renderTimeline();
@@ -1121,6 +1170,11 @@ let orderEpoch = 0;
 function staleOrder() {
   orderEpoch += 1;
   if (current) {
+    // specs/039-plan-score.md FR-014: keep the score from before the change,
+    // so the next one can say how it moved. A score that includes unsaved
+    // what-ifs is not a "before" a save can be measured from.
+    if (current.schedule?.score && !current.scoreBefore && !current.scoreIsPreview) current.scoreBefore = current.schedule.score;
+    current.scoreMovement = null;
     current.schedule = null;
     // specs/015-baselines-drawer.md:231: live deltas belong to the working inputs.
     if (current.baselineComparisonState?.live || (current.baselineCompare && !current.baselineCompare.to)) {
@@ -1329,7 +1383,7 @@ async function renderTimeline() {
       staleOrder();
       await renderCurrentPlanView();
       // The render rebuilt the note, so the outcome is painted after it.
-      if (d.impact?.summary && current?.id === forPlan) dragNote(`Saved. ${d.impact.summary}`, { warn: false });
+      if (d.impact?.summary && current?.id === forPlan) dragNote(`Saved. ${[d.impact.summary, d.impact.scoreMovement?.summary].filter(Boolean).join(' ')}`, { warn: false });
       return true;
     } catch (error) {
       if (current?.id === forPlan) dragNote(error.message || 'The edit could not be saved. Your inputs remain available to retry.');
@@ -1524,7 +1578,7 @@ async function renderTimeline() {
         if (r.status === 400 || r.status === 409) return `Cannot be saved here: ${(await r.text()).slice(0, 200)}`;
         if (!r.ok) return '';
         const d = await r.json();
-        return d.impact?.summary || '';
+        return [d.impact?.summary, d.impact?.scoreMovement?.summary].filter(Boolean).join(' ');
       },
     });
     // FR-043 (spec 004 Story 3): each pod block exports itself as a PNG. The
@@ -2642,6 +2696,7 @@ function showPlanPodPanel(n, p, loads, net) {
     <dl>
       <dt>Demand / capacity</dt><dd>${Math.round(l.demandWeeks ?? n.weeks ?? 0)}w / ${Math.round(l.capacityWeeks ?? 0)}w · tracks ${l.tracks ?? '—'}</dd>
       <dt>Utilization</dt><dd>ρ ${rhoTxt(n.rho)}</dd>
+      ${scoreTeamReason(current?.schedule?.score, n.name) ? `<dt>In the plan score</dt><dd data-score-team>${esc(scoreTeamReason(current.schedule.score, n.name))}</dd>` : ''}
       <dt>Coupling</dt><dd>depends on ${inAll.length} · ${outAll.length} depend on it</dd>
       <dt>Initiatives (${inits.length})</dt>
       <dd>${initRows ? `<ol class="insp-list">${initRows}</ol>` : '—'}</dd>

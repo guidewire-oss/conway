@@ -1,3 +1,4 @@
+import { scoreMovementHTML, scoreTrendHTML } from './planscore.js';
 // Plan history (specs/035-living-plan-history.md:133): choose two points in a
 // plan's history and read what changed. Rendering is pure and exported for
 // tests; mountPlanHistory owns fetching. Nothing here writes.
@@ -129,6 +130,7 @@ export function comparisonHTML(result) {
   return `<p class="mb-2"><strong>From</strong> ${esc(pointLabel(result.from))} <strong>to</strong> ${esc(pointLabel(result.to))}</p>
     <div class="alert alert-info" role="note">Dates are recomputed from each point's stored inputs by the current scheduler, so they can differ from what was shown at the time.
       ${c.movementNote ? ` ${esc(c.movementNote)}` : ''}${c.summary.notComparable ? ` ${c.summary.notComparable} commitment${c.summary.notComparable === 1 ? ' is' : 's are'} not comparable.` : ''}</div>
+    ${c.scoreMovement?.summary ? `<p class="mb-3" data-history-score>${scoreMovementHTML(c.scoreMovement)}</p>` : ''}
     ${summaryHTML(c.summary)}
     ${nothing ? '<p data-history-none>No differences between these two points.</p>' : ''}
     ${edgeList('Initiatives added', c.added)}
@@ -154,6 +156,18 @@ export function historyFormHTML(points, selection) {
 
 // mountPlanHistory renders into host and returns a dispose function. live()
 // guards every response: a reply for a plan the manager has left is dropped.
+// historyScoresHTML lists the score of each recent point, newest first, so
+// the trend is visible without comparing pairs (specs/039-plan-score.md
+// AC 2.3). Every score is computed by the current rule, so they compare.
+export function historyScoresHTML(points, scores) {
+  const rows = (points || []).filter((p) => scoreTrendHTML(scores?.[p.ref]));
+  if (!rows.length) return '';
+  return `<h3 class="h6 mt-3">Plan score over time</h3>
+    <ul class="list-unstyled mb-0" data-history-scores>${rows.map((p) =>
+      `<li><strong>${scoreTrendHTML(scores[p.ref])}</strong> — ${esc(pointLabel(p))}</li>`).join('')}</ul>
+    <p class="hint">Each point is scored from what it recorded, by today's rule.</p>`;
+}
+
 export function mountPlanHistory(host, { plan, request, live }) {
   let disposed = false, ticket = 0;
   const section = document.createElement('section');
@@ -165,6 +179,7 @@ export function mountPlanHistory(host, { plan, request, live }) {
       <a class="btn btn-outline-secondary align-self-start" href="docs.html#plan-history" target="_blank" rel="noopener">History guide</a></div>
     <p>Conway keeps this plan's previous state the first time its inputs change each day, alongside your saved agreements. Comparing changes nothing.</p>
     <div data-history-controls><p role="status">Loading history…</p></div>
+    <div data-history-trend></div>
     <p data-history-status role="status" aria-live="polite" class="mt-3 mb-2"></p>
     <div data-history-result></div>`;
   const $ = (sel) => section.querySelector(sel);
@@ -206,6 +221,10 @@ export function mountPlanHistory(host, { plan, request, live }) {
       controls.innerHTML = historyFormHTML(points, selection);
       const form = $('[data-history-form]');
       if (!form) return;
+      // The trend is an addition: if it cannot be read, history still works.
+      json(`${base}/scores`).then(({ scores }) => {
+        if (current() && mine <= ticket) $('[data-history-trend]').innerHTML = historyScoresHTML(points, scores);
+      }).catch(() => {});
       form.addEventListener('submit', (event) => { event.preventDefault(); compare(); });
       form.addEventListener('change', () => { ticket++; result.replaceChildren(); $('[data-history-run]').disabled = false; say('Selection changed. Compare to see these two points.'); });
       compare();

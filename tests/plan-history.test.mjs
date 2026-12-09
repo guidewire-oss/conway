@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   pointTime, pointLabel, defaultSelection, changeLabel, changeText, positionText,
-  movementView, summaryHTML, comparisonHTML, historyFormHTML,
+  movementView, summaryHTML, comparisonHTML, historyFormHTML, historyScoresHTML,
 } from '../app/js/planhistory.js';
 import { safeAnnouncementAction } from '../app/js/announcements.js';
 import { readRoute } from '../app/js/navigation.js';
@@ -163,4 +163,20 @@ test('the history announcement uses the explicit plan route', () => {
 
 test('a history link restores the History tab', () => {
   assert.equal(readRoute('https://example.test/?view=plan&plan=p1&planView=history').planView, 'history');
+});
+
+// specs/039-plan-score.md AC 2.3
+test('a comparison says how the plan score moved between the two points', () => {
+  const html = comparisonHTML(result({ scoreMovement: { summary: 'Plan score 50 → 62 (+12). Capacity +12.', components: [{ key: 'capacity', label: 'Capacity', points: 12 }] } }));
+  assert.match(html, /data-history-score/);
+  assert.match(html, /Plan score 50 → 62 \(\+12\)\./);
+  assert.doesNotMatch(comparisonHTML(result()), /data-history-score/);
+});
+
+test('recent points list their score with its word, newest first, and unscored points are left out', () => {
+  const html = historyScoresHTML([working, checkpoint], { working: { value: 62, word: 'Needs attention' } });
+  assert.match(html, /62 · Needs attention/);
+  assert.match(html, /Working plan/);
+  assert.doesNotMatch(html, /Checkpoint ·/);
+  assert.equal(historyScoresHTML([working], {}), '');
 });
