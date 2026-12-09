@@ -528,7 +528,16 @@ type Schedule struct {
 	Warnings     []string       `json:"warnings,omitempty"`
 	HorizonWeeks int            `json:"horizonWeeks"`
 	PeriodStart  string         `json:"periodStart,omitempty"`
+	// Score is how deliverable the plan is, with its reasons (spec 039).
+	Score *PlanScore `json:"score,omitempty"`
 }
+
+// How a dependency problem is written into an initiative's assumptions. The
+// plan score reads these to tell which initiatives have one.
+const (
+	assumptionUnresolvedDependency = "unresolved team dependency "
+	assumptionBrokeCycle           = "broke dependency cycle at "
+)
 
 // schedInput is one initiative digested once, before any rule runs: its pods in
 // dependency order, whole-week durations, delay weight and dates as week
@@ -748,6 +757,7 @@ func computeOne(teams []Team, inits []Initiative, params Params, sp SchedulingPa
 		sched.Initiatives[i].RankingTerms.Rule = bestRule
 	}
 	sched.Fit = fitOf(inits, sched.Initiatives, teams, params, horizon)
+	sched.Score = ComputeScore(sched, teams, inits, params, sp)
 	sched.Reconciliation = reconcile(sched.Initiatives, bestRule)
 	sched.Conflicts = conflictingCommitments(sched.Initiatives)
 	annotateSliceSlack(sched.Initiatives)
@@ -1000,11 +1010,11 @@ func podOrder(work map[string]TeamWork, inPath map[string]bool) ([]string, map[s
 		sort.Strings(upstream)
 		for _, d := range upstream {
 			if !inPath[d] || d == pod {
-				broken = append(broken, "unresolved team dependency "+d+" -> "+pod+"; dates are provisional")
+				broken = append(broken, assumptionUnresolvedDependency+d+" -> "+pod+"; dates are provisional")
 				continue
 			}
 			if state[d] == visiting {
-				broken = append(broken, "broke dependency cycle at "+d+" -> "+pod)
+				broken = append(broken, assumptionBrokeCycle+d+" -> "+pod)
 				continue
 			}
 			visit(d)

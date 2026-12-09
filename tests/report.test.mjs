@@ -143,3 +143,24 @@ test('a plan without a schedule states that and offers nothing else (FR-010)', (
   assert.match(html, /No schedule yet/);
   assert.ok(!html.includes('Verdicts'), 'no sections render');
 });
+
+// specs/039-plan-score.md FR-013
+test('the card shows the plan score with its scope and components', () => {
+  const html = healthReportHTML({ ...sched, score: {
+    value: 42, word: 'At risk', scope: { counted: 6, excluded: 0, weeks: 120 },
+    components: [
+      { key: 'delivery', label: 'Delivery', weight: 40, points: 4.4, reason: '1 of 6 initiatives commit on time.' },
+      { key: 'capacity', label: 'Capacity', weight: 30, points: 21.9, reason: 'Most work fits.' },
+      { key: 'flow', label: 'Flow', weight: 15, points: 5.7, reason: 'Some cycles.' },
+      { key: 'certainty', label: 'Certainty', weight: 15, points: 7.5, reason: 'No dates.' },
+    ],
+    initiatives: [{ name: 'Harbour', counted: 'late', credit: 0.5, reason: 'Counted late: commits after the period ends. Credit 50%.' }],
+  } }, {});
+  for (const part of ['Capacity 21.9 of 30', 'Flow 5.7 of 15', 'Certainty 7.5 of 15']) assert.ok(html.includes(part), part);
+  assert.match(html, /Counted late: commits after the period ends\. Credit 50%\./);
+  assert.match(html, />42</);
+  assert.match(html, /At risk/);
+  assert.match(html, /6 initiatives, 120 weeks of work/);
+  assert.match(html, /Delivery 4\.4 of 40/);
+  assert.doesNotMatch(healthReportHTML(sched, {}), /data-score-badge/);
+});

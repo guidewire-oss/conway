@@ -50,6 +50,8 @@ func (s *server) handlePlanHistory(w http.ResponseWriter, r *http.Request, p *db
 		writeJSON(w, map[string]any{"points": points})
 	case "history/compare":
 		s.comparePlanHistory(w, r, p)
+	case "history/scores":
+		s.planHistoryScores(w, r, p)
 	default:
 		http.NotFound(w, r)
 	}
@@ -79,6 +81,77 @@ func (s *server) planHistoryPoints(p *db.PlanRow) ([]historyPoint, error) {
 	// earlier points follow, newest first.
 	sort.SliceStable(points[1:], func(i, j int) bool { return points[1+i].At > points[1+j].At })
 	return points, nil
+}
+
+// historyScoreLimit is how many earlier points are scored for the trend.
+// Each one costs a schedule, so the list stops at the most recent ones.
+const historyScoreLimit = 30
+
+// historyScore is a point's score without its reasons: what a trend needs.
+// The scope stays, because a score is never shown without it (Decision 5).
+type historyScore struct {
+	Value       *int                `json:"value"`
+	Word        string              `json:"word,omitempty"`
+	RuleVersion int                 `json:"ruleVersion"`
+	Scope       planning.ScoreScope `json:"scope"`
+}
+
+// planHistoryScores scores the working plan and its most recent earlier
+// points from their recorded inputs, with the current rule
+// (specs/039-plan-score.md Decision 4). It is a separate request so that
+// listing history still reads no stored inputs.
+func (s *server) planHistoryScores(w http.ResponseWriter, r *http.Request, p *db.PlanRow) {
+	points, err := s.planHistoryPoints(p)
+	if err != nil {
+		s.logger().Error().Str("path", r.URL.Path).Err(err).Msg("request failed")
+		http.Error(w, "The plan history could not be read.", http.StatusInternalServerError)
+		return
+	}
+	if len(points) > historyScoreLimit+1 {
+		points = points[:historyScoreLimit+1]
+	}
+	scores := map[string]historyScore{}
+	for _, point := range points {
+		if score, ok := s.historyPointScore(p, point.Ref); ok {
+			scores[point.Ref] = score
+		}
+	}
+	writeJSON(w, map[string]any{"scores": scores})
+}
+
+// historyPointScore scores one point. An earlier point never changes, so its
+// score is kept for the life of the process; the working plan is always
+// computed. A point whose inputs cannot be read is left out.
+func (s *server) historyPointScore(p *db.PlanRow, ref string) (historyScore, bool) {
+	key := p.ID + "|" + ref + "|" + strconv.Itoa(planning.ScoreRuleVersion)
+	if ref != historyWorking {
+		s.mu.Lock()
+		score, ok := s.historyScores[key]
+		s.mu.Unlock()
+		if ok {
+			return score, true
+		}
+	}
+	_, inputs, err := s.historyInputs(p, ref)
+	if err != nil {
+		// The point is listed without a score; the reason belongs in the log.
+		s.logger().Error().Str("plan", p.ID).Str("ref", ref).Err(err).Msg("history score: the point could not be scored")
+		return historyScore{}, false
+	}
+	full := inputs.RecomputeWith(planning.ScheduleOptions{}).Score
+	if full == nil {
+		return historyScore{}, false
+	}
+	score := historyScore{Value: full.Value, Word: full.Word, RuleVersion: full.RuleVersion, Scope: full.Scope}
+	if ref != historyWorking {
+		s.mu.Lock()
+		if s.historyScores == nil || len(s.historyScores) >= 4096 {
+			s.historyScores = map[string]historyScore{}
+		}
+		s.historyScores[key] = score
+		s.mu.Unlock()
+	}
+	return score, true
 }
 
 func (s *server) comparePlanHistory(w http.ResponseWriter, r *http.Request, p *db.PlanRow) {

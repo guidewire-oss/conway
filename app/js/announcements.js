@@ -120,6 +120,7 @@ export function safeAnnouncementAction(action) {
     (action.target === 'plan-init-sample' && action.route === '?view=plan&planView=setup') ||
     (action.target === 'view-timeline' && (action.route === '?view=plan&planView=timeline' || action.route === '?view=plan&planView=timeline&lens=pod')) ||
     (action.target === 'view-execution' && action.route === '?view=plan&planView=execution') ||
+    (action.target === 'plan-view-network' && action.route === '?view=plan&planView=network') ||
     (action.target === 'plan-linked-sheets' && action.route === '?view=plan');
 }
 

@@ -117,7 +117,7 @@ var _ = Describe("the assistant tool server", func() {
 				Expect(t.Description).NotTo(BeEmpty(), t.Name)
 			}
 			Expect(names).To(ConsistOf("whoami", "list_plans", "get_plan", "get_schedule", "ask_plan",
-				"what_if", "list_history", "compare_history", "list_agreements", "compare_to_agreement"))
+				"what_if", "list_history", "compare_history", "list_agreements", "compare_to_agreement", "get_plan_score"))
 		})
 
 		It("takes no token argument on any tool", func() {
@@ -161,6 +161,38 @@ var _ = Describe("the assistant tool server", func() {
 			Expect(isErr).To(BeFalse())
 			Expect(text).To(MatchJSON(`{"initiatives":[{"name":"Beacon"}],"warnings":["w"]}`))
 			Expect(fake.requests()[0].Body).To(MatchJSON(`{}`), "an empty body schedules what is saved")
+		})
+
+		// specs/039-plan-score.md FR-019
+		It("reads the plan score with its reasons, and nothing else of the schedule", func() {
+			fake.json("POST /api/plan/p1/schedule",
+				`{"initiatives":[{"name":"Beacon"}],"score":{"value":42,"word":"At risk","teams":[{"team":"Atlas","reason":"60 weeks asked of 23.4 available."}]}}`)
+			text, isErr := call(session, "get_plan_score", map[string]any{"plan": "p1"})
+			Expect(isErr).To(BeFalse())
+			Expect(text).To(MatchJSON(`{"value":42,"word":"At risk","teams":[{"team":"Atlas","reason":"60 weeks asked of 23.4 available."}]}`))
+			Expect(fake.requests()[0].Body).To(MatchJSON(`{}`), "an empty body scores what is saved")
+			Expect(fake.requests()[0].Query).To(Equal("only=score"), "a large plan's schedule would exceed the answer size limit")
+		})
+
+		It("says so when this Conway does not compute a score", func() {
+			fake.json("POST /api/plan/p1/schedule", `{"initiatives":[]}`)
+			text, isErr := call(session, "get_plan_score", map[string]any{"plan": "p1"})
+			Expect(isErr).To(BeTrue())
+			Expect(text).To(ContainSubstring("This Conway does not compute a plan score yet; it needs a newer version."))
+		})
+
+		It("leaves the score's detail out of the schedule, where it has its own tool", func() {
+			fake.json("POST /api/plan/p1/schedule", `{"initiatives":[],"score":{"value":42}}`)
+			text, _ := call(session, "get_schedule", map[string]any{"plan": "p1"})
+			Expect(text).To(MatchJSON(`{"initiatives":[]}`))
+		})
+
+		It("passes a what-if's score movement through", func() {
+			fake.json("POST /api/plan/p1/simulate", `{"before":{},"after":{},"scoreMovement":{"summary":"Plan score 50 → 62 (+12)."}}`)
+			text, isErr := call(session, "what_if", map[string]any{"plan": "p1",
+				"levers": []any{map[string]any{"type": "addCapacity", "pod": "Atlas", "n": 1}}})
+			Expect(isErr).To(BeFalse())
+			Expect(text).To(ContainSubstring(`"summary":"Plan score 50 → 62 (+12)."`))
 		})
 
 		It("returns the grid when detail is asked for", func() {
@@ -260,6 +292,7 @@ var _ = Describe("the assistant tool server", func() {
 			call(session, "list_plans", nil)
 			call(session, "get_plan", map[string]any{"plan": "p1"})
 			call(session, "get_schedule", map[string]any{"plan": "p1"})
+			call(session, "get_plan_score", map[string]any{"plan": "p1"})
 			call(session, "ask_plan", map[string]any{"plan": "p1", "task": "review"})
 			call(session, "what_if", map[string]any{"plan": "p1", "levers": []any{map[string]any{"type": "defer", "initiative": "Beacon"}}})
 			call(session, "list_history", map[string]any{"plan": "p1"})
@@ -269,7 +302,7 @@ var _ = Describe("the assistant tool server", func() {
 
 			computes := []string{"/schedule", "/assistant", "/simulate", "/compare"}
 			got := fake.requests()
-			Expect(got).To(HaveLen(10))
+			Expect(got).To(HaveLen(11))
 			for _, r := range got {
 				if r.Method == http.MethodGet {
 					continue

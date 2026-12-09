@@ -56,6 +56,8 @@ type EditImpact struct {
 	MovedTeams int            `json:"movedTeams,omitempty"`
 	Commits    []CommitChange `json:"commits,omitempty"`
 	Summary    string         `json:"summary"`
+	// ScoreMovement is how the edit moves the plan score (spec 039).
+	ScoreMovement *ScoreMovement `json:"scoreMovement,omitempty"`
 }
 
 // CompareEdit reports the impact of an edit. edited names every initiative
@@ -161,6 +163,7 @@ func CompareEdit(before, after *Schedule, edited []string, pod string, requested
 		return impact.Commits[a].Initiative < impact.Commits[b].Initiative
 	})
 	impact.Summary = impact.summarise()
+	impact.ScoreMovement = CompareScores(before.Score, after.Score)
 	return impact
 }
 

@@ -17,6 +17,26 @@
 
 // The definitions. Keys are stable ids — views call term('rho') etc.
 export const TERMS = {
+  'plan-score': {
+    label: 'Plan score',
+    tip: 'How deliverable this plan is, from 0 to 100: delivery on time (40), work within team capacity (30), freedom from dependency problems (15) and how completely the plan is specified (15). It describes this plan over time; it is not for comparing plans.',
+  },
+  'score-delivery': {
+    label: 'Delivery',
+    tip: 'The share of total initiative weight (cost of delay, tier and priority) earned as credit for committing on time. On time means by the target date, or by the end of the period when there is none. A late initiative keeps part of its credit until it is a full period late.',
+  },
+  'score-capacity': {
+    label: 'Capacity',
+    tip: 'The share of all the work asked for that falls on a team with room for it in this period.',
+  },
+  'score-flow': {
+    label: 'Flow',
+    tip: 'The share of total initiative weight (cost of delay, tier and priority) held by initiatives with no dependency cycle and no dependency on a team that is not part of the initiative.',
+  },
+  'score-certainty': {
+    label: 'Certainty',
+    tip: 'How completely the plan is specified: the share of team work that has an estimate, and the share of initiatives that have a target date.',
+  },
   rho: {
     label: 'Load ρ',
     tip: 'How busy this team is against its capacity: work in progress divided by what it can handle at once. At 1.0 the queue is full and delay grows sharply; above 1 it never catches up on its own.',
