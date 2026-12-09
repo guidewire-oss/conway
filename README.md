@@ -201,12 +201,14 @@ problem, the decisions taken and the alternatives rejected, and stays alive as
 the code evolves. Start with
 [specs/001-plan-execution-order.md](specs/001-plan-execution-order.md).
 
-## Status — v0.2.0
+## Status — v0.3.0
 
-The second public release. Since v0.1.0 the plan can be edited directly on the
-timeline with a preview of what each change moves, plans keep their history
-and any two points can be compared, forecasts are recorded and checked against
-later outcomes, and teams have weekly execution reviews and ready-work queues.
+The third public release. Since v0.2.0 you can create read-only access tokens
+for your own account, and `conway-mcp` lets an AI assistant such as Claude Code
+read your plans with one: schedules, what-if questions, history and agreement
+comparisons, with nothing it can change. An install script picks the build for
+your machine and registers it; see
+[docs/ASSISTANT-TOOLS.md](docs/ASSISTANT-TOOLS.md).
 Expect: the planning engine and its views to work end to end on imported orgs;
 the Jira mining to want a well-kept board (it degrades honestly and tells you
 what it could not use); and the game to be played with a facilitator. See the
