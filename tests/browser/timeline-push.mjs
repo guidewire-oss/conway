@@ -188,6 +188,30 @@ try {
   // Undo once more: the harness checks the placement is what was saved.
   await page.locator('#tl-undo').click();
   await page.waitForFunction(() => document.querySelector('#tl-main .tl-bar[data-initiative="Search relevance"]')?.dataset.placed === '2');
+  // The initiative editor fits a short window and a phone: its actions stay on
+  // screen and every field can be scrolled to inside the dialog. Nothing is saved.
+  for (const [width, height] of [[1024, 560], [390, 760]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto(`${base}?view=plan&plan=${plan}&planView=order`);
+    await page.locator('.ord-edit').last().click();
+    const dialog = page.locator('#init-edit-dialog');
+    await dialog.waitFor();
+    for (const id of ['ie-save', 'ie-cancel']) {
+      const b = await page.locator(`#${id}`).boundingBox();
+      assert.ok(b.y >= 0 && b.y + b.height <= height && b.x >= 0 && b.x + b.width <= width, `${id} is on screen at ${width}x${height}`);
+    }
+    for (const id of ['ie-priority', 'ie-after', 'ie-progress', 'ie-inflight', 'ie-date-locked']) {
+      await page.locator(`#${id}`).scrollIntoViewIfNeeded();
+      const b = await page.locator(`#${id}`).boundingBox();
+      const body = await dialog.locator('[data-edit-body]').boundingBox();
+      assert.ok(b.y >= body.y - 1 && b.y + b.height <= body.y + body.height + 1, `${id} can be scrolled into the dialog at ${width}x${height}`);
+      assert.ok(b.x >= 0 && b.x + b.width <= width, `${id} is not cut off sideways at ${width}x${height}`);
+    }
+    const box = await page.locator('#ie-inflight').boundingBox();
+    assert.ok(box.width <= 24, 'the in-flight control is a checkbox, not a stretched bar');
+    await page.locator('#ie-cancel').click();
+    await dialog.waitFor({ state: 'detached' }).catch(() => dialog.waitFor({ state: 'hidden' }));
+  }
   assert.deepEqual(errors, []);
 } catch (error) {
   await page.screenshot({ path: join(artifacts, 'conway-timeline-push-failure.png'), fullPage: true }).catch(() => {});

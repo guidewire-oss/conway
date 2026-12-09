@@ -606,45 +606,42 @@ export function orderHeaderHTML(sched, opts = {}) {
 export function initiativeEditDialogHTML(it) {
   if (!it) return '';
   const v = (x) => (x === null || x === undefined ? '' : String(x));
+  const field = (id, label, input, hint = '', cols = 'col-12 col-md-6') => `<div class="${cols}">
+          <label class="form-label small mb-1" for="${id}">${label}</label>
+          ${input}${hint ? `<div class="form-text small mt-1">${hint}</div>` : ''}
+        </div>`;
+  const check = (id, label, on) => `<div class="form-check">
+            <input class="form-check-input" id="${id}" type="checkbox" ${on ? 'checked' : ''}>
+            <label class="form-check-label small" for="${id}">${label}</label>
+          </div>`;
   return `<div class="ord-sched" id="init-edit-dialog" role="dialog" aria-modal="true"
     aria-label="Edit initiative sequencing attributes" hidden>
-    <div class="ord-sched-box">
-      <b>Edit “${esc(it.name)}”</b>
-      <p class="hint">Sequencing attributes — the same fields an uploaded sheet can carry. Dates are YYYY-MM-DD inside the period.</p>
-      <div class="sched-grid">
-        <label class="hint sched-f">priority (1 = highest, blank = unranked)
-          <span class="sched-row"><input class="form-control" id="ie-priority" type="number" min="1" step="1" value="${v(it.statedPriority)}"
-            placeholder="unranked"></span></label>
-        <label class="hint sched-f">target date
-          <span class="sched-row"><input class="form-control" id="ie-target" type="date" value="${esc(it.targetDate || '')}"></span></label>
-        <label class="hint sched-f">tier (1 contractual .. 4 aspirational)
-          <span class="sched-row"><input class="form-control" id="ie-tier" type="number" min="1" max="4" step="1" value="${v(it.tier)}"
-            placeholder="unscored"></span></label>
-        <label class="hint sched-f">cost of delay / week (1-10, ratios are what count)
-          <span class="sched-row"><input class="form-control" id="ie-cod" type="number" min="0" max="10" step="0.5" value="${v(it.costOfDelayPerWeek)}"
-            placeholder="1"></span></label>
-        <label class="hint sched-f">earliest start
-          <span class="sched-row"><input class="form-control" id="ie-earliest" type="date" value="${esc(it.earliestStart || '')}"></span></label>
-        <label class="hint sched-f">full-kit readiness % (blank = 100)
-          <span class="sched-row"><input class="form-control" id="ie-kit" type="number" min="0" max="100" step="1" value="${it.kitPct !== undefined && it.kitPct !== null ? Math.round(it.kitPct * 100) : ''}"
-            placeholder="100"></span></label>
-        <label class="hint sched-f">after initiatives (comma-separated, quotes for commas in names)
-          <span class="sched-row"><input class="form-control" id="ie-after" value="${esc((it.afterInitiatives || []).map(quoteName).join(', '))}"
-            placeholder="none"></span></label>
-        <label class="hint sched-f">progress % (already done)
-          <span class="sched-row"><input class="form-control" id="ie-progress" type="number" min="0" max="100" step="1" value="${it.progressPct ? Math.round(it.progressPct * 100) : ''}"
-            placeholder="0"></span></label>
-        <label class="hint sched-f">in flight (carryover already running)
-          <span class="sched-row"><input class="form-check-input" id="ie-inflight" type="checkbox" ${it.inFlight ? 'checked' : ''}></span></label>
+    <div class="ord-sched-box ord-edit-box d-flex flex-column p-0">
+      <div class="px-4 pt-4 pb-2">
+        <b class="text-break">Edit “${esc(it.name)}”</b>
+        <p class="hint mb-0">Sequencing attributes — the same fields an uploaded sheet can carry. Dates are YYYY-MM-DD inside the period.</p>
       </div>
-      <div class="sched-row" style="gap:14px; margin-top:6px">
-        <label class="hint"><input class="form-check-input" type="checkbox" id="ie-priority-locked" ${it.priorityLocked ? 'checked' : ''}> Pin priority (keep the stated rank)</label>
-        <label class="hint"><input class="form-check-input" type="checkbox" id="ie-date-locked" ${it.dateLocked ? 'checked' : ''}> Lock start (hold the requested start date)</label>
+      <div class="ord-edit-body px-4 py-2 overflow-auto flex-grow-1" data-edit-body>
+        <div class="row g-3">
+        ${field('ie-priority', 'Priority', `<input class="form-control" id="ie-priority" type="number" min="1" step="1" value="${v(it.statedPriority)}" placeholder="unranked">`, '1 is highest; blank is unranked.')}
+        ${field('ie-target', 'Target date', `<input class="form-control" id="ie-target" type="date" value="${esc(it.targetDate || '')}">`)}
+        ${field('ie-tier', 'Tier', `<input class="form-control" id="ie-tier" type="number" min="1" max="4" step="1" value="${v(it.tier)}" placeholder="unscored">`, '1 contractual to 4 aspirational.')}
+        ${field('ie-cod', 'Cost of delay per week', `<input class="form-control" id="ie-cod" type="number" min="0" max="10" step="0.5" value="${v(it.costOfDelayPerWeek)}" placeholder="1">`, '1 to 10; the ratios between initiatives are what count.')}
+        ${field('ie-earliest', 'Earliest start', `<input class="form-control" id="ie-earliest" type="date" value="${esc(it.earliestStart || '')}">`)}
+        ${field('ie-kit', 'Full-kit readiness %', `<input class="form-control" id="ie-kit" type="number" min="0" max="100" step="1" value="${it.kitPct !== undefined && it.kitPct !== null ? Math.round(it.kitPct * 100) : ''}" placeholder="100">`, 'Blank means 100.')}
+        ${field('ie-after', 'After initiatives', `<input class="form-control" id="ie-after" value="${esc((it.afterInitiatives || []).map(quoteName).join(', '))}" placeholder="none">`, 'Comma-separated. Put a name that contains a comma in double quotes.', 'col-12')}
+        ${field('ie-progress', 'Progress %', `<input class="form-control" id="ie-progress" type="number" min="0" max="100" step="1" value="${it.progressPct ? Math.round(it.progressPct * 100) : ''}" placeholder="0">`, 'How much is already done. Counts only when the initiative is in flight.')}
+        <div class="col-12 d-flex flex-column gap-2">
+          ${check('ie-inflight', 'In flight: carryover that was already running when the period starts', it.inFlight)}
+          ${check('ie-priority-locked', 'Pin priority: keep the stated rank', it.priorityLocked)}
+          ${check('ie-date-locked', 'Lock start: hold the requested start date', it.dateLocked)}
+        </div>
+        </div>
       </div>
-      <span id="ie-error" class="login-err"></span>
-      <div class="sched-row" style="gap:8px; margin-top:8px">
+      <div class="px-4 py-3 border-top d-flex flex-wrap align-items-center gap-2" data-edit-actions>
         <button type="button" class="btn btn-primary" id="ie-save">Save</button>
         <button class="btn btn-secondary" type="button" id="ie-cancel">Cancel</button>
+        <span id="ie-error" class="login-err" role="alert"></span>
       </div>
     </div>
   </div>`;
