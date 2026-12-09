@@ -19,7 +19,7 @@ it a question; nothing is sent to a provider by the Conway server.
 
 ## What it can and cannot do
 
-It offers fifteen tools. All read or compute; none saves. Eleven answer about your plans and four about Conway itself.
+It offers fifteen tools. All read or compute; none saves. Ten answer about your plans, one about your token, and four about Conway itself.
 
 | Tool | Answers |
 |------|---------|

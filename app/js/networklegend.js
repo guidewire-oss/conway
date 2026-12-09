@@ -5,7 +5,7 @@ import { term } from './terms.js';
 
 export function networkLegendHTML(mode) {
   const showing = mode === 'after' ? 'with levers' : 'current inputs';
-  return `<p class="hint">Flow runs left to right · Node number and size${term('network-node')} · Ring colour${term('network-ring')} · showing <b>${showing}</b></p>`;
+  return `<p class="hint">Node number and size${term('network-node')} · Ring colour${term('network-ring')} · showing <b>${showing}</b></p>`;
 }
 
 export function loadTableHeadHTML() {
@@ -19,5 +19,5 @@ export function loadTableHeadHTML() {
 }
 
 export function loadColoursHTML() {
-  return `<p class="hint">Load ρ${term('rho')}: red at 1 or more · amber from 0.85 · green below${term('load-colours')}</p>`;
+  return `<p class="hint">Load ρ${term('rho')} · Load colours${term('load-colours')}</p>`;
 }

@@ -200,7 +200,7 @@ var _ = Describe("API access tokens", Label("database"), func() {
 			h := func(http.ResponseWriter, *http.Request, auth.Claims) { ran = true }
 			rec := call(h, "GET", "/api/game/new", token, "")
 			Expect(rec.Code).To(Equal(403))
-			Expect(rec.Body.String()).To(ContainSubstring("access tokens can read plans and Conway's guide only"))
+			Expect(rec.Body.String()).To(ContainSubstring("access tokens can read their identity, plans, and Conway's guide and glossary only"))
 			Expect(ran).To(BeFalse())
 			rec = planCall("GET", "/sites", token, "")
 			Expect(rec.Code).To(Equal(403))

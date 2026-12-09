@@ -98,7 +98,7 @@ func (s *server) apiTokenClaims(token string, r *http.Request) (auth.Claims, int
 			return none, http.StatusForbidden, "access tokens are managed from a browser session, not with an access token"
 		}
 		if (r.Method == http.MethodGet || r.Method == http.MethodHead) && !apiTokenSeedsOnRead.MatchString(r.URL.Path) {
-			return none, http.StatusForbidden, "access tokens can read plans and Conway's guide only: this part of Conway needs a browser session"
+			return none, http.StatusForbidden, "access tokens can read their identity, plans, and Conway's guide and glossary only: this part of Conway needs a browser session"
 		}
 		return none, http.StatusForbidden, "access tokens are read-only: this request would change saved data"
 	}

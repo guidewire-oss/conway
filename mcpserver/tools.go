@@ -12,11 +12,11 @@ import (
 )
 
 const serverInstructions = "Read-only access to the caller's Conway plans. Conway schedules initiatives across teams against capacity. " +
-	"Start with list_plans to get a plan id; every other tool takes that id as `plan`. " +
+	"For a question about a plan, start with list_plans to get a plan id; the plan tools take that id as `plan`. " +
 	"Nothing here can change a plan: what_if and the comparisons compute and discard. " +
-	"Conway also explains itself: about_conway says what it is for and lists its guide, define_term gives the meaning of any term, " +
-	"field or number in a result and how it is derived, and search_guide and read_guide read the user guide. " +
-	"Look a term up with define_term before explaining it, and prefer a result's own stated reason to your own inference. " +
+	"Conway also explains itself: about_conway says what it is for and lists its guide, define_term gives the meaning of a term " +
+	"or a result field when the glossary covers it, with how it is derived where that is recorded, and search_guide and read_guide read the user guide. " +
+	"Look a term up with define_term before explaining it; when it offers only the closest terms, say the glossary has no entry rather than using one of them. Prefer a result's own stated reason to your own inference. " +
 	"When a tool returns an error, tell the person what it says; it names the fix."
 
 type termArgs struct {

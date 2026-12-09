@@ -15,13 +15,13 @@ the new view its own entry. One source of words removes disagreement between
 the page and the assistant; it does not make the words correct.
 
 Related: a refusal from Conway reaches the assistant only if it is short. The
-tool server drops a reason over 500 characters as "not a reason"
-(`mcpserver/conway.go`, `refusal`), so a route that lists every guide section
-in its 404 would have reached the assistant as a bare "not found". Offer the
-closest few names, not the whole list.
+tool server does not repeat a reason over 500 bytes (`mcpserver/conway.go`,
+`refusal` and `knowledgeNotFound`), so a route that lists every guide section
+in its 404 would have had that list discarded and replaced by a generic
+not-found message. Offer the closest few names, not the whole list.
 
 Provenance: observed 2026-12-09 via an end-to-end run of `conway-mcp` over
 stdio against a local Conway built from `feat/assistant-knowledge`:
 `define_term {"term":"rho"}` returned the work-in-progress wording for the
-Dependencies view. Entry: `app/js/glossary.js`, `rho`. The 500-character limit:
+Dependencies view. Entry: `app/js/glossary.js`, `rho`. The 500-byte limit:
 `mcpserver/conway.go`, `func (c *conway) refusal`.

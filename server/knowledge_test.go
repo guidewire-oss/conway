@@ -16,7 +16,7 @@ import (
 	"conway/server/auth"
 )
 
-// specs/040-assistant-knowledge.md:216: Conway serves its own purpose, glossary
+// specs/040-assistant-knowledge.md:261: Conway serves its own purpose, glossary
 // and guide, so an assistant describes the version that is actually deployed.
 var _ = Describe("Conway's knowledge routes", func() {
 	var s *server

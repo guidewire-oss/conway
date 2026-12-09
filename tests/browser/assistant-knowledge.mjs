@@ -40,7 +40,7 @@ try {
   await page.locator('#signin-form button[type=submit]').click();
   await page.locator('#announcements-overlay').waitFor({ state: 'visible' });
   await readAllUpdates(page);
-  await chooseUpdate(page, 'Ask what any number in Conway means');
+  await chooseUpdate(page, 'Read the Dependencies diagram with help beside it');
   await page.locator('[data-announcement-action="assistant-knowledge-v1"]').click();
   await page.locator('#plan-view-network[aria-pressed=true]').waitFor();
   await page.locator('#plan-svg circle').first().waitFor();
@@ -100,7 +100,7 @@ try {
   // The token still reaches nothing else, and says why (AC 4.3).
   const outside = await read('/api/game/new', token);
   assert.equal(outside.status, 403);
-  assert.match(outside.text, /access tokens can read plans and Conway's guide only/);
+  assert.match(outside.text, /access tokens can read their identity, plans, and Conway's guide and glossary only/);
   const noToken = await fetch(`${base}/api/knowledge`);
   assert.equal(noToken.status, 401, 'the guide routes still need a sign-in or a token');
 

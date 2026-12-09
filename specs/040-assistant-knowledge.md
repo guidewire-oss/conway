@@ -340,8 +340,9 @@ FR-010 to FR-012 (a reason on every result).
 - One increment: rejected, a manager asking what a mark on the diagram means
   would wait on a change to every engine result.
 
-**Consequences:** After the first increment the assistant can define a term
-and explain how a value is derived, but a schedule result that has no reason
+**Consequences:** After the first increment the assistant can define a term,
+and explain how a value is derived for the Dependencies diagram and plan
+score terms, but a schedule result that has no reason
 today (open question Q2) still has none. Fields without an entry are answered
 with the closest known terms, and a term such as the buffered finish is
 defined without its derivation until then.

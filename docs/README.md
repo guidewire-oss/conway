@@ -39,7 +39,7 @@ contents first, then closes the embedded guide on a subsequent press.
 | Read plans from a script or your own assistant | [Access tokens](../app/docs.html#api-tokens) |
 | Ask an AI assistant questions about a plan | [Assistant tool server](ASSISTANT-TOOLS.md) |
 | Read the Dependencies diagram: numbers, circle sizes, ring colours | [Reading the Dependencies diagram](../app/docs.html#network-reading) |
-| Let an AI assistant explain Conway's terms and results | [Assistant tool server](ASSISTANT-TOOLS.md); [spec 040](../specs/040-assistant-knowledge.md) |
+| Let an AI assistant explain Conway's terms | [Assistant tool server](ASSISTANT-TOOLS.md); [spec 040](../specs/040-assistant-knowledge.md) |
 | Understand the plan score and what moves it | [In-app guide, "Plan score"](../app/docs.html#plan-score); [spec 039](../specs/039-plan-score.md) |
 | Prepare and release a team's next work | [Next work and release decisions](../app/docs.html#next-work) |
 | Connect Jira evidence to initiatives | [Execution review](../app/docs.html#execution) |

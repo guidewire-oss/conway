@@ -32,5 +32,5 @@ test('the colour key explains load and its colours from the glossary', () => {
   const html = loadColoursHTML();
   assert.ok(html.includes(tipOf('rho')));
   assert.ok(html.includes(tipOf('load-colours')));
-  assert.ok(html.includes('red at 1 or more'));
+  assert.ok(!/0\.85|1 or more/.test(html.replace(/(data-bs-title|title)="[^"]*"/g, '')), 'the thresholds are written once, in the glossary');
 });

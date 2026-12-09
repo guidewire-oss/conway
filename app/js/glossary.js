@@ -27,7 +27,7 @@ export default {
     },
     "score-certainty": {
       "label": "Certainty",
-      "tip": "How completely the plan is specified: the share of team work that has an estimate, and the share of initiatives that have a target date.",
+      "tip": "How completely the plan is specified: the average of the share of team work that has an estimate and the share of total initiative weight that has a target date.",
       "guide": "plan-score"
     },
     "rho": {
@@ -200,8 +200,8 @@ export default {
     },
     "network-node": {
       "label": "Team node",
-      "tip": "One circle per team with work in the plan. The number inside is the weeks of work asked of that team, and a larger circle means more weeks. Arrows point at the team that is waiting.",
-      "derived": "Number: the team’s demand in weeks, rounded to a whole number. Radius: 8 + 16 × √(team weeks ÷ the largest team’s weeks), so the busiest team is the largest circle.",
+      "tip": "One circle per team that an initiative needs: a team with work on an initiative's path, or a team that work waits on. The number inside is the weeks of work asked of that team, and a larger circle means more weeks. Arrows point at the team that is waiting.",
+      "derived": "Number: the team’s estimated weeks on the initiatives it is on the path for, rounded to a whole number. Radius: 8 + 16 × √(team weeks ÷ the largest team’s weeks), so the busiest team is the largest circle.",
       "guide": "network-reading",
       "aliases": [
         "node",
@@ -228,7 +228,7 @@ export default {
     },
     "load-colours": {
       "label": "Load colours",
-      "tip": "In the table under the network, a team’s load is red at 1 or more (asked for more than it can do), amber from 0.85, and green below that.",
+      "tip": "In the table under the network, a team’s load is red at 1 or more (asked for as much as or more than it can do), amber from 0.85, and green below that.",
       "derived": "Red when load ≥ 1, amber when load ≥ 0.85, green otherwise. A team with demand and no capacity shows ∞.",
       "guide": "network-reading",
       "aliases": [
@@ -238,8 +238,8 @@ export default {
     },
     "demand-weeks": {
       "label": "Weeks asked",
-      "tip": "The weeks of work the plan asks of a team: the sum of the estimates of every piece of work assigned to it, across all initiatives.",
-      "derived": "Sum of the team’s estimated weeks across the plan’s initiatives. Work with no estimate adds nothing.",
+      "tip": "The weeks of work the plan asks of a team: the sum of its estimates on every initiative it is on the path for.",
+      "derived": "Sum of the team’s estimated weeks on the initiatives it is on the path for. Work with no estimate adds nothing.",
       "guide": "network-reading",
       "aliases": [
         "demand",

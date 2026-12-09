@@ -94,8 +94,8 @@ test('the Dependencies diagram and its load columns are defined, with how each i
     assert.ok(TERMS[id].derived?.length > 20, `${id} says how it is derived`);
     assert.equal(TERMS[id].guide, 'network-reading');
   }
-  assert.match(TERMS['network-ring'].derived, /0\.3/);
-  assert.match(TERMS['network-ring'].derived, /0\.95/);
+  assert.match(TERMS['network-ring'].derived, /green at load 0\.3 or below/);
+  assert.match(TERMS['network-ring'].derived, /red at load 0\.95 or above/);
   assert.match(TERMS['capacity-weeks'].derived, /tracks × weeks in the period × \(1 − capacity loss\)/);
   assert.deepEqual(TERMS.rho.fields, ['rho']);
 });
