@@ -38,10 +38,10 @@ Settings, from the environment:
   CONWAY_URL    your Conway address, for example https://conway.example.com
   CONWAY_TOKEN  an access token: in Conway, the menu beside your name, API tokens
 
-Register it with Claude Code:
-  claude mcp add conway -e CONWAY_URL=<address> -e CONWAY_TOKEN=<token> -- /path/to/conway-mcp
+To register it with Claude Code, use Conway's install script, which tests
+the settings first and keeps the token out of every command line:
+  https://github.com/guidewire-oss/conway/blob/main/docs/ASSISTANT-TOOLS.md
 
-Guide: docs/ASSISTANT-TOOLS.md
 `
 
 func main() {

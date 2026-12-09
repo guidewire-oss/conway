@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install conway-mcp, the assistant tool server, and register it with Claude Code.
 #
-#   scripts/install-mcp.sh [--version v0.3.0] [--dir ~/.local/bin] [--name conway] [--no-claude]
+#   scripts/install-mcp.sh [--version v1.2.3] [--dir ~/.local/bin] [--name conway] [--scope user] [--no-claude]
 #
 # It works out this machine's operating system and processor, downloads the
 # matching archive from the Conway release, checks it against the release's
@@ -20,6 +20,7 @@ repo="guidewire-oss/conway"
 version=""
 dir="${HOME}/.local/bin"
 name="conway"
+scope="user"
 register=1
 
 # Every stop says whether anything was installed (specs/038-assistant-tool-server.md:131).
@@ -40,11 +41,13 @@ usage() {
   cat <<'USAGE'
 Install conway-mcp, the assistant tool server, and register it with Claude Code.
 
-  install-mcp.sh [--version v1.2.3] [--dir ~/.local/bin] [--name conway] [--no-claude]
+  install-mcp.sh [--version v1.2.3] [--dir ~/.local/bin] [--name conway] [--scope user] [--no-claude]
 
   --version    the Conway release to install from; the latest if not given
   --dir        the folder to put conway-mcp in
   --name       the name to register in Claude Code
+  --scope      where Claude Code keeps it: user (every project of yours, the
+               default), local (the folder you run this in) or project
   --no-claude  install only; print the command to register it yourself
 
 It picks the build for this machine's operating system and processor, checks
@@ -59,11 +62,24 @@ while [ $# -gt 0 ]; do
     --version) [ $# -ge 2 ] || fail "--version needs a value, such as v1.2.3."; version="$2"; shift 2 ;;
     --dir) [ $# -ge 2 ] || fail "--dir needs a folder."; dir="$2"; shift 2 ;;
     --name) [ $# -ge 2 ] || fail "--name needs a value."; name="$2"; shift 2 ;;
+    --scope) [ $# -ge 2 ] || fail "--scope needs a value: user, local or project."; scope="$2"; shift 2 ;;
     --no-claude) register=0; shift ;;
     -h|--help) usage; exit 0 ;;
     *) fail "'$1' is not an option. Run with --help to see them." ;;
   esac
 done
+
+case "$scope" in
+  user|local|project) ;;
+  *) fail "--scope is '$scope'; it must be user (every project of yours), local (this folder only) or project." ;;
+esac
+# These values are written into a JSON definition. A line break or other
+# control character in one would make it something else than was typed.
+no_controls() { # no_controls <what> <value>
+  case "$2" in *[[:cntrl:]]*) fail "$1 contains a line break or other control character. Remove it and run again." ;; esac
+}
+no_controls "--dir" "$dir"
+no_controls "--name" "$name"
 
 command -v curl >/dev/null 2>&1 || fail "curl is needed to download conway-mcp, and it was not found."
 command -v tar >/dev/null 2>&1 || fail "tar is needed to unpack conway-mcp, and it was not found."
@@ -129,21 +145,40 @@ fi
 [ "$got" = "$want" ] || fail "the download does not match the release's checksum (expected $want, got $got). Try again, and report it if it repeats."
 
 tar -C "$work" -xzf "$work/$archive" conway-mcp || fail "$archive could not be unpacked."
+# Run it before installing it: an archive for another machine unpacks fine
+# and only fails when started.
+reported="$("$work/conway-mcp" --version 2>/dev/null)" \
+  || fail "the downloaded conway-mcp ($os/$arch) does not run on this machine. If the operating system or processor was worked out wrongly, set CONWAY_MCP_OS or CONWAY_MCP_ARCH and run again."
 mkdir -p "$dir" || fail "the folder $dir could not be created. Choose another with --dir."
 install -m 0755 "$work/conway-mcp" "$dir/conway-mcp" 2>/dev/null \
   || { cp "$work/conway-mcp" "$dir/conway-mcp" && chmod 0755 "$dir/conway-mcp"; } \
   || fail "conway-mcp could not be written to $dir. Choose another folder with --dir."
 bin="$(cd "$dir" && pwd)/conway-mcp"
 installed="$bin"
-say "Installed $("$bin" --version) at $bin"
+say "Installed $reported at $bin"
 
 # --- register with Claude Code ----------------------------------------------
+# The definition goes to Claude Code on standard input, so the token is in no
+# process's arguments.
+json_string() { # quote one value as JSON
+  local v="$1"
+  v="${v//\\/\\\\}"
+  v="${v//\"/\\\"}"
+  printf '"%s"' "$v"
+}
+
+# The way to register by hand keeps the same promise as this script: the
+# token goes to Claude Code on standard input, from a file, and is never part
+# of a command.
 manual() {
   say ""
-  say "To register it with Claude Code yourself:"
-  # Quoted for the shell, so a folder with spaces can be pasted as it is.
-  printf '  claude mcp add %q -e CONWAY_URL=<your Conway address> -e CONWAY_TOKEN=<token> -- %q\n' "$name" "$bin"
+  say "To register it with Claude Code yourself, from an ordinary terminal:"
+  say "  1. Put this in a file only you can read, with your Conway address and token in place of the two capitalised values:"
+  say "       {\"type\":\"stdio\",\"command\":$(json_string "$bin"),\"args\":[],\"env\":{\"CONWAY_URL\":\"YOUR_CONWAY_ADDRESS\",\"CONWAY_TOKEN\":\"YOUR_TOKEN\"}}"
+  printf '  2. Run:  claude mcp add-json --scope %s %q - < that-file\n' "$scope" "$name"
+  say "  3. Delete the file once that has worked."
   say "Create the token in Conway: the menu beside your name, API tokens."
+  say "Or run this script again once Claude Code is installed; it does the same for you."
 }
 
 if [ "$register" -eq 0 ]; then
@@ -180,29 +215,23 @@ token="${CONWAY_TOKEN:-}"
 [ -n "$url" ] || fail "No Conway address was given, so nothing was registered."
 [ -n "$token" ] || ask token "Access token (Conway: the menu beside your name, API tokens; input is hidden)" secret
 [ -n "$token" ] || fail "No access token was given, so nothing was registered."
+no_controls "The Conway address" "$url"
+no_controls "The access token" "$token"
 
 say "Testing the address and token"
 if ! CONWAY_URL="$url" CONWAY_TOKEN="$token" "$bin" --check; then
   fail "The check above failed, so nothing was registered. Fix what it names and run this again."
 fi
 
-# The definition goes to Claude Code on standard input, so the token is in no
-# process's arguments.
-json_string() { # quote one value as JSON
-  local v="$1"
-  v="${v//\\/\\\\}"
-  v="${v//\"/\\\"}"
-  printf '"%s"' "$v"
-}
 definition="{\"type\":\"stdio\",\"command\":$(json_string "$bin"),\"args\":[],\"env\":{\"CONWAY_URL\":$(json_string "$url"),\"CONWAY_TOKEN\":$(json_string "$token")}}"
-add() { printf '%s' "$definition" | "$claude_cmd" mcp add-json "$name" - 2>&1; }
+add() { printf '%s' "$definition" | "$claude_cmd" mcp add-json --scope "$scope" "$name" - 2>&1; }
 
 # Add first and replace only when Claude Code says the name is taken: a
 # failure for any other reason then leaves an earlier registration alone.
 if ! out="$(add)"; then
   case "$out" in
     *"already exists"*)
-      "$claude_cmd" mcp remove "$name" >/dev/null 2>&1 \
+      "$claude_cmd" mcp remove --scope "$scope" "$name" >/dev/null 2>&1 \
         || fail "Claude Code already has a server named '$name' and would not remove it: ${out//$token/[redacted]}. It is unchanged. Choose another name with --name."
       out="$(add)" \
         || fail "Claude Code removed the earlier '$name' and then refused the new one: ${out//$token/[redacted]}. Nothing is registered now; run this again."
@@ -214,10 +243,12 @@ if ! out="$(add)"; then
       ;;
     *)
       # Claude Code's message may repeat what it was given; the token must not reach the screen.
-      fail "Claude Code refused the registration: ${out//$token/[redacted]}. An earlier registration, if there was one, is unchanged."
+      # An older Claude Code cannot read a definition from standard input, and
+      # says so in its own words, so the hint is given with every other refusal.
+      fail "Claude Code refused the registration: ${out//$token/[redacted]}. An earlier registration, if there was one, is unchanged. If your Claude Code is not recent, update it and run this again: it must be able to read a server definition from standard input."
       ;;
   esac
 fi
-say "Registered '$name' with Claude Code."
+say "Registered '$name' with Claude Code ($scope scope)."
 say "Start a new Claude Code session, run /mcp to see it connected, then ask: List my Conway plans."
 say "The token expires; when Conway refuses it, create a new one and run this script again."

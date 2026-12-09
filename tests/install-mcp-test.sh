@@ -53,7 +53,7 @@ cat >"$work/bin/claude" <<SH
 printf '%s\n' "\$*" >>"$work/claude.log"
 case "\$2" in
   add-json)
-    if [ -e "$work/registered" ]; then echo "MCP server \$3 already exists in local config"; exit 1; fi
+    if [ -e "$work/registered" ]; then echo "MCP server conway already exists in user config"; exit 1; fi
     cat >"$work/claude.stdin"; touch "$work/registered" ;;
   remove) rm -f "$work/registered" ;;
 esac
@@ -76,7 +76,7 @@ run "$work/1.log" "$with_claude" CONWAY_URL="$url" CONWAY_TOKEN="$token" bash "$
 expect "exits 0" "[ $rc -eq 0 ]"
 expect "the program is installed and runs" "[ \"\$('$work/home/.local/bin/conway-mcp' --version)\" = 'conway-mcp 9.9.9' ]"
 expect "the check named the token's owner" "grep -q 'as dana' '$work/1.log'"
-expect "Claude Code was asked to add it, reading the definition from standard input" "grep -qx 'mcp add-json conway -' '$work/claude.log'"
+expect "Claude Code was asked to add it, reading the definition from standard input" "grep -qx 'mcp add-json --scope user conway -' '$work/claude.log'"
 expect "the definition is JSON with the program and both settings" "python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if d[\"command\"]==sys.argv[2] and d[\"env\"]=={\"CONWAY_URL\":sys.argv[3],\"CONWAY_TOKEN\":sys.argv[4]} and d[\"type\"]==\"stdio\" else 1)' '$work/claude.stdin' '$work/home/.local/bin/conway-mcp' '$url' '$token'"
 expect "the token is in no argument given to Claude Code" "! grep -q '$token' '$work/claude.log'"
 expect "nothing is removed when the name is free" "! grep -q 'mcp remove' '$work/claude.log'"
@@ -87,7 +87,7 @@ echo "replaces an earlier registration of the same name"
 : >"$work/claude.log"
 run "$work/1b.log" "$with_claude" CONWAY_URL="$url" CONWAY_TOKEN="$token" bash "$installer" --version "$tag"
 expect "exits 0" "[ $rc -eq 0 ]"
-expect "it adds, is told the name is taken, removes, and adds again" "[ \"\$(tr '\n' ';' <'$work/claude.log')\" = 'mcp add-json conway -;mcp remove conway;mcp add-json conway -;' ]"
+expect "it adds, is told the name is taken, removes, and adds again" "[ \"\$(tr '\n' ';' <'$work/claude.log')\" = 'mcp add-json --scope user conway -;mcp remove --scope user conway;mcp add-json --scope user conway -;' ]"
 rm -f "$work/registered"
 
 echo "leaves an earlier registration alone when Claude Code fails for another reason"
@@ -117,7 +117,13 @@ expect "exits non-zero and names the way out" "[ $rc -ne 0 ] && grep -q 'from an
 
 echo "picks the archive by operating system and processor"
 run "$work/2.log" CONWAY_MCP_OS=Darwin CONWAY_MCP_ARCH=arm64 bash "$installer" --version "$tag" --dir "$work/mac" --no-claude
-expect "exits 0 up to running a foreign binary, or says which build it chose" "grep -q 'for darwin/arm64' '$work/2.log'"
+expect "chose the macOS arm64 build" "grep -q 'for darwin/arm64' '$work/2.log'"
+if [ "$me_os" = linux ]; then
+  echo "refuses to install a build that does not run on this machine"
+  expect "exits non-zero" "[ $rc -ne 0 ]"
+  expect "says it does not run here, how to correct the detection, and that nothing was installed" "grep -q 'does not run on this machine' '$work/2.log' && grep -q 'CONWAY_MCP_OS' '$work/2.log' && grep -q 'Nothing was installed' '$work/2.log'"
+  expect "nothing was installed" "[ ! -e '$work/mac/conway-mcp' ]"
+fi
 run "$work/2b.log" CONWAY_MCP_ARCH=aarch64 bash "$installer" --version "$tag" --dir "$work/arm" --no-claude
 expect "aarch64 means arm64" "grep -q \"for $me_os/arm64\" '$work/2b.log'"
 run "$work/2c.log" CONWAY_MCP_ARCH=x86_64 bash "$installer" --version "$tag" --dir "$work/amd" --no-claude
@@ -159,13 +165,28 @@ echo "without Claude Code it installs and prints the command"
 run "$work/7.log" CONWAY_URL="$url" CONWAY_TOKEN="$token" bash "$installer" --version "$tag" --dir "$work/no claude here"
 expect "exits 0" "[ $rc -eq 0 ]"
 expect "says it was not found" "grep -q 'was not found' '$work/7.log'"
-expect "prints a command whose path survives the space in it" "grep -q 'claude mcp add conway .* -- .*no\\\\ claude\\\\ here/conway-mcp' '$work/7.log'"
+expect "shows registration through standard input, with no token on a command line" "grep -q 'claude mcp add-json --scope user conway - < that-file' '$work/7.log' && ! grep -q 'CONWAY_TOKEN=' '$work/7.log'"
+expect "the definition it prints is JSON naming the installed program, space and all" "grep -o '{\"type\".*}' '$work/7.log' | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d[\"command\"].endswith(\"/no claude here/conway-mcp\") and d[\"env\"]=={\"CONWAY_URL\":\"YOUR_CONWAY_ADDRESS\",\"CONWAY_TOKEN\":\"YOUR_TOKEN\"} else 1)'"
 expect "the token is not printed" "! grep -q '$token' '$work/7.log'"
 
 echo "prints its help even when it has no file to read back"
 env -i PATH="$PATH" HOME="$work/home" bash -s -- --help <"$installer" >"$work/9.log" 2>&1
 rc=$?
 expect "exits 0 and lists the options" "[ $rc -eq 0 ] && grep -q -- '--no-claude' '$work/9.log' && grep -q -- '--version' '$work/9.log'"
+
+echo "refuses a value with a control character before building the definition"
+: >"$work/claude.log"
+run "$work/10.log" "$with_claude" CONWAY_URL="$url" CONWAY_TOKEN="$token" bash "$installer" --version "$tag" --dir "$work/bad"$'\n'"dir"
+expect "exits non-zero and names the value" "[ $rc -ne 0 ] && grep -q -- '--dir contains a line break' '$work/10.log' && grep -q 'Nothing was installed' '$work/10.log'"
+run "$work/10b.log" "$with_claude" CONWAY_URL="$url"$'\t' CONWAY_TOKEN="$token" bash "$installer" --version "$tag"
+expect "the address is checked too, and nothing is registered" "[ $rc -ne 0 ] && grep -q 'The Conway address contains' '$work/10b.log' && ! grep -q 'add-json' '$work/claude.log'"
+
+echo "registers in the scope asked for"
+rm -f "$work/registered"; : >"$work/claude.log"
+run "$work/11.log" "$with_claude" CONWAY_URL="$url" CONWAY_TOKEN="$token" bash "$installer" --version "$tag" --scope local
+expect "passes the scope on" "[ $rc -eq 0 ] && grep -qx 'mcp add-json --scope local conway -' '$work/claude.log'"
+run "$work/11b.log" bash "$installer" --version "$tag" --scope everywhere
+expect "refuses a scope Claude Code does not have" "[ $rc -ne 0 ] && grep -q \"must be user\" '$work/11b.log'"
 
 echo "refuses an option it does not know"
 run "$work/8.log" bash "$installer" --frobnicate

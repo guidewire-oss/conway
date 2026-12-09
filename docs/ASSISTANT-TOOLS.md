@@ -63,7 +63,8 @@ bash install-mcp.sh
 Read the script before you run it, as with any script from the internet. It
 takes `--version v1.2.3` to install a particular release (use the one your
 Conway runs), `--dir` for another folder, `--name` for another name in Claude
-Code, and `--no-claude` to install without registering. `CONWAY_URL` and
+Code, `--scope` for where Claude Code keeps it (`user`, the default, means every
+project of yours), and `--no-claude` to install without registering. `CONWAY_URL` and
 `CONWAY_TOKEN` in the environment answer its two questions. The token is
 typed hidden and is never a command-line argument, of the script or of
 anything it runs. If it stops, it says why and whether
@@ -105,11 +106,26 @@ The steps by hand, or for another assistant:
    | `CONWAY_URL` | Your Conway address, such as `https://conway.example.com` |
    | `CONWAY_TOKEN` | The token from step 2 |
 
-   For Claude Code:
+   For Claude Code, save this as `conway-mcp.json` with your values, in a
+   folder only you can read:
+
+   ```json
+   {"type":"stdio","command":"/path/to/conway-mcp","args":[],"env":{"CONWAY_URL":"https://conway.example.com","CONWAY_TOKEN":"<token>"}}
+   ```
+
+   Then, from an ordinary terminal (not from inside Claude Code):
 
    ```sh
-   claude mcp add conway -e CONWAY_URL=https://conway.example.com -e CONWAY_TOKEN=<token> -- /path/to/conway-mcp
+   claude mcp add-json --scope user conway - < conway-mcp.json && rm conway-mcp.json
    ```
+
+   The file is removed only when the registration worked, so a failure does
+   not cost you the token. `--scope user` registers it for you in every
+   project; without it Claude Code keeps it to the folder you ran this in.
+
+   Claude Code reads the entry from the file, so the token is never part of a
+   command. This needs a recent Claude Code; update it if `add-json` does not
+   accept `-`.
 
    Other assistants that support stdio tool servers take the same three
    things: the command, and the two environment variables.

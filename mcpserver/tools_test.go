@@ -430,7 +430,8 @@ var _ = Describe("the assistant tool server", func() {
 			Expect(code).To(Equal(0))
 			Expect(out).To(ContainSubstring("CONWAY_URL"))
 			Expect(out).To(ContainSubstring("CONWAY_TOKEN"))
-			Expect(out).To(ContainSubstring("claude mcp add"))
+			Expect(out).To(ContainSubstring("install script"))
+			Expect(out).To(ContainSubstring("https://github.com/guidewire-oss/conway/blob/main/docs/ASSISTANT-TOOLS.md"))
 			Expect(out).To(ContainSubstring("--check"))
 		})
 

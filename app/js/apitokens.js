@@ -112,6 +112,15 @@ async function create(ov) {
     status(ov, `Give the token a name of at most ${TOKEN_NAME_MAX} characters.`, true);
     return;
   }
+  // One creation at a time: a second press while the first is in flight could
+  // otherwise end by clearing the token the first one had just shown.
+  const button = ov.querySelector('#token-create');
+  if (button.disabled) return;
+  button.disabled = true;
+  try { await createOne(ov, mine, name); } finally { if (mine === opening) button.disabled = false; }
+}
+
+async function createOne(ov, mine, name) {
   let r;
   try {
     r = await authFetch('/api/tokens', {
@@ -122,6 +131,8 @@ async function create(ov) {
     // No answer is not a refusal: the token may have been created and its
     // value lost with the answer. Say so, and show the list so it can be seen.
     if (mine === opening) {
+      // An earlier token still on show is not the one this message is about.
+      ov.querySelector('#token-new').innerHTML = '';
       status(ov, 'Conway could not be reached, so it is not known whether the token was created. If it appears in the list below, revoke it and create another: its value cannot be shown again.', true);
       await refresh(ov);
     }
