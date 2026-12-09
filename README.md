@@ -203,8 +203,8 @@ the code evolves. Start with
 
 ## Status — v0.3.3
 
-The fourth public release. Since v0.3.0 every plan has a score from 0 to 100
-with a word beside it, a breakdown of what it is made of, and the movement
+The fourth public release. Since v0.3.0 a plan with estimated work has a score from
+0 to 100 with a word beside it, a breakdown of what it is made of, and the movement
 each change causes. The Dependencies diagram explains itself: help beside the
 legend and the load table says what a circle's number, size and ring colour
 mean. `conway-mcp` gains five tools, so an assistant can read a plan's score
