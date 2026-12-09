@@ -15,7 +15,8 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-const testToken = "cwy_test-token-that-must-never-be-echoed"
+// #nosec G101 -- a made-up value the specs look for in output, not a credential.
+const testToken = "cwy_test-token-that-must-never-be-echoed" //nolint:gosec // G101: made-up test value
 
 // seen is one request the stand-in Conway received.
 type seen struct {
@@ -51,7 +52,7 @@ func newFakeConway() *fakeConway {
 func (f *fakeConway) json(route, body string) {
 	f.answers[route] = func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		io.WriteString(w, body)
+		_, _ = io.WriteString(w, body)
 	}
 }
 
@@ -163,9 +164,10 @@ var _ = Describe("the assistant tool server", func() {
 		})
 
 		It("returns the grid when detail is asked for", func() {
-			fake.json("POST /api/plan/p1/schedule", `{"initiatives":[],"podWeeks":[1,2]}`)
+			fake.json("POST /api/plan/p1/schedule", `{"initiatives":[],"podWeeks":[1,2],"wipModels":[4]}`)
 			text, _ := call(session, "get_schedule", map[string]any{"plan": "p1", "detail": true})
-			Expect(text).To(MatchJSON(`{"initiatives":[],"podWeeks":[1,2]}`))
+			Expect(text).To(MatchJSON(`{"initiatives":[],"podWeeks":[1,2],"wipModels":[4]}`))
+			Expect(fake.requests()[0].Body).To(MatchJSON(`{"wipModels":true}`), "the model comparison is computed only on request")
 		})
 
 		It("asks a guided question without ever allowing an external model", func() {
@@ -323,7 +325,7 @@ var _ = Describe("the assistant tool server", func() {
 
 		It("says the address is wrong when the answer is not Conway data", func() {
 			fake.answers["GET /api/plan"] = func(w http.ResponseWriter, _ *http.Request) {
-				io.WriteString(w, "<html>Sign in</html>")
+				_, _ = io.WriteString(w, "<html>Sign in</html>")
 			}
 			text, isErr := call(session, "list_plans", nil)
 			Expect(isErr).To(BeTrue())
@@ -361,6 +363,14 @@ var _ = Describe("the assistant tool server", func() {
 			text, isErr := call(slow, "list_plans", nil)
 			Expect(isErr).To(BeTrue())
 			Expect(text).To(ContainSubstring("did not answer"))
+		})
+
+		It("never puts the token in a successful answer either", func() {
+			fake.json("GET /api/plan/p1", `{"id":"p1","name":"pasted `+testToken+` by mistake"}`)
+			text, isErr := call(session, "get_plan", map[string]any{"plan": "p1"})
+			Expect(isErr).To(BeFalse())
+			Expect(text).NotTo(ContainSubstring(testToken))
+			Expect(text).To(ContainSubstring("[redacted]"))
 		})
 
 		It("never puts the token in a result", func() {
@@ -436,6 +446,23 @@ var _ = Describe("the assistant tool server", func() {
 			Expect(code).To(Equal(2))
 			Expect(errOut).To(ContainSubstring(`"--serve" is not something conway-mcp understands`))
 			Expect(errOut).To(ContainSubstring("Usage:"))
+		})
+
+		It("refuses more than one argument instead of ignoring the rest", func() {
+			fake.json("GET /api/me", `{"username":"dana","roles":["manager"]}`)
+			code, handled, out, errOut := run(good(), "--check", "--unknown")
+			Expect(handled).To(BeTrue())
+			Expect(code).To(Equal(2))
+			Expect(out).To(BeEmpty())
+			Expect(errOut).To(ContainSubstring("one argument at most"))
+			Expect(fake.requests()).To(BeEmpty())
+		})
+
+		It("keeps the token out of the check's output", func() {
+			fake.json("GET /api/me", `{"username":"`+testToken+`","roles":["manager"]}`)
+			code, _, out, _ := run(good(), "--check")
+			Expect(code).To(Equal(0))
+			Expect(out).NotTo(ContainSubstring(testToken))
 		})
 
 		It("checks the connection and names who the token belongs to", func() {

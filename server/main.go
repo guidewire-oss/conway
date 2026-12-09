@@ -1030,9 +1030,10 @@ func (s *server) withAuth(h func(http.ResponseWriter, *http.Request, auth.Claims
 			http.Error(w, "unauthorized", 401)
 			return
 		}
-		if c.APIToken {
-			// already checked against its owner's account
-		} else if c.GameID != "" {
+		// An access token was already checked against its owner's account.
+		switch {
+		case c.APIToken:
+		case c.GameID != "":
 			// game-scoped join token: validate against the game (which the team
 			// joined by code), not an account.
 			if s.db != nil {
@@ -1042,7 +1043,7 @@ func (s *server) withAuth(h func(http.ResponseWriter, *http.Request, auth.Claims
 					return
 				}
 			}
-		} else {
+		default:
 			// account-backed token: may have been revoked/expired since issue
 			s.mu.Lock()
 			u := s.store.Users[c.Sub]

@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -96,9 +95,13 @@ func newServer(c *conway, version string) *mcp.Server {
 			if err != nil {
 				return nil, err
 			}
+			if a.Detail {
+				// Conway computes the per-model comparison only when asked.
+				return c.call(ctx, http.MethodPost, p, nil, map[string]any{"wipModels": true})
+			}
 			raw, err := c.call(ctx, http.MethodPost, p, nil, struct{}{})
-			if err != nil || a.Detail {
-				return raw, err
+			if err != nil {
+				return nil, err
 			}
 			return without(raw, scheduleBulk), nil
 		})
@@ -110,7 +113,7 @@ func newServer(c *conway, version string) *mcp.Server {
 				return nil, err
 			}
 			if a.Task != "schedule" && a.Task != "changes" && a.Task != "review" {
-				return nil, errors.New("task must be schedule, changes or review. For any other question, read the plan with get_plan and get_schedule and answer from that.")
+				return nil, sayf("%s", "task must be schedule, changes or review. For any other question, read the plan with get_plan and get_schedule and answer from that.")
 			}
 			// allowExternal is never sent, so Conway never forwards this to a model
 			// of its own (specs/038-assistant-tool-server.md:127).
@@ -144,7 +147,7 @@ func newServer(c *conway, version string) *mcp.Server {
 				return nil, err
 			}
 			if len(a.Levers) == 0 {
-				return nil, errors.New("levers is empty, so there is nothing to try. Give at least one, for example {\"type\":\"addCapacity\",\"pod\":\"Atlas\",\"n\":1}.")
+				return nil, sayf("%s", "levers is empty, so there is nothing to try. Give at least one, for example {\"type\":\"addCapacity\",\"pod\":\"Atlas\",\"n\":1}.")
 			}
 			return c.call(ctx, http.MethodPost, p, nil, map[string]any{"levers": a.Levers})
 		})
@@ -165,7 +168,7 @@ func newServer(c *conway, version string) *mcp.Server {
 				return nil, err
 			}
 			if strings.TrimSpace(a.From) == "" || strings.TrimSpace(a.To) == "" {
-				return nil, errors.New("from and to are both needed. Take the refs from list_history.")
+				return nil, sayf("%s", "from and to are both needed. Take the refs from list_history.")
 			}
 			return c.call(ctx, http.MethodGet, p, url.Values{"from": {a.From}, "to": {a.To}}, nil)
 		})
@@ -227,10 +230,10 @@ func planPath(plan, suffix string) (string, error) {
 func segment(what, value, source string) (string, error) {
 	v := strings.TrimSpace(value)
 	if v == "" {
-		return "", errors.New(what + " is empty. Take the id from " + source + ".")
+		return "", sayf("%s", what+" is empty. Take the id from "+source+".")
 	}
 	if strings.ContainsAny(v, "/?#") || v == "." || v == ".." {
-		return "", errors.New(what + " \"" + v + "\" is not an id. Take the id from " + source + ".")
+		return "", sayf("%s", what+" \""+v+"\" is not an id. Take the id from "+source+".")
 	}
 	return url.PathEscape(v), nil
 }

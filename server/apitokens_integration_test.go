@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"conway/server/auth"
@@ -75,10 +77,7 @@ var _ = Describe("API access tokens", Label("database"), func() {
 			u := &auth.User{Username: "token-user-" + newID(), Roles: roles}
 			store.Users[u.Username] = u
 			DeferCleanup(func() {
-				rows, _ := database.ListAPITokens(u.Username)
-				for _, row := range rows {
-					_, _ = database.RevokeAPIToken(row.ID, "cleanup", 1)
-				}
+				_ = database.DeleteAPITokens(u.Username)
 			})
 			return u
 		}
@@ -137,12 +136,46 @@ var _ = Describe("API access tokens", Label("database"), func() {
 		It("stops at twenty live tokens", func() {
 			for i := 0; i < apiTokenMaxLive; i++ {
 				_, _, hash := auth.NewAPIToken()
-				_, err := database.CreateAPIToken(db.APITokenRow{Owner: owner.Username, Name: newID(), Prefix: "cwy_", Hash: hash, CreatedAt: 1, ExpiresAt: time.Now().Unix() + 3600})
+				_, err := database.CreateAPIToken(db.APITokenRow{Owner: owner.Username, Name: newID(), Prefix: "cwy_", Hash: hash, CreatedAt: 1, ExpiresAt: time.Now().Unix() + 3600}, apiTokenMaxLive)
 				Expect(err).NotTo(HaveOccurred())
 			}
 			rec := tokens("POST", "/api/tokens", session(owner), `{"name":"one more","expiresInDays":7}`)
 			Expect(rec.Code).To(Equal(409))
 			Expect(rec.Body.String()).To(ContainSubstring("the most allowed"))
+		})
+	})
+
+	Describe("the limits under pressure", func() {
+		// FR-012: the count and the insert are one step.
+		It("never exceeds twenty when many requests arrive at once", func() {
+			var wg sync.WaitGroup
+			codes := make([]int, apiTokenMaxLive+10)
+			for i := range codes {
+				wg.Add(1)
+				go func() {
+					defer GinkgoRecover()
+					defer wg.Done()
+					body, _ := json.Marshal(map[string]any{"name": "burst " + strconv.Itoa(i), "expiresInDays": 7})
+					codes[i] = tokens("POST", "/api/tokens", session(owner), string(body)).Code
+				}()
+			}
+			wg.Wait()
+			Expect(listed(owner, "")).To(HaveLen(apiTokenMaxLive))
+			Expect(codes).To(ContainElement(409))
+		})
+
+		It("lets a name be used again once the token holding it has expired", func() {
+			_, _, hash := auth.NewAPIToken()
+			_, err := database.CreateAPIToken(db.APITokenRow{Owner: owner.Username, Name: "report job", Prefix: "cwy_", Hash: hash, CreatedAt: 1, ExpiresAt: time.Now().Unix() - 1}, apiTokenMaxLive)
+			Expect(err).NotTo(HaveOccurred())
+			create(owner, "report job", 7)
+			Expect(listed(owner, "")).To(HaveLen(1), "the expired token is retired, not listed beside its successor")
+		})
+
+		It("counts a name's length in characters, not bytes", func() {
+			create(owner, strings.Repeat("é", apiTokenMaxName), 7)
+			rec := tokens("POST", "/api/tokens", session(owner), `{"name":"`+strings.Repeat("é", apiTokenMaxName+1)+`","expiresInDays":7}`)
+			Expect(rec.Code).To(Equal(400))
 		})
 	})
 
@@ -159,6 +192,19 @@ var _ = Describe("API access tokens", Label("database"), func() {
 			Expect(planCall("GET", "/history", token, "").Code).To(Equal(200))
 			scheduled := object(planCall("POST", "/schedule", token, ""))
 			Expect(scheduled).To(HaveKey("initiatives"))
+		})
+
+		// AC 2.1: a GET is refused outside plans, because some GET handlers save.
+		It("is refused on a GET outside plans, with the reason, before the handler runs", func() {
+			ran := false
+			h := func(http.ResponseWriter, *http.Request, auth.Claims) { ran = true }
+			rec := call(h, "GET", "/api/game/new", token, "")
+			Expect(rec.Code).To(Equal(403))
+			Expect(rec.Body.String()).To(ContainSubstring("access tokens can read plans only"))
+			Expect(ran).To(BeFalse())
+			rec = planCall("GET", "/sites", token, "")
+			Expect(rec.Code).To(Equal(403))
+			Expect(rec.Body.String()).To(ContainSubstring("read-only"))
 		})
 
 		// AC 2.1
@@ -220,7 +266,7 @@ var _ = Describe("API access tokens", Label("database"), func() {
 		// FR-005
 		It("stops working when it expires", func() {
 			expired, _, hash := auth.NewAPIToken()
-			_, err := database.CreateAPIToken(db.APITokenRow{Owner: owner.Username, Name: "old", Prefix: expired[:12], Hash: hash, CreatedAt: 1, ExpiresAt: time.Now().Unix() - 1})
+			_, err := database.CreateAPIToken(db.APITokenRow{Owner: owner.Username, Name: "old", Prefix: expired[:12], Hash: hash, CreatedAt: 1, ExpiresAt: time.Now().Unix() - 1}, apiTokenMaxLive)
 			Expect(err).NotTo(HaveOccurred())
 			rec := planCall("GET", "/history", expired, "")
 			Expect(rec.Code).To(Equal(401))
@@ -304,6 +350,16 @@ var _ = Describe("what an access token may call", func() {
 		Entry("delete a plan", "DELETE", "/api/plan/p1", false),
 		Entry("a computing name outside a plan", "POST", "/api/schedule", false),
 		Entry("a computing name as a prefix", "POST", "/api/plan/p1/schedule/extra", false),
+		Entry("who am I", "GET", "/api/me", true),
+		Entry("plan history", "GET", "/api/plan/p1/history", true),
+		Entry("initiatives preview", "POST", "/api/plan/p1/initiatives/preview", true),
+		Entry("plan sites, which seed and save on read", "GET", "/api/plan/p1/sites", false),
+		Entry("a new game, which is created on any method", "GET", "/api/game/new", false),
+		Entry("a game", "GET", "/api/game", false),
+		Entry("the user list", "GET", "/api/admin/users", false),
+		Entry("the page itself", "GET", "/", false),
+		Entry("head on a plan", "HEAD", "/api/plan/p1", true),
+		Entry("head outside plans", "HEAD", "/api/game/new", false),
 		Entry("list tokens", "GET", "/api/tokens", false),
 		Entry("create a token", "POST", "/api/tokens", false))
 })

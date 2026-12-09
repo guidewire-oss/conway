@@ -1,8 +1,8 @@
 name: Tool server
 
 # Builds conway-mcp, the assistant tool server (specs/038-assistant-tool-server.md),
-# for every published platform. On a pull request it only proves the four
-# builds work. When a release is published it attaches the archives and their
+# for every published platform. On a pull request it proves the four builds
+# and the installer work. When a release is published it attaches the archives and their
 # checksums to that release, so a person needs neither Go nor a checkout.
 #
 # It runs on "release published", not on the tag, because the release is
@@ -10,7 +10,10 @@ name: Tool server
 # race a release that does not exist yet. If an upload fails, run this workflow
 # by hand with the tag.
 #
-# Action versions match the ones go-pack.yml already uses.
+# Actions are pinned to full commits because the publish job can write to
+# releases: a moved tag must not be able to run there. The commits are the
+# v4.4.0 and v5.6.0 releases, read from each repository's tags on 2026-12-09.
+# Checkout keeps no credentials; the upload authenticates through GH_TOKEN.
 
 on:
   pull_request:
@@ -21,6 +24,8 @@ on:
       - 'go.mod'
       - 'go.sum'
       - 'scripts/build-mcp-release.sh'
+      - 'scripts/install-mcp.sh'
+      - 'tests/install-mcp-test.sh'
       - '.github/workflows/tools.yml'
   release:
     types: [published]
@@ -45,8 +50,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version: '1.27.4'
           cache: true
@@ -56,6 +63,10 @@ jobs:
         run: |
           mkdir check && tar -C check -xzf dist/conway-mcp_0.0.0-pr_linux_amd64.tar.gz
           test "$(check/conway-mcp --version)" = "conway-mcp 0.0.0-pr"
+      # Installs from archives built here, against a stand-in Conway and a
+      # stand-in Claude Code: no network, no credentials.
+      - name: The installer picks, checks and registers the right build
+        run: tests/install-mcp-test.sh
 
   # A published release, or a manual run for an existing one: build and attach.
   publish:
@@ -66,10 +77,11 @@ jobs:
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ env.TAG }}
-      - uses: actions/setup-go@v5
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version: '1.27.4'
           cache: true

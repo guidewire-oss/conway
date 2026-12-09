@@ -17,10 +17,15 @@ page.on('pageerror', (e) => errors.push(e.message));
 page.setDefaultTimeout(10000);
 const base = process.env.CONWAY_TEST_BASE_URL, plan = process.env.CONWAY_TEST_PLAN_ID;
 
-// What a program does with the token: no browser session, only the header.
+// What a program does with the token: only the header. Conway keeps a
+// session in the page's storage, not in a cookie, so this fetch carries no
+// session; credentials are omitted as well so that stays true.
 const asProgram = (token, method, path, body) => page.evaluate(async ({ token, method, path, body }) => {
-  const r = await fetch(path, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body });
-  return { status: r.status, text: (await r.text()).slice(0, 300) };
+  const r = await fetch(path, { method, credentials: 'omit', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body });
+  const text = await r.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch { /* a refusal is plain text */ }
+  return { status: r.status, text: text.slice(0, 300), json };
 }, { token, method, path, body });
 
 try {
@@ -73,8 +78,17 @@ try {
   await panel.locator('#token-status[role=alert]').getByText('already have an access token named', { exact: false }).waitFor();
 
   // AC 1.2, 2.2: the program reads and computes as its owner.
-  assert.equal((await asProgram(token, 'GET', `/api/plan/${plan}`)).status, 200);
-  assert.equal((await asProgram(token, 'POST', `/api/plan/${plan}/schedule`, '{}')).status, 200);
+  const read = await asProgram(token, 'GET', `/api/plan/${plan}`);
+  assert.equal(read.status, 200);
+  assert.equal(read.json.id, plan, 'the token read its owner\'s plan, not just any answer');
+  assert.equal(read.json.owner, process.env.CONWAY_TEST_USERNAME);
+  const scheduled = await asProgram(token, 'POST', `/api/plan/${plan}/schedule`, '{}');
+  assert.equal(scheduled.status, 200);
+  assert.ok(Array.isArray(scheduled.json.initiatives), 'the schedule was computed');
+  // A read that saves is refused too: opening a plan's sites seeds and stores them.
+  const seeding = await asProgram(token, 'GET', `/api/plan/${plan}/sites`);
+  assert.equal(seeding.status, 403);
+  assert.match(seeding.text, /access tokens are read-only/);
   // AC 2.1: and is refused a write, with the reason.
   const write = await asProgram(token, 'PATCH', `/api/plan/${plan}`, JSON.stringify({ name: 'renamed by a program' }));
   assert.equal(write.status, 403);
@@ -82,9 +96,11 @@ try {
   // AC 3.3: a token cannot manage tokens.
   assert.equal((await asProgram(token, 'GET', '/api/tokens')).status, 403);
 
-  // Closing the panel forgets the token; reopening shows the list and its use.
-  await panel.locator('#tokens-close').click();
+  // Closing the panel forgets the token, by Escape as much as by the button;
+  // reopening shows the list and its use.
+  await page.keyboard.press('Escape');
   await panel.waitFor({ state: 'hidden' });
+  assert.ok(!(await panel.innerHTML()).includes(token), 'Escape forgets the token too');
   await page.locator('#auth-tokens').click();
   await row.waitFor();
   assert.equal(await panel.locator('#token-new-value').count(), 0, 'the token is not shown again');

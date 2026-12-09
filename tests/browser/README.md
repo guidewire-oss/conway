@@ -162,7 +162,16 @@ go test ./server -ginkgo.focus='timeline push browser' -ginkgo.fail-on-empty -ti
 The `API access tokens browser` Ginkgo harness seeds a manager and a plan, then
 runs `api-tokens.mjs` against an isolated database. The journey opens the
 panel beside the person's name, creates a token and reads it the one time it
-is shown, uses it without a browser session to read the plan and run a
-schedule, is refused a write and a token listing, reopens the panel to find
-the token gone and its use recorded, and revokes it with a confirming second
-press, after which the program is refused.
+is shown, then uses it the way a program would: a request that carries only
+the token header and no session. It reads the owner's plan, runs a schedule,
+and is refused a write, a read that would save and a token listing. It closes
+the panel with Escape and reopens it to find the token still listed, its use
+recorded, and its secret no longer shown, and revokes it with a confirming
+second press, after which the program is refused.
+
+```sh
+CONWAY_TEST_BROWSER=1 \
+CONWAY_TEST_DATABASE_URL='postgres://...isolated-test-database...' \
+go test ./server -ginkgo.focus='API access tokens browser' -ginkgo.fail-on-empty -timeout 5m
+```
+

@@ -38,7 +38,8 @@ Limits:
 
 - It cannot change a plan. The token is read-only and no tool sends a saving
   request. A what-if is computed and discarded.
-- It sees what your account sees, with the roles your account has now.
+- It sees the plans your account can open, with the roles your account has
+  now. A token reads plans and nothing else in Conway.
 - `get_schedule` leaves out the week-by-week capacity grid unless the
   assistant asks for `detail`.
 - One answer is at most 1 MiB. A larger one is refused with a message, not cut.
@@ -48,14 +49,37 @@ Limits:
 
 ## Set it up
 
+The quick way, for Claude Code on Linux or macOS, is the install script. It
+picks the build for your operating system and processor, checks it against
+the release's checksums, installs it to `~/.local/bin`, asks for your Conway
+address and an access token (step 2 below says where to create one), tests
+them, and registers the tool server with Claude Code:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/guidewire-oss/conway/main/scripts/install-mcp.sh -o install-mcp.sh
+bash install-mcp.sh
+```
+
+Read the script before you run it, as with any script from the internet. It
+takes `--version v1.2.3` to install a particular release (use the one your
+Conway runs), `--dir` for another folder, `--name` for another name in Claude
+Code, and `--no-claude` to install without registering. `CONWAY_URL` and
+`CONWAY_TOKEN` in the environment answer its two questions. The token is
+typed hidden and is never an argument. If it stops, it says why and whether
+anything was installed. Run it again to update the program or replace an
+expired token.
+
+The steps by hand, or for another assistant:
+
 1. Get the program. Releases that include it attach one archive per platform
    (`conway-mcp_<version>_<os>_<arch>.tar.gz`, for Linux and macOS on amd64
    and arm64) and a `SHA256SUMS` file. Download the one for your machine from
    the release that matches your Conway, check it, and unpack it:
 
    ```sh
-   sha256sum -c SHA256SUMS --ignore-missing
-   tar -xzf conway-mcp_<version>_<os>_<arch>.tar.gz
+   sha256sum -c SHA256SUMS --ignore-missing         # Linux
+   shasum -a 256 -c SHA256SUMS --ignore-missing     # macOS
+   tar -xzf conway-mcp_<version>_<os>_<arch>.tar.gz # writes ./conway-mcp
    ```
 
    Or build it from a checkout, which needs Go:
@@ -63,6 +87,10 @@ Limits:
    ```sh
    make -f Makefile.conway build-mcp     # writes var/conway-mcp
    ```
+
+   The steps below call the program `/path/to/conway-mcp`: that is
+   `./conway-mcp` where you unpacked the archive, or `var/conway-mcp` in a
+   checkout. Move it anywhere you like.
 
 2. In Conway, open the menu beside your name, choose **API tokens**, and
    create a token. Copy it; it is shown once. Tokens expire after at most 90
@@ -78,7 +106,7 @@ Limits:
    For Claude Code:
 
    ```sh
-   claude mcp add conway -e CONWAY_URL=https://conway.example.com -e CONWAY_TOKEN=<token> -- /path/to/var/conway-mcp
+   claude mcp add conway -e CONWAY_URL=https://conway.example.com -e CONWAY_TOKEN=<token> -- /path/to/conway-mcp
    ```
 
    Other assistants that support stdio tool servers take the same three
@@ -87,7 +115,7 @@ Limits:
 4. Test the settings before involving the assistant:
 
    ```sh
-   CONWAY_URL=https://conway.example.com CONWAY_TOKEN=<token> var/conway-mcp --check
+   CONWAY_URL=https://conway.example.com CONWAY_TOKEN=<token> /path/to/conway-mcp --check
    ```
 
    It prints `Connected to ... as <you>` or the reason it could not connect.
@@ -131,7 +159,7 @@ parts:
 {
   "mcpServers": {
     "conway": {
-      "command": "/path/to/var/conway-mcp",
+      "command": "/path/to/conway-mcp",
       "env": { "CONWAY_URL": "https://conway.example.com", "CONWAY_TOKEN": "<token>" }
     }
   }

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"conway/server/auth"
 	"conway/server/db"
@@ -20,23 +21,36 @@ const (
 	apiTokenMaxName = 60
 )
 
-// apiTokenComputes lists the routes that take a POST and save nothing: they
-// compute an answer from the request and the stored plan. An access token is
-// served on GET and on these, and refused everywhere else, so a route that
-// writes is refused without anyone remembering to protect it
+// apiTokenComputes lists the plan routes that take a POST and save nothing:
+// they compute an answer from the request and the stored plan
 // (specs/037-api-access-tokens.md:255).
 var apiTokenComputes = regexp.MustCompile(`^/api/plan/[^/]+/(` +
 	`schedule|schedule/remedies|schedule/remedies/preview|simulate|forecast|assistant|` +
-	`initiatives/impact|history/compare|baseline/[^/]+/compare|baseline/[^/]+/compare-to/[^/]+)$`)
+	`initiatives/impact|initiatives/preview|history/compare|baseline/[^/]+/compare|baseline/[^/]+/compare-to/[^/]+)$`)
 
-// apiTokenMayCall reports whether an access token may make this request.
-func apiTokenMayCall(method, path string) bool {
-	if strings.HasPrefix(path, "/api/tokens") {
-		return false // managing tokens needs a browser session (spec 037 Decision 4)
+// apiTokenSeedsOnRead matches the one plan GET that saves: reading a plan's
+// sites seeds them from the roster and stores the result, moving the plan's
+// updated time. A read-only token is refused there.
+var apiTokenSeedsOnRead = regexp.MustCompile(`^/api/plan/[^/]+/sites$`)
+
+// apiTokenReads lists what a token may GET: who it belongs to, and plans.
+// It is a list and not "any GET" because a GET is only as safe as its
+// handler: the game routes create and change games without checking the
+// method, so a method test alone let a read-only token write.
+func apiTokenReads(path string) bool {
+	if path == "/api/me" || path == "/api/plan" {
+		return true
 	}
+	return strings.HasPrefix(path, "/api/plan/") && !apiTokenSeedsOnRead.MatchString(path)
+}
+
+// apiTokenMayCall reports whether an access token may make this request. A
+// token is served on the reads and the computing routes above and refused
+// everywhere else, so a new route is closed to tokens until someone lists it.
+func apiTokenMayCall(method, path string) bool {
 	switch method {
 	case http.MethodGet, http.MethodHead:
-		return true
+		return apiTokenReads(path)
 	case http.MethodPost:
 		return apiTokenComputes.MatchString(path)
 	}
@@ -81,6 +95,9 @@ func (s *server) apiTokenClaims(token string, r *http.Request) (auth.Claims, int
 	if !apiTokenMayCall(r.Method, r.URL.Path) {
 		if strings.HasPrefix(r.URL.Path, "/api/tokens") {
 			return none, http.StatusForbidden, "access tokens are managed from a browser session, not with an access token"
+		}
+		if (r.Method == http.MethodGet || r.Method == http.MethodHead) && !apiTokenSeedsOnRead.MatchString(r.URL.Path) {
+			return none, http.StatusForbidden, "access tokens can read plans only: this part of Conway needs a browser session"
 		}
 		return none, http.StatusForbidden, "access tokens are read-only: this request would change saved data"
 	}
@@ -131,7 +148,7 @@ func (s *server) createToken(w http.ResponseWriter, r *http.Request, c auth.Clai
 		return
 	}
 	name := strings.TrimSpace(body.Name)
-	if name == "" || len(name) > apiTokenMaxName {
+	if name == "" || utf8.RuneCountInString(name) > apiTokenMaxName {
 		http.Error(w, "Give the token a name of 1 to "+strconv.Itoa(apiTokenMaxName)+" characters, such as the program that will use it.", http.StatusBadRequest)
 		return
 	}
@@ -140,19 +157,15 @@ func (s *server) createToken(w http.ResponseWriter, r *http.Request, c auth.Clai
 		return
 	}
 	now := time.Now().Unix()
-	live, err := s.db.CountLiveAPITokens(c.Sub, now)
-	if err != nil {
-		s.logger().Error().Str("path", r.URL.Path).Err(err).Msg("request failed")
-		http.Error(w, "The access token could not be created.", http.StatusInternalServerError)
-		return
-	}
-	if live >= apiTokenMaxLive {
+	token, prefix, hash := auth.NewAPIToken()
+	row := db.APITokenRow{Owner: c.Sub, Name: name, Prefix: prefix, Hash: hash, CreatedAt: now, ExpiresAt: now + int64(body.ExpiresInDays)*86400}
+	// The limit and the insert are one step in the database, so two requests
+	// at once cannot both pass the count (specs/037-api-access-tokens.md:147).
+	id, err := s.db.CreateAPIToken(row, apiTokenMaxLive)
+	if errors.Is(err, db.ErrAPITokenLimit) {
 		http.Error(w, "You have "+strconv.Itoa(apiTokenMaxLive)+" access tokens, the most allowed. Revoke one you no longer use first.", http.StatusConflict)
 		return
 	}
-	token, prefix, hash := auth.NewAPIToken()
-	row := db.APITokenRow{Owner: c.Sub, Name: name, Prefix: prefix, Hash: hash, CreatedAt: now, ExpiresAt: now + int64(body.ExpiresInDays)*86400}
-	id, err := s.db.CreateAPIToken(row)
 	if errors.Is(err, db.ErrAPITokenName) {
 		http.Error(w, "You already have an access token named "+strconv.Quote(name)+". Choose another name or revoke that one first.", http.StatusConflict)
 		return

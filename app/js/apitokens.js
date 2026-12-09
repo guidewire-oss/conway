@@ -72,14 +72,30 @@ const status = (ov, message, error = false) => {
   el.setAttribute('role', error ? 'alert' : 'status');
 };
 
+// Each opening gets a number. Work started in an earlier opening checks it
+// before touching the panel, so a slow answer cannot write a token, a status
+// or a list into a panel the person has since closed and reopened.
+let opening = 0;
+
+export const tokensUnreadHTML = reason =>
+  `<p class="text-danger mb-2" role="alert">The access tokens could not be read: ${esc(String(reason).slice(0, 200))}</p>` +
+  '<button type="button" class="btn btn-outline-primary btn-sm" data-retry-tokens>Try again</button>';
+
 async function refresh(ov) {
+  const mine = opening;
   const now = Math.floor(Date.now() / 1000);
   const load = async (query, host, showOwner) => {
     if (!host) return;
-    const r = await authFetch('/api/tokens' + query);
-    host.innerHTML = r.ok
-      ? tokensTableHTML((await r.json()).tokens || [], now, showOwner)
-      : `<p class="text-danger mb-0" role="alert">The access tokens could not be read: ${esc((await r.text()).slice(0, 200))}</p>`;
+    let html;
+    try {
+      const r = await authFetch('/api/tokens' + query);
+      html = r.ok ? tokensTableHTML((await r.json()).tokens || [], now, showOwner) : tokensUnreadHTML(await r.text());
+    } catch {
+      // The request never got an answer: say so and offer the retry, instead
+      // of leaving "Loading…" on screen for good.
+      html = tokensUnreadHTML('Conway could not be reached. Check your connection.');
+    }
+    if (mine === opening) host.innerHTML = html;
   };
   await Promise.all([
     load('', ov.querySelector('#token-list'), false),
@@ -88,13 +104,22 @@ async function refresh(ov) {
 }
 
 async function create(ov) {
+  const mine = opening;
   const name = ov.querySelector('#token-name');
-  const r = await authFetch('/api/tokens', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: name.value, expiresInDays: Number(ov.querySelector('#token-days').value) }),
-  });
+  let r;
+  try {
+    r = await authFetch('/api/tokens', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: name.value, expiresInDays: Number(ov.querySelector('#token-days').value) }),
+    });
+  } catch {
+    if (mine === opening) status(ov, 'The token was not created: Conway could not be reached. Check your connection and try again.', true);
+    return;
+  }
+  if (mine !== opening) return; // the panel was closed meanwhile; the token is listed next time
   if (!r.ok) { status(ov, (await r.text()).slice(0, 240), true); return; }
   const made = await r.json();
+  if (mine !== opening) return;
   ov.querySelector('#token-new').innerHTML = newTokenHTML(made);
   const value = ov.querySelector('#token-new-value');
   ov.querySelector('#token-copy').addEventListener('click', async () => {
@@ -114,7 +139,15 @@ async function revoke(ov, button) {
     button.dataset.confirm = '1'; button.textContent = 'Revoke now?';
     return;
   }
-  const r = await authFetch('/api/tokens/' + button.dataset.revokeToken, { method: 'DELETE' });
+  const mine = opening;
+  let r;
+  try {
+    r = await authFetch('/api/tokens/' + button.dataset.revokeToken, { method: 'DELETE' });
+  } catch {
+    if (mine === opening) status(ov, 'The token was not revoked: Conway could not be reached. Check your connection and try again.', true);
+    return;
+  }
+  if (mine !== opening) return;
   status(ov, r.ok ? 'Token revoked. Programs using it are refused from now on.' : `The token could not be revoked: ${(await r.text()).slice(0, 200)}`, !r.ok);
   if (r.ok) ov.querySelector('#token-new').innerHTML = '';
   await refresh(ov);
@@ -131,8 +164,15 @@ export function openTokens() {
     ov.addEventListener('click', (ev) => {
       const button = ev.target.closest('[data-revoke-token]');
       if (button && ov.contains(button)) void revoke(ov, button);
+      if (ev.target.closest('[data-retry-tokens]')) void refresh(ov);
     });
+    // Every way of closing forgets the token on show: the Close button,
+    // Escape and a click outside all end here.
+    const forget = () => { opening++; const shown = ov.querySelector('#token-new'); if (shown) shown.innerHTML = ''; };
+    ov.addEventListener('hidden.bs.modal', forget);
+    ov.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') forget(); });
   }
+  opening++;
   ov.innerHTML = tokensPanelHTML();
   ov.querySelector('#tokens-close').addEventListener('click', () => { ov.querySelector('#token-new').innerHTML = ''; closeModal(ov); });
   ov.querySelector('#token-form').addEventListener('submit', (ev) => { ev.preventDefault(); void create(ov); });

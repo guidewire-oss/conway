@@ -81,7 +81,7 @@ paste.
 
 > Given the full list of tools
 > When each is called with any arguments
-> Then no request it sends creates, changes or deletes saved data, and each tool is advertised as read-only
+> Then no request it sends creates, changes or deletes a plan or anything else a person saved, and each tool is advertised as read-only. Conway recording that the token was used is not such a change
 
 **AC 2.2: A what-if is never stored**
 
@@ -128,6 +128,7 @@ paste.
 | FR-011 | User documentation MUST explain what the tool server is, when to choose it over the in-app assistant, how to build and configure it, and its limits | MUST |
 | FR-012 | A person MUST be able to test the settings and the connection from the command line without an assistant, and get the reason for a failure | MUST |
 | FR-013 | Each published release MUST carry the tool server for Linux and macOS on amd64 and arm64, with checksums | MUST |
+| FR-014 | An install script MUST choose the build for the machine's operating system and processor, verify it against the release's checksums before installing, and register it with Claude Code after testing the address and token; when it stops it MUST say why and whether anything was installed | MUST |
 
 ---
 

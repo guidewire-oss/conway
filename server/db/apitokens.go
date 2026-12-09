@@ -26,7 +26,11 @@ type APITokenRow struct {
 // ErrAPITokenName means the owner already has a live token with that name.
 var ErrAPITokenName = errors.New("a token with that name already exists")
 
-const apiTokenColumns = `id,owner,name,prefix,hash,created_at,expires_at,last_used_at,revoked_at,revoked_by`
+// ErrAPITokenLimit means the owner already holds the most live tokens allowed.
+var ErrAPITokenLimit = errors.New("the owner holds the most live tokens allowed")
+
+// #nosec G101 -- a list of column names, not a credential.
+const apiTokenColumns = `id,owner,name,prefix,hash,created_at,expires_at,last_used_at,revoked_at,revoked_by` //nolint:gosec // G101: column names
 
 func scanAPIToken(row pgx.Row) (*APITokenRow, error) {
 	var t APITokenRow
@@ -40,17 +44,52 @@ func scanAPIToken(row pgx.Row) (*APITokenRow, error) {
 	return &t, nil
 }
 
-// CreateAPIToken stores a new token and returns its id.
-func (d *DB) CreateAPIToken(t APITokenRow) (int64, error) {
+// CreateAPIToken stores a token for its owner unless that would leave the
+// owner with more than maxLive live tokens. The count and the insert run in
+// one transaction behind a per-owner lock, so concurrent requests cannot both
+// pass the count. Expired tokens are retired first: they no longer work, so
+// they neither count nor keep their names.
+func (d *DB) CreateAPIToken(t APITokenRow, maxLive int) (int64, error) {
+	ctx := context.Background()
+	tx, err := d.pool.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('api_tokens:' || $1, 0))`, t.Owner); err != nil {
+		return 0, err
+	}
+	if _, err := tx.Exec(ctx,
+		`UPDATE api_tokens SET revoked_at=$2, revoked_by='expired' WHERE owner=$1 AND revoked_at=0 AND expires_at<=$2`,
+		t.Owner, t.CreatedAt); err != nil {
+		return 0, err
+	}
+	var live int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM api_tokens WHERE owner=$1 AND revoked_at=0`, t.Owner).Scan(&live); err != nil {
+		return 0, err
+	}
+	if live >= maxLive {
+		return 0, ErrAPITokenLimit
+	}
 	var id int64
-	err := d.pool.QueryRow(context.Background(),
+	err = tx.QueryRow(ctx,
 		`INSERT INTO api_tokens(owner,name,prefix,hash,created_at,expires_at) VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,
 		t.Owner, t.Name, t.Prefix, t.Hash, t.CreatedAt, t.ExpiresAt).Scan(&id)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "api_tokens_live_name" {
 		return 0, ErrAPITokenName
 	}
-	return id, err
+	if err != nil {
+		return 0, err
+	}
+	return id, tx.Commit(ctx)
+}
+
+// DeleteAPITokens removes every token row of one owner. Tests use it to
+// leave the database as they found it; the product only ever revokes.
+func (d *DB) DeleteAPITokens(owner string) error {
+	_, err := d.pool.Exec(context.Background(), `DELETE FROM api_tokens WHERE owner=$1`, owner)
+	return err
 }
 
 // ListAPITokens returns the tokens that have not been revoked, newest first.
@@ -72,14 +111,6 @@ func (d *DB) ListAPITokens(owner string) ([]APITokenRow, error) {
 		out = append(out, *t)
 	}
 	return out, rows.Err()
-}
-
-// CountLiveAPITokens counts an owner's tokens that are neither revoked nor expired.
-func (d *DB) CountLiveAPITokens(owner string, now int64) (int, error) {
-	var n int
-	err := d.pool.QueryRow(context.Background(),
-		`SELECT count(*) FROM api_tokens WHERE owner=$1 AND revoked_at=0 AND expires_at>$2`, owner, now).Scan(&n)
-	return n, err
 }
 
 // GetAPIToken returns a token by id, or nil.

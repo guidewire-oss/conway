@@ -11,6 +11,13 @@ set -euo pipefail
 version="${1:?usage: build-mcp-release.sh <version> <out-dir>}"
 out="${2:?usage: build-mcp-release.sh <version> <out-dir>}"
 version="${version#v}"
+# The version becomes part of each file name. A tag such as v1/foo is a valid
+# git tag and would turn the name into a path.
+case "$version" in
+  ''|*[!A-Za-z0-9._+-]*)
+    echo "build-mcp-release: version '$version' must be letters, digits, dot, underscore, plus or hyphen" >&2
+    exit 2 ;;
+esac
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 mkdir -p "$out"
 out="$(cd "$out" && pwd)"

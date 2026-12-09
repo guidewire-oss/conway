@@ -15,9 +15,9 @@ import (
 )
 
 const (
-	// requestTimeout bounds one call to Conway (specs/038-assistant-tool-server.md:139).
+	// requestTimeout bounds one call to Conway (specs/038-assistant-tool-server.md:140).
 	requestTimeout = 30 * time.Second
-	// maxResponseBytes is the most one tool call returns (specs/038-assistant-tool-server.md:140).
+	// maxResponseBytes is the most one tool call returns (specs/038-assistant-tool-server.md:141).
 	// A larger answer is refused, not cut: half a JSON document reads as a whole one.
 	maxResponseBytes = 1 << 20
 )
@@ -48,22 +48,32 @@ func newConway(getenv func(string) string) *conway {
 	}
 }
 
-const tokenHelp = "Create one in Conway from the account menu, under API tokens, and set it as CONWAY_TOKEN where this tool server is configured."
+// refusal is a reason written for the person asking, shown to them as the
+// tool's answer. It is a full sentence on purpose, which is why it is not an
+// ordinary lower-case error string.
+type refusal string
+
+func (r refusal) Error() string { return string(r) }
+
+func sayf(format string, args ...any) error { return refusal(fmt.Sprintf(format, args...)) }
+
+// #nosec G101 -- a sentence telling the person where to create a token, not a credential.
+const tokenHelp = "Create one in Conway from the account menu, under API tokens, and set it as CONWAY_TOKEN where this tool server is configured." //nolint:gosec // G101: help text, not a credential
 
 // ready says why no request can be sent, or nil.
 func (c *conway) ready() error {
 	if c.base == "" {
-		return errors.New("CONWAY_URL is not set. Set it to your Conway address, for example https://conway.example.com, where this tool server is configured.")
+		return sayf("%s", "CONWAY_URL is not set. Set it to your Conway address, for example https://conway.example.com, where this tool server is configured.")
 	}
 	u, err := url.Parse(c.base)
 	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
-		return fmt.Errorf("CONWAY_URL is %q, which is not a web address. It should look like https://conway.example.com.", c.base)
+		return sayf("CONWAY_URL is %q, which is not a web address. It should look like https://conway.example.com.", c.base)
 	}
 	if u.Scheme == "http" && !isLoopback(u.Hostname()) {
-		return fmt.Errorf("CONWAY_URL is %q. The access token is only sent over https, or over http to this machine. Change the address to https.", c.base)
+		return sayf("CONWAY_URL is %q. The access token is only sent over https, or over http to this machine. Change the address to https.", c.base)
 	}
 	if c.token == "" {
-		return errors.New("CONWAY_TOKEN is not set. " + tokenHelp)
+		return sayf("%s", "CONWAY_TOKEN is not set. "+tokenHelp)
 	}
 	return nil
 }
@@ -89,13 +99,13 @@ func (c *conway) call(ctx context.Context, method, path string, query url.Values
 	if body != nil {
 		b, err := json.Marshal(body)
 		if err != nil {
-			return nil, fmt.Errorf("the request could not be prepared: %w", err)
+			return nil, sayf("the request could not be prepared: %v", err)
 		}
 		payload = bytes.NewReader(b)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, target, payload)
 	if err != nil {
-		return nil, fmt.Errorf("the request could not be prepared: %w", err)
+		return nil, sayf("the request could not be prepared: %v", err)
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set("Accept", "application/json")
@@ -106,25 +116,27 @@ func (c *conway) call(ctx context.Context, method, path string, query url.Values
 	if err != nil {
 		var timeout interface{ Timeout() bool }
 		if errors.As(err, &timeout) && timeout.Timeout() {
-			return nil, fmt.Errorf("Conway at %s did not answer within %s. Try again; if it keeps happening the server may be down.", c.base, requestTimeout)
+			return nil, sayf("Conway at %s did not answer within %s. Try again; if it keeps happening the server may be down.", c.base, requestTimeout)
 		}
-		return nil, fmt.Errorf("Conway at %s could not be reached: %s. Check CONWAY_URL and your network.", c.base, c.scrub(err.Error()))
+		return nil, sayf("Conway at %s could not be reached: %s. Check CONWAY_URL and your network.", c.base, c.scrub(err.Error()))
 	}
 	defer res.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(res.Body, c.maxBody+1))
 	if err != nil {
-		return nil, fmt.Errorf("Conway's answer could not be read: %s", c.scrub(err.Error()))
+		return nil, sayf("Conway's answer could not be read: %s", c.scrub(err.Error()))
 	}
 	if res.StatusCode >= 300 {
 		return nil, c.refusal(res.StatusCode, raw)
 	}
 	if int64(len(raw)) > c.maxBody {
-		return nil, fmt.Errorf("Conway's answer is larger than this tool returns in one call (%d KiB). Ask for less: a narrower tool, or without detail.", c.maxBody>>10)
+		return nil, sayf("Conway's answer is larger than this tool returns in one call (%d KiB). Ask for less: a narrower tool, or without detail.", c.maxBody>>10)
 	}
 	if !json.Valid(raw) {
-		return nil, fmt.Errorf("%s answered, but not with Conway data. CONWAY_URL may point at something other than Conway, or at a sign-in page.", c.base)
+		return nil, sayf("%s answered, but not with Conway data. CONWAY_URL may point at something other than Conway, or at a sign-in page.", c.base)
 	}
-	return raw, nil
+	// The answer is scrubbed too: a plan field that happened to hold the token
+	// would otherwise carry it into the conversation.
+	return []byte(c.scrub(string(raw))), nil
 }
 
 // refusal turns a non-2xx answer into words. Conway writes its reason as the
@@ -137,27 +149,27 @@ func (c *conway) refusal(status int, raw []byte) error {
 	reason = c.scrub(reason)
 	switch {
 	case status >= 300 && status < 400:
-		return fmt.Errorf("Conway at %s redirected the request (HTTP %d). That usually means CONWAY_URL is not the Conway address itself.", c.base, status)
+		return sayf("Conway at %s redirected the request (HTTP %d). That usually means CONWAY_URL is not the Conway address itself.", c.base, status)
 	case status == http.StatusUnauthorized:
 		if reason == "" {
 			reason = "the access token was not accepted"
 		}
-		return fmt.Errorf("Conway refused the access token (HTTP 401): %s. %s", reason, tokenHelp)
+		return sayf("Conway refused the access token (HTTP 401): %s. %s", reason, tokenHelp)
 	case status == http.StatusForbidden:
 		if reason == "" || reason == "forbidden" {
 			reason = "the token's owner may not open this"
 		}
-		return fmt.Errorf("Conway refused the request (HTTP 403): %s.", strings.TrimSuffix(reason, "."))
+		return sayf("Conway refused the request (HTTP 403): %s.", strings.TrimSuffix(reason, "."))
 	case status == http.StatusNotFound:
 		if reason == "" {
 			reason = "not found"
 		}
-		return fmt.Errorf("Conway could not find it (HTTP 404): %s. Use list_plans for plan ids, list_history for history points and list_agreements for agreement ids.", strings.TrimSuffix(reason, "."))
+		return sayf("Conway could not find it (HTTP 404): %s. Use list_plans for plan ids, list_history for history points and list_agreements for agreement ids.", strings.TrimSuffix(reason, "."))
 	}
 	if reason == "" {
 		reason = http.StatusText(status)
 	}
-	return fmt.Errorf("Conway could not answer (HTTP %d): %s", status, reason)
+	return sayf("Conway could not answer (HTTP %d): %s", status, reason)
 }
 
 // scrub removes the token from text that is about to leave the program. No

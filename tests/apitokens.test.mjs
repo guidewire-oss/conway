@@ -13,8 +13,8 @@ const scope = vm.createContext({
   esc: (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
   hasRole: (r) => scope.roles.includes(r), roles: ['manager'],
 });
-vm.runInContext(source + '\nthis.api = { tokenRowHTML, tokensTableHTML, newTokenHTML, tokensPanelHTML, TOKEN_EXPIRY_CHOICES };', scope);
-const { tokenRowHTML, tokensTableHTML, newTokenHTML, tokensPanelHTML, TOKEN_EXPIRY_CHOICES } = scope.api;
+vm.runInContext(source + '\nthis.api = { tokenRowHTML, tokensTableHTML, newTokenHTML, tokensPanelHTML, tokensUnreadHTML, TOKEN_EXPIRY_CHOICES };', scope);
+const { tokenRowHTML, tokensTableHTML, newTokenHTML, tokensPanelHTML, tokensUnreadHTML, TOKEN_EXPIRY_CHOICES } = scope.api;
 
 const NOW = 1_800_000_000;
 const token = (over = {}) => ({ id: 7, name: 'report job', prefix: 'cwy_ab12cd34', createdAt: NOW - 86400, expiresAt: NOW + 3 * 86400, lastUsedAt: 0, ...over });
@@ -32,7 +32,12 @@ test('a token row shows its name, prefix, expiry and last use', () => {
 });
 
 test('a token row says when it was last used and when it has expired', () => {
-  assert.match(tokenRowHTML(token({ lastUsedAt: NOW - 86400 }), NOW, false), /<td>20\d\d-\d\d-\d\d<\/td>\s*<td class="text-end">/);
+  // Created ten days ago, used two days ago: the last-use cell must show the
+  // second date, which a renderer reading the wrong field would not.
+  const iso = (unix) => new Date(unix * 1000).toISOString().slice(0, 10);
+  const used = tokenRowHTML(token({ createdAt: NOW - 10 * 86400, lastUsedAt: NOW - 2 * 86400 }), NOW, false);
+  assert.notEqual(iso(NOW - 10 * 86400), iso(NOW - 2 * 86400));
+  assert.match(used, new RegExp(`<td>${iso(NOW - 2 * 86400)}</td>\\s*<td class="text-end">`));
   assert.match(tokenRowHTML(token({ expiresAt: NOW - 1 }), NOW, false), />expired</);
   assert.match(tokenRowHTML(token({ expiresAt: NOW + 86400 }), NOW, false), /\(1 day\)/);
 });
@@ -68,4 +73,12 @@ test('the panel says tokens are read-only and offers bounded expiries', () => {
   scope.roles = ['admin'];
   assert.match(tokensPanelHTML(), /id="token-list-all"/);
   scope.roles = ['manager'];
+});
+
+// A list that could not be read says so and offers the retry.
+test('an unread list gives the reason, escaped, and a retry', () => {
+  const html = tokensUnreadHTML('<b>offline</b>');
+  assert.match(html, /role="alert"/);
+  assert.match(html, /could not be read: &lt;b&gt;offline/);
+  assert.match(html, /data-retry-tokens/);
 });

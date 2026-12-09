@@ -58,13 +58,22 @@ func main() {
 		// Not fatal: every tool call repeats this where the person will see it.
 		log.Print(err)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	err := newServer(c, version).Run(ctx, &mcp.StdioTransport{})
-	if err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, io.EOF) {
+	if err := serve(c); err != nil {
 		log.Print(err)
 		os.Exit(1)
 	}
+}
+
+// serve runs the protocol until the assistant closes standard input or the
+// process is told to stop. Neither of those is a failure.
+func serve(c *conway) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	err := newServer(c, version).Run(ctx, &mcp.StdioTransport{})
+	if errors.Is(err, context.Canceled) || errors.Is(err, io.EOF) {
+		return nil
+	}
+	return err
 }
 
 // command handles the arguments a person types. With none, it reports
@@ -72,6 +81,11 @@ func main() {
 func command(args []string, c *conway, stdout, stderr io.Writer) (code int, handled bool) {
 	if len(args) == 0 {
 		return 0, false
+	}
+	if len(args) > 1 {
+		// "--check --typo" must not run the check and report success.
+		fmt.Fprintf(stderr, "conway-mcp: one argument at most, but got %d: %s.\n\n%s", len(args), strings.Join(args, " "), usage)
+		return 2, true
 	}
 	switch strings.TrimLeft(args[0], "-") {
 	case "help", "h":
@@ -103,6 +117,7 @@ func check(c *conway, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "conway-mcp: %s answered, but not as Conway does. Check CONWAY_URL.\n", c.base)
 		return 1
 	}
+	// call has already scrubbed the token out of the answer these came from.
 	fmt.Fprintf(stdout, "Connected to %s as %s (roles: %s). The assistant can now use the tools.\n",
 		c.base, me.Username, strings.Join(me.Roles, ", "))
 	return 0

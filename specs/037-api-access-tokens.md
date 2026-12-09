@@ -138,13 +138,13 @@ revoke any token
 | FR-003 | An expiry MUST be given and MUST be no more than 90 days after creation | MUST |
 | FR-004 | A request presenting a valid token MUST be authorised as the owner, with the roles the owner's account holds at the time of the request | MUST |
 | FR-005 | A token MUST be refused when it is expired or revoked, or when its owner's account is expired or deleted | MUST |
-| FR-006 | Every token MUST be read-only: it MUST be refused on every request that changes saved data | MUST |
+| FR-006 | Every token MUST be read-only: it MUST be refused on every request that changes saved data, and on every read outside plans and its own identity | MUST |
 | FR-007 | A token MUST be served on requests that compute without saving | MUST |
 | FR-008 | Token management (create, list, revoke) MUST require a browser session and MUST refuse an access token | MUST |
 | FR-009 | A person MUST be able to list and revoke their own tokens; an administrator MUST be able to revoke any token | MUST |
-| FR-010 | Conway MUST record when each token was last used, to the nearest minute | MUST |
+| FR-010 | Conway MUST record when each token was last used. The record MAY lag a use by up to one minute, so a busy token does not cost a write per request | MUST |
 | FR-011 | Creating and revoking a token MUST be recorded in the usage event stream without the token | MUST |
-| FR-012 | A person MUST NOT hold more than 20 unexpired, unrevoked tokens | MUST |
+| FR-012 | A person MUST NOT hold more than 20 unexpired, unrevoked tokens, however many requests arrive at once. An expired token MUST NOT count, and its name MUST be free to use again | MUST |
 | FR-013 | The account menu MUST offer a tokens panel: create, copy once, list, revoke | MUST |
 | FR-014 | A refused token MUST get a message that says why (expired, revoked, read-only, account ended) | MUST |
 | FR-015 | Game join tokens and player accounts MUST NOT be able to create access tokens | MUST |
@@ -158,7 +158,7 @@ revoke any token
 | NFR-001 | Token entropy | At least 256 bits from the system random source | Unit test on the generator's length and alphabet |
 | NFR-002 | Stored form | SHA-256 of the token; the token itself never written to the database or logs | Database spec reads the row; log spec scans output |
 | NFR-003 | Added latency on a token request | One indexed lookup; under 5 ms at the 95th percentile on the test database | Timed database spec |
-| NFR-004 | Comparison | Constant time on the hash | Code review; uses the standard constant-time compare |
+| NFR-004 | Lookup | By the unique index on the hash, in the database; application code never compares a presented token with a stored one | Code review of the lookup |
 
 ---
 
@@ -258,8 +258,10 @@ as fresh as the last sign-in.
 comparison, edit impact), so the HTTP method alone does not say whether a
 request writes.
 
-**Decision:** We will keep one list of routes that compute without saving.
-A token is served on GET and on that list, and refused elsewhere.
+**Decision:** We will keep one list of routes that compute without saving,
+and one of what a token may read: its own identity and plans. A token is
+served on a GET in the second list and a POST in the first, and refused
+elsewhere.
 
 **Alternatives considered:**
 - Refuse every non-GET: rejected, it blocks the schedule and what-if
@@ -270,7 +272,13 @@ A token is served on GET and on that list, and refused elsewhere.
   handler; the list sits next to the existing one the browser uses to decide
   whether a request is a save.
 
-**Consequences:** A new route that writes is refused for tokens without
+- Serve a token on any GET: rejected after review. A GET is only as safe as
+  its handler; the game routes change state without checking the method, and
+  reading a plan's sites seeds and saves them. Both are refused to tokens.
+
+**Consequences:** A new route, reading or writing, is refused for tokens
+until someone lists it. Tokens cannot read games, accounts or administration.
+A new route that writes is refused for tokens without
 anyone remembering to protect it. A new computing route must be added to the
 list before tokens can use it.
 

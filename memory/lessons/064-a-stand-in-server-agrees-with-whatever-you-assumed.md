@@ -16,5 +16,7 @@ in a stand-in spec, so the request shape cannot drift back.
 Provenance: observed 2026-12-09 by driving `mcpserver` over stdio against a
 locally started server: `ask_plan` with task `review` returned HTTP 400
 "Choose a snapshot or explicitly choose Manual review.", then "review date
-must be YYYY-MM-DD". The rules are in server/assistant.go, in the `review`
-case of the assistant handler.
+must be YYYY-MM-DD". The snapshot rule is in server/assistant.go, in the
+`review` case of the assistant handler; the date rule is reached from there
+through `prepareWeeklyReview` in server/weeklyreviews.go, which calls
+`planning.ValidateReviewDateZone`.
