@@ -174,6 +174,8 @@ Tools. `plan` is always a plan id from `list_plans`.
 | `compare_to_agreement` | `plan`, `agreement` | `POST /api/plan/{plan}/baseline/{agreement}/compare` with an empty body |
 | `get_plan_score` | `plan` | `POST /api/plan/{plan}/schedule?only=score` with an empty body; returns only its `score` (spec 039) |
 
+Four further tools read Conway's own guide and glossary (`about_conway`, `define_term`, `search_guide`, `read_guide`); spec 040 specifies them.
+
 Each tool returns Conway's JSON response as text, with one exception: `get_plan_score` returns the `score` member alone. When the response has no `score`, because the Conway it is connected to predates spec 039, the tool answers with an error result saying that this Conway does not compute a plan score yet and needs a newer version.
 
 ---

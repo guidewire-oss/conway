@@ -48,8 +48,9 @@ type server struct {
 	sessions       map[string]*gameSession               // gameID -> session (run state)
 	world          *World
 	appDir         string
-	db             *db.DB // Postgres backend (nil = file/in-memory mode for local dev)
-	statePath      string // file path the play state is snapshotted to when db is nil
+	knowledge      knowledgeStore // the guide and glossary, read from appDir on first use
+	db             *db.DB         // Postgres backend (nil = file/in-memory mode for local dev)
+	statePath      string         // file path the play state is snapshotted to when db is nil
 
 	jiraOAuth    *jiraOAuthConfig        // nil = OAuth not configured (token path only)
 	jiraMu       sync.Mutex              // guards jiraSessions
@@ -501,6 +502,8 @@ func main() {
 	mux.HandleFunc("/api/oidc/start", s.handleOIDCStart)
 	mux.HandleFunc("/api/oidc/callback", s.handleOIDCCallback)
 	mux.HandleFunc("/api/me", s.withAuth(s.handleMe, ""))
+	mux.HandleFunc("/api/knowledge", s.withAuth(s.handleKnowledge, ""))
+	mux.HandleFunc("/api/knowledge/", s.withAuth(s.handleKnowledge, ""))
 	mux.HandleFunc("/api/tokens", s.withAuth(s.handleTokens, "manager"))
 	mux.HandleFunc("/api/tokens/", s.withAuth(s.handleTokenItem, "manager"))
 	mux.HandleFunc("/api/announcements", s.withAuth(s.handleAnnouncements, ""))

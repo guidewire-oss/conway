@@ -222,6 +222,8 @@ Conway, readable by a session or an access token:
 | `GET /api/knowledge/guide` | section list; `?q=` returns matching sections with extracts |
 | `GET /api/knowledge/guide/{section}` | one section's text |
 
+**Refusals.** Like the rest of Conway's API, these routes refuse in plain text: an unknown term or section is a 404 whose text names what was asked for and the closest things that exist; guide files that cannot be read are a 503 that says so and what to check. A refusal stays under 500 characters, the most the tool server repeats.
+
 **Older deployments.** A Conway from before this feature answers `GET /api/knowledge` with 404. The tool server treats that 404 as "this Conway does not offer knowledge" and names the first release that does, a constant compiled into the tool server alongside the tools themselves. No probe of the older server is needed: the tool server never has to learn that server's version, only that the route is absent.
 
 Tool server:
@@ -229,7 +231,7 @@ Tool server:
 | Tool | Arguments | Conway request |
 |------|-----------|----------------|
 | `about_conway` | none | `GET /api/knowledge` |
-| `define_term` | `term` | `GET /api/knowledge/glossary?term=` |
+| `define_term` | `term` (optional; without it every term is listed) | `GET /api/knowledge/glossary?term=` |
 | `search_guide` | `query` | `GET /api/knowledge/guide?q=` |
 | `read_guide` | `section` | `GET /api/knowledge/guide/{section}` |
 
@@ -318,6 +320,32 @@ follows the same rule as the plan score (spec 039, Decision 6).
 
 **Consequences:** The tool list grows by four. Resources can be added later
 over the same Conway requests.
+
+### Decision 5: Deliver the knowledge first, the reasons on every result second
+
+**Context:** The spec asks for two things of different size: an assistant
+that can read what Conway is and what its terms mean, and a reason in words
+on every computed result. The second touches every result the engine returns.
+
+**Decision:** We will deliver in two increments. The first serves the
+purpose, glossary and guide, adds the four tools, explains the Dependencies
+diagram from the glossary, and covers FR-003 to FR-009 and FR-013 to FR-015.
+It meets FR-001 in full only for the Dependencies diagram and plan score
+terms: the other entries have a name and a definition, and gain how they are
+derived and their guide section in the second increment. The second also
+completes FR-002 (an entry for every field a tool answer uses) and delivers
+FR-010 to FR-012 (a reason on every result).
+
+**Alternatives considered:**
+- One increment: rejected, a manager asking what a mark on the diagram means
+  would wait on a change to every engine result.
+
+**Consequences:** After the first increment the assistant can define a term,
+and explain how a value is derived for the Dependencies diagram and plan
+score terms, but a schedule result that has no reason
+today (open question Q2) still has none. Fields without an entry are answered
+with the closest known terms, and a term such as the buffered finish is
+defined without its derivation until then.
 
 ---
 

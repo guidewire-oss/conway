@@ -126,7 +126,7 @@ func (c *conway) call(ctx context.Context, method, path string, query url.Values
 		return nil, sayf("Conway's answer could not be read: %s", c.scrub(err.Error()))
 	}
 	if res.StatusCode >= 300 {
-		return nil, c.refusal(res.StatusCode, raw)
+		return nil, c.refusal(res.StatusCode, raw, path)
 	}
 	if int64(len(raw)) > c.maxBody {
 		return nil, sayf("Conway's answer is larger than this tool returns in one call (%d KiB). Ask for less: a narrower tool, or without detail.", c.maxBody>>10)
@@ -141,8 +141,11 @@ func (c *conway) call(ctx context.Context, method, path string, query url.Values
 
 // refusal turns a non-2xx answer into words. Conway writes its reason as the
 // plain-text body, so that text is the message (specs/038-assistant-tool-server.md:122).
-func (c *conway) refusal(status int, raw []byte) error {
+func (c *conway) refusal(status int, raw []byte, path string) error {
 	reason := strings.TrimSpace(string(raw))
+	if status == http.StatusNotFound && strings.HasPrefix(path, knowledgePath) {
+		return c.knowledgeNotFound(reason)
+	}
 	if len(reason) > 500 || strings.HasPrefix(reason, "<") {
 		reason = "" // a page of HTML is not a reason
 	}
@@ -170,6 +173,32 @@ func (c *conway) refusal(status int, raw []byte) error {
 		reason = http.StatusText(status)
 	}
 	return sayf("Conway could not answer (HTTP %d): %s", status, reason)
+}
+
+// knowledgePath is where Conway serves its purpose, glossary and guide.
+const knowledgePath = "/api/knowledge"
+
+// firstKnowledgeVersion is the first Conway release that serves knowledgePath.
+// The tool server never has to ask an older Conway its version: the route
+// being absent is the answer (specs/040-assistant-knowledge.md:227).
+const firstKnowledgeVersion = "0.4.0"
+
+// knowledgeNotFound words a 404 from the knowledge routes. A Conway from
+// before them has no such route, so its file server answers with Go's stock
+// "404 page not found", or a proxy answers in its own words. Conway's own 404
+// starts with "Conway", names what was not found and the closest things that
+// exist, and is passed on as it is.
+func (c *conway) knowledgeNotFound(reason string) error {
+	const hint = "define_term with no term lists every term, and about_conway lists the guide's sections."
+	switch {
+	case !strings.HasPrefix(reason, "Conway"):
+		// Not Conway's wording: the route is absent, whatever answered instead.
+		return sayf("This Conway does not offer its guide and definitions yet. They arrive in Conway %s; "+
+			"ask whoever runs this Conway to upgrade. The plan tools still work.", firstKnowledgeVersion)
+	case len(reason) > 500:
+		return sayf("Conway could not find it (HTTP 404). %s", hint)
+	}
+	return sayf("%s %s", c.scrub(strings.TrimSuffix(reason, ".")+"."), hint)
 }
 
 // scrub removes the token from text that is about to leave the program. No

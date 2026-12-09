@@ -19,7 +19,7 @@ it a question; nothing is sent to a provider by the Conway server.
 
 ## What it can and cannot do
 
-It offers eleven tools. All read or compute; none saves.
+It offers fifteen tools. All read or compute; none saves. Ten answer about your plans, one about your token, and four about Conway itself.
 
 | Tool | Answers |
 |------|---------|
@@ -34,13 +34,24 @@ It offers eleven tools. All read or compute; none saves.
 | `compare_history` | What changed between two history points |
 | `list_agreements` | Saved agreements |
 | `compare_to_agreement` | How today's schedule differs from an agreement |
+| `about_conway` | What Conway is for, its planning model in brief, the version you are connected to and the sections of its guide |
+| `define_term` | What a term means and how its value is derived: a word on the page, a field in a result such as `commitWeek`, or a mark in the Dependencies diagram. With no term, every term |
+| `search_guide` | The guide sections that mention every word you ask for, best first, with an extract |
+| `read_guide` | One section of the user guide as text |
+
+The last four read the guide and glossary of the Conway you are connected to,
+so the assistant explains the version you are using. Ask "what does the red
+ring on a team mean?" or "how is load worked out?" and it looks the answer up
+instead of guessing. They need Conway 0.4.0 or later; against an older Conway
+they say so, and the plan tools keep working.
 
 Limits:
 
 - It cannot change a plan. The token is read-only and no tool sends a saving
   request. A what-if is computed and discarded.
 - It sees the plans your account can open, with the roles your account has
-  now. A token reads plans and its own identity, and nothing else in Conway.
+  now. A token reads plans, its own identity and Conway's guide and glossary,
+  and nothing else in Conway.
 - `get_schedule` leaves out the week-by-week capacity grid unless the
   assistant asks for `detail`.
 - One answer is at most 1 MiB. A larger one is refused with a message, not cut.

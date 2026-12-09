@@ -117,7 +117,8 @@ var _ = Describe("the assistant tool server", func() {
 				Expect(t.Description).NotTo(BeEmpty(), t.Name)
 			}
 			Expect(names).To(ConsistOf("whoami", "list_plans", "get_plan", "get_schedule", "ask_plan",
-				"what_if", "list_history", "compare_history", "list_agreements", "compare_to_agreement", "get_plan_score"))
+				"what_if", "list_history", "compare_history", "list_agreements", "compare_to_agreement", "get_plan_score",
+				"about_conway", "define_term", "search_guide", "read_guide"))
 		})
 
 		It("takes no token argument on any tool", func() {
@@ -278,6 +279,128 @@ var _ = Describe("the assistant tool server", func() {
 		})
 	})
 
+	// specs/040-assistant-knowledge.md:166: the assistant reads what Conway is
+	// for, its terms and its guide from the Conway it is connected to.
+	Describe("knowing Conway", func() {
+		It("tells the assistant to look a term up before explaining it", func() {
+			Expect(session.InitializeResult().Instructions).To(And(
+				ContainSubstring("define_term"), ContainSubstring("search_guide"), ContainSubstring("about_conway")))
+		})
+
+		It("reads what Conway is for, with its version and guide sections", func() {
+			fake.json("GET /api/knowledge", `{"purpose":"Plans what teams can deliver.","version":"0.4.0","sections":[{"id":"plan-score","title":"Plan score"}]}`)
+			text, isErr := call(session, "about_conway", nil)
+			Expect(isErr).To(BeFalse())
+			Expect(text).To(MatchJSON(`{"purpose":"Plans what teams can deliver.","version":"0.4.0","sections":[{"id":"plan-score","title":"Plan score"}]}`))
+			Expect(fake.requests()).To(ConsistOf(seen{Method: "GET", Path: "/api/knowledge", Auth: "Bearer " + testToken}))
+		})
+
+		It("looks a term up as it was asked", func() {
+			fake.json("GET /api/knowledge/glossary", `{"version":"0.4.0","entry":{"id":"commit","label":"Buffered finish"}}`)
+			text, isErr := call(session, "define_term", map[string]any{"term": " commit week "})
+			Expect(isErr).To(BeFalse())
+			Expect(text).To(ContainSubstring("Buffered finish"))
+			Expect(fake.requests()).To(ConsistOf(seen{Method: "GET", Path: "/api/knowledge/glossary", Query: "term=commit+week", Auth: "Bearer " + testToken}))
+		})
+
+		It("lists every term when none is named", func() {
+			fake.json("GET /api/knowledge/glossary", `{"version":"0.4.0","terms":[]}`)
+			_, isErr := call(session, "define_term", nil)
+			Expect(isErr).To(BeFalse())
+			Expect(fake.requests()).To(ConsistOf(seen{Method: "GET", Path: "/api/knowledge/glossary", Auth: "Bearer " + testToken}))
+		})
+
+		It("searches the guide", func() {
+			fake.json("GET /api/knowledge/guide", `{"version":"0.4.0","matches":[{"id":"plan-network","title":"Plan Dependencies"}]}`)
+			text, isErr := call(session, "search_guide", map[string]any{"query": "ring colour"})
+			Expect(isErr).To(BeFalse())
+			Expect(text).To(ContainSubstring("plan-network"))
+			Expect(fake.requests()).To(ConsistOf(seen{Method: "GET", Path: "/api/knowledge/guide", Query: "q=ring+colour", Auth: "Bearer " + testToken}))
+		})
+
+		It("refuses an empty search before sending anything", func() {
+			text, isErr := call(session, "search_guide", map[string]any{"query": "  "})
+			Expect(isErr).To(BeTrue())
+			Expect(text).To(ContainSubstring("query is empty"))
+			Expect(text).To(ContainSubstring("about_conway"))
+			Expect(fake.requests()).To(BeEmpty())
+		})
+
+		It("reads one guide section", func() {
+			fake.json("GET /api/knowledge/guide/plan-score", `{"id":"plan-score","title":"Plan score","text":"Every plan has a score.","version":"0.4.0"}`)
+			text, isErr := call(session, "read_guide", map[string]any{"section": "plan-score"})
+			Expect(isErr).To(BeFalse())
+			Expect(text).To(ContainSubstring("Every plan has a score."))
+		})
+
+		It("refuses a section name that could not be one, before sending anything", func() {
+			text, isErr := call(session, "read_guide", map[string]any{"section": "../plan"})
+			Expect(isErr).To(BeTrue())
+			Expect(text).To(ContainSubstring("not an id"))
+			Expect(text).To(ContainSubstring("about_conway"))
+			Expect(fake.requests()).To(BeEmpty())
+		})
+
+		It("passes on Conway's own answer for an unknown term, without pointing at plans", func() {
+			fake.refuse("GET /api/knowledge/glossary", 404, `Conway's glossary has no term "utilizaton". Closest: Load ρ (rho).`)
+			text, isErr := call(session, "define_term", map[string]any{"term": "utilizaton"})
+			Expect(isErr).To(BeTrue())
+			Expect(text).To(ContainSubstring(`Conway's glossary has no term "utilizaton". Closest: Load ρ (rho).`))
+			Expect(text).To(ContainSubstring("define_term with no term lists every term"))
+			Expect(text).NotTo(ContainSubstring("list_plans"))
+		})
+
+		It("passes on Conway's own answer for an unknown section", func() {
+			fake.refuse("GET /api/knowledge/guide/plan-scores", 404, `Conway's guide has no section "plan-scores". Closest: Plan score (plan-score).`)
+			text, isErr := call(session, "read_guide", map[string]any{"section": "plan-scores"})
+			Expect(isErr).To(BeTrue())
+			Expect(text).To(ContainSubstring("Closest: Plan score (plan-score)."))
+			Expect(text).NotTo(ContainSubstring("list_plans"))
+		})
+
+		DescribeTable("says which release brings the guide when this Conway is older",
+			func(tool string, args map[string]any, route string) {
+				fake.refuse(route, 404, "404 page not found")
+				text, isErr := call(session, tool, args)
+				Expect(isErr).To(BeTrue())
+				Expect(text).To(Equal("This Conway does not offer its guide and definitions yet. They arrive in Conway 0.4.0; ask whoever runs this Conway to upgrade. The plan tools still work."))
+			},
+			Entry("about_conway", "about_conway", nil, "GET /api/knowledge"),
+			Entry("define_term", "define_term", map[string]any{"term": "load"}, "GET /api/knowledge/glossary"),
+			Entry("search_guide", "search_guide", map[string]any{"query": "load"}, "GET /api/knowledge/guide"),
+			Entry("read_guide", "read_guide", map[string]any{"section": "plan-score"}, "GET /api/knowledge/guide/plan-score"))
+
+		It("does not pass on a not-found that is not Conway's own wording", func() {
+			fake.refuse("GET /api/knowledge", 404, "default backend - 404")
+			text, _ := call(session, "about_conway", nil)
+			Expect(text).To(ContainSubstring("does not offer its guide and definitions yet"))
+			Expect(text).NotTo(ContainSubstring("default backend"))
+		})
+
+		It("does not call a current Conway older because its answer was long", func() {
+			fake.refuse("GET /api/knowledge/glossary", 404, "Conway's glossary has no term "+strings.Repeat("x", 600))
+			text, isErr := call(session, "define_term", map[string]any{"term": "x"})
+			Expect(isErr).To(BeTrue())
+			Expect(text).NotTo(ContainSubstring("does not offer its guide"))
+			Expect(text).To(ContainSubstring("Conway could not find it (HTTP 404)"))
+			Expect(text).To(ContainSubstring("define_term with no term lists every term"))
+		})
+
+		It("keeps the token out of a not-found answer", func() {
+			fake.refuse("GET /api/knowledge/glossary", 404, "Conway's glossary has no term \""+testToken+"\".")
+			text, _ := call(session, "define_term", map[string]any{"term": "x"})
+			Expect(text).NotTo(ContainSubstring(testToken))
+		})
+
+		It("passes on the reason when Conway cannot read its guide", func() {
+			fake.refuse("GET /api/knowledge", 503, "Conway could not read its guide and glossary on this server, so it cannot answer.")
+			text, isErr := call(session, "about_conway", nil)
+			Expect(isErr).To(BeTrue())
+			Expect(text).To(ContainSubstring("HTTP 503"))
+			Expect(text).To(ContainSubstring("could not read its guide and glossary"))
+		})
+	})
+
 	Describe("never saving", func() {
 		// AC 2.1: every request any tool can send is a GET, or a POST to a route
 		// that computes and discards. This list is the tool server's whole reach.
@@ -285,7 +408,8 @@ var _ = Describe("the assistant tool server", func() {
 			for route := range map[string]bool{"GET /api/me": true, "GET /api/plan": true, "GET /api/plan/p1": true,
 				"POST /api/plan/p1/schedule": true, "POST /api/plan/p1/assistant": true, "POST /api/plan/p1/simulate": true,
 				"GET /api/plan/p1/history": true, "GET /api/plan/p1/history/compare": true, "GET /api/plan/p1/baseline": true,
-				"POST /api/plan/p1/baseline/b1/compare": true} {
+				"POST /api/plan/p1/baseline/b1/compare": true, "GET /api/knowledge": true, "GET /api/knowledge/glossary": true,
+				"GET /api/knowledge/guide": true, "GET /api/knowledge/guide/plan-score": true} {
 				fake.json(route, `{}`)
 			}
 			call(session, "whoami", nil)
@@ -299,10 +423,14 @@ var _ = Describe("the assistant tool server", func() {
 			call(session, "compare_history", map[string]any{"plan": "p1", "from": "a", "to": "b"})
 			call(session, "list_agreements", map[string]any{"plan": "p1"})
 			call(session, "compare_to_agreement", map[string]any{"plan": "p1", "agreement": "b1"})
+			call(session, "about_conway", nil)
+			call(session, "define_term", map[string]any{"term": "load"})
+			call(session, "search_guide", map[string]any{"query": "ring colour"})
+			call(session, "read_guide", map[string]any{"section": "plan-score"})
 
 			computes := []string{"/schedule", "/assistant", "/simulate", "/compare"}
 			got := fake.requests()
-			Expect(got).To(HaveLen(11))
+			Expect(got).To(HaveLen(15))
 			for _, r := range got {
 				if r.Method == http.MethodGet {
 					continue

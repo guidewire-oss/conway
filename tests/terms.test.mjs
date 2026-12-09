@@ -62,3 +62,40 @@ test('glossary explanations preserve special characters without creating markup'
     assert.doesNotMatch(html,/<accepted>/);
   } finally { delete TERMS['acceptance-fixture']; }
 });
+
+// specs/040-assistant-knowledge.md FR-001, FR-003: one glossary file that the
+// page imports and the server reads.
+test('the glossary file is one strict-JSON object the server can read without running it', async () => {
+  const { readFileSync } = await import('node:fs');
+  const source = readFileSync(new URL('../app/js/glossary.js', import.meta.url), 'utf8');
+  assert.ok(source.startsWith('export default '), 'a module whose whole body is one default export');
+  const parsed = JSON.parse(source.slice('export default '.length));
+  assert.deepEqual(Object.keys(parsed), ['purpose', 'model', 'terms']);
+  assert.deepEqual(Object.keys(parsed.terms), Object.keys(TERMS), 'the page shows exactly these entries');
+});
+
+test('entries that point at the guide name a section that exists, and no name is claimed twice', async () => {
+  const { readFileSync } = await import('node:fs');
+  const guide = readFileSync(new URL('../app/docs.html', import.meta.url), 'utf8');
+  const claimed = new Map();
+  for (const [id, t] of Object.entries(TERMS)) {
+    if (t.guide) assert.ok(guide.includes(`id="${t.guide}"`), `${id} points at guide section ${t.guide}`);
+    for (const name of [id, t.label, ...(t.aliases || []), ...(t.fields || [])]) {
+      const key = String(name).toLowerCase().replace(/[^a-z0-9ρ]+/g, '');
+      assert.ok(!claimed.has(key) || claimed.get(key) === id, `"${name}" names both ${claimed.get(key)} and ${id}`);
+      claimed.set(key, id);
+    }
+  }
+});
+
+test('the Dependencies diagram and its load columns are defined, with how each is derived', () => {
+  for (const id of ['rho', 'rho-now-after', 'network-node', 'network-ring', 'load-colours', 'demand-weeks', 'capacity-weeks']) {
+    assert.ok(TERMS[id], `${id} is defined`);
+    assert.ok(TERMS[id].derived?.length > 20, `${id} says how it is derived`);
+    assert.equal(TERMS[id].guide, 'network-reading');
+  }
+  assert.match(TERMS['network-ring'].derived, /green at load 0\.3 or below/);
+  assert.match(TERMS['network-ring'].derived, /red at load 0\.95 or above/);
+  assert.match(TERMS['capacity-weeks'].derived, /tracks × weeks in the period × \(1 − capacity loss\)/);
+  assert.deepEqual(TERMS.rho.fields, ['rho']);
+});

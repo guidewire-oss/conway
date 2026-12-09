@@ -13,6 +13,7 @@
 # Everything this Makefile or the server writes at runtime goes under var/ —
 # binary, pid, log, and the local JSON store. One directory, one ignore rule.
 SHELL := /bin/bash
+VERSION ?= dev
 PORT ?= 8741
 APP_DIR := app
 VAR := var
@@ -38,7 +39,7 @@ $(VAR):
 	@mkdir -p $(VAR)
 
 build: | $(VAR) ## Build the Go server binary (var/conway)
-	go build -o $(BIN) ./server
+	go build -ldflags "-X main.version=$(VERSION)" -o $(BIN) ./server
 
 build-mcp: | $(VAR) ## Build the assistant tool server (var/conway-mcp)
 	go build -o $(VAR)/conway-mcp ./mcpserver

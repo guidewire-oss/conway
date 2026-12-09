@@ -200,7 +200,7 @@ var _ = Describe("API access tokens", Label("database"), func() {
 			h := func(http.ResponseWriter, *http.Request, auth.Claims) { ran = true }
 			rec := call(h, "GET", "/api/game/new", token, "")
 			Expect(rec.Code).To(Equal(403))
-			Expect(rec.Body.String()).To(ContainSubstring("access tokens can read plans only"))
+			Expect(rec.Body.String()).To(ContainSubstring("access tokens can read their identity, plans, and Conway's guide and glossary only"))
 			Expect(ran).To(BeFalse())
 			rec = planCall("GET", "/sites", token, "")
 			Expect(rec.Code).To(Equal(403))
@@ -351,6 +351,12 @@ var _ = Describe("what an access token may call", func() {
 		Entry("a computing name outside a plan", "POST", "/api/schedule", false),
 		Entry("a computing name as a prefix", "POST", "/api/plan/p1/schedule/extra", false),
 		Entry("who am I", "GET", "/api/me", true),
+		Entry("what Conway is", "GET", "/api/knowledge", true),
+		Entry("a glossary term", "GET", "/api/knowledge/glossary", true),
+		Entry("a guide section", "GET", "/api/knowledge/guide/plan-score", true),
+		Entry("head on the guide", "HEAD", "/api/knowledge/guide", true),
+		Entry("writing to the guide", "POST", "/api/knowledge", false),
+		Entry("a name that only starts like the guide", "GET", "/api/knowledgebase", false),
 		Entry("plan history", "GET", "/api/plan/p1/history", true),
 		Entry("initiatives preview", "POST", "/api/plan/p1/initiatives/preview", true),
 		Entry("plan sites, which seed and save on read", "GET", "/api/plan/p1/sites", false),
