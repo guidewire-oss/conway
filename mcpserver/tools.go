@@ -60,8 +60,9 @@ type compareAgreementArgs struct {
 
 // scheduleBulk is what get_schedule leaves out unless detail is asked for
 // (specs/038-assistant-tool-server.md:125): the grid is most of the bytes and
-// answers a question few conversations ask.
-var scheduleBulk = []string{"podWeeks", "rulesTried", "wipModels"}
+// answers a question few conversations ask. The plan score has its own tool,
+// get_plan_score, so its per-initiative reasons are not repeated here.
+var scheduleBulk = []string{"podWeeks", "rulesTried", "wipModels", "score"}
 
 // newServer registers the fixed tool list (spec 038 Decision 3). Each tool is
 // one Conway request that reads or computes; none saves.
@@ -105,6 +106,25 @@ func newServer(c *conway, version string) *mcp.Server {
 			}
 			return without(raw, scheduleBulk), nil
 		})
+	add(s, "get_plan_score", "Read the plan score",
+		"How deliverable the saved plan is, from 0 to 100 with a word (On track, Needs attention, At risk, Critical): the four components and their points, the scope scored, what costs the most, and for every initiative and team the reason it counted as it did. Use the reasons as written; they are the ones Conway shows.",
+		func(ctx context.Context, a planArgs) ([]byte, error) {
+			p, err := planPath(a.Plan, "/schedule")
+			if err != nil {
+				return nil, err
+			}
+			raw, err := c.call(ctx, http.MethodPost, p, nil, struct{}{})
+			if err != nil {
+				return nil, err
+			}
+			var sched struct {
+				Score json.RawMessage `json:"score"`
+			}
+			if err := json.Unmarshal(raw, &sched); err != nil || len(sched.Score) == 0 || string(sched.Score) == "null" {
+				return nil, sayf("This Conway does not compute a plan score yet; it needs a newer version.")
+			}
+			return sched.Score, nil
+		})
 	add(s, "ask_plan", "Ask a guided question",
 		"One of Conway's three guided answers, computed without a language model: why the schedule is what it is, what changed since the agreement, or what the weekly review should look at. The review is a manual one: it does not use imported delivery progress.",
 		func(ctx context.Context, a askArgs) ([]byte, error) {
@@ -140,7 +160,7 @@ func newServer(c *conway, version string) *mcp.Server {
 			return c.call(ctx, http.MethodPost, p, nil, body)
 		})
 	add(s, "what_if", "Try a change without saving",
-		"Lead times and fit before and after a set of levers: add capacity to a team, unpair, descope or defer an initiative, reduce work in progress, reassign work or drop a team. The saved plan is not touched.",
+		"Lead times and fit before and after a set of levers: add capacity to a team, unpair, descope or defer an initiative, reduce work in progress, reassign work or drop a team. The answer includes how the levers would move the plan score, and why. The saved plan is not touched.",
 		func(ctx context.Context, a whatIfArgs) ([]byte, error) {
 			p, err := planPath(a.Plan, "/simulate")
 			if err != nil {

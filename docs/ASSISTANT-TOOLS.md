@@ -19,7 +19,7 @@ it a question; nothing is sent to a provider by the Conway server.
 
 ## What it can and cannot do
 
-It offers ten tools. All read or compute; none saves.
+It offers eleven tools. All read or compute; none saves.
 
 | Tool | Answers |
 |------|---------|
@@ -28,7 +28,8 @@ It offers ten tools. All read or compute; none saves.
 | `get_plan` | A plan's saved inputs: teams, initiatives, settings |
 | `get_schedule` | Computed start, finish and commit dates, fit, warnings and conflicts |
 | `ask_plan` | Conway's guided answers: `schedule`, `changes` or `review` |
-| `what_if` | Lead times and fit before and after levers such as added capacity or a deferral |
+| `get_plan_score` | The plan score from 0 to 100 with its word, components and scope, and the reason each initiative and team counted as it did |
+| `what_if` | Lead times and fit before and after levers such as added capacity or a deferral, and how they would move the plan score |
 | `list_history` | A plan's history points |
 | `compare_history` | What changed between two history points |
 | `list_agreements` | Saved agreements |

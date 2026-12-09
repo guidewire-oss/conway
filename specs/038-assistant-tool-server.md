@@ -172,6 +172,7 @@ Tools. `plan` is always a plan id from `list_plans`.
 | `compare_history` | `plan`, `from`, `to` | `GET /api/plan/{plan}/history/compare` |
 | `list_agreements` | `plan` | `GET /api/plan/{plan}/baseline` |
 | `compare_to_agreement` | `plan`, `agreement` | `POST /api/plan/{plan}/baseline/{agreement}/compare` with an empty body |
+| `get_plan_score` | `plan` | `POST /api/plan/{plan}/schedule` with an empty body; returns only its `score` (spec 039) |
 
 Each tool returns Conway's JSON response as text.
 
