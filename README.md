@@ -201,15 +201,17 @@ problem, the decisions taken and the alternatives rejected, and stays alive as
 the code evolves. Start with
 [specs/001-plan-execution-order.md](specs/001-plan-execution-order.md).
 
-## Status — v0.3.0
+## Status — v0.3.3
 
-The third public release. Since v0.2.0 you can create read-only access tokens
-for your own account, and `conway-mcp` lets an AI assistant such as Claude Code
-read your plans with one: schedules, what-if questions, history and agreement
-comparisons, with nothing it can change. On Linux and macOS (amd64 or arm64)
-an install script picks the build for your machine and, when Claude Code is
-installed, registers it there; see
-[docs/ASSISTANT-TOOLS.md](docs/ASSISTANT-TOOLS.md).
+The fourth public release. Since v0.3.0 a plan with estimated work has a score from
+0 to 100 with a word beside it, a breakdown of what it is made of, and the movement
+each change causes. The Dependencies diagram explains itself: help beside the
+legend and the load table says what a circle's number, size and ring colour
+mean. `conway-mcp` gains five tools, so an assistant can read a plan's score
+and look up Conway's terms and guide instead of guessing; see
+[docs/ASSISTANT-TOOLS.md](docs/ASSISTANT-TOOLS.md). The initiative editor fits
+short and narrow windows, and the admin Usage table shows each user's
+features, plans and last seen time.
 Expect: the planning engine and its views to work end to end on imported orgs;
 the Jira mining to want a well-kept board (it degrades honestly and tells you
 what it could not use); and the game to be played with a facilitator. See the

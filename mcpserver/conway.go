@@ -181,7 +181,7 @@ const knowledgePath = "/api/knowledge"
 // firstKnowledgeVersion is the first Conway release that serves knowledgePath.
 // The tool server never has to ask an older Conway its version: the route
 // being absent is the answer (specs/040-assistant-knowledge.md:227).
-const firstKnowledgeVersion = "0.4.0"
+const firstKnowledgeVersion = "0.3.3"
 
 // knowledgeNotFound words a 404 from the knowledge routes. A Conway from
 // before them has no such route, so its file server answers with Go's stock
