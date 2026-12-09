@@ -499,6 +499,8 @@ func main() {
 	mux.HandleFunc("/api/oidc/start", s.handleOIDCStart)
 	mux.HandleFunc("/api/oidc/callback", s.handleOIDCCallback)
 	mux.HandleFunc("/api/me", s.withAuth(s.handleMe, ""))
+	mux.HandleFunc("/api/tokens", s.withAuth(s.handleTokens, "manager"))
+	mux.HandleFunc("/api/tokens/", s.withAuth(s.handleTokenItem, "manager"))
 	mux.HandleFunc("/api/announcements", s.withAuth(s.handleAnnouncements, ""))
 	mux.HandleFunc("/api/announcements/ack", s.withAuth(s.handleAnnouncementAck, ""))
 	// account & role management is admin-only; running the game is facilitator
@@ -1014,12 +1016,23 @@ func (s *server) handleLeaderboard(w http.ResponseWriter, r *http.Request, _ aut
 func (s *server) withAuth(h func(http.ResponseWriter, *http.Request, auth.Claims), role string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-		c, err := auth.ParseToken(s.store.Secret, tok, time.Now().Unix())
-		if err != nil {
+		var c auth.Claims
+		var err error
+		if auth.IsAPIToken(tok) {
+			// An access token made for a program (specs/037-api-access-tokens.md:139).
+			var status int
+			var why string
+			if c, status, why = s.apiTokenClaims(tok, r); status != 0 {
+				http.Error(w, why, status)
+				return
+			}
+		} else if c, err = auth.ParseToken(s.store.Secret, tok, time.Now().Unix()); err != nil {
 			http.Error(w, "unauthorized", 401)
 			return
 		}
-		if c.GameID != "" {
+		if c.APIToken {
+			// already checked against its owner's account
+		} else if c.GameID != "" {
 			// game-scoped join token: validate against the game (which the team
 			// joined by code), not an account.
 			if s.db != nil {

@@ -405,6 +405,15 @@
 </tbody></table></div>
 <p><b>Ask in your own words</b> is available only when an administrator configures the optional model. With your explicit consent, OpenAI receives the question and this plan's initiative/team names to select a supported question. Scheduling results, snapshots and review records are not sent. The model cannot supply factual answers, links, new calculations or changes. For review questions, also choose the evidence, review date and timezone; schedule questions need no snapshot. Questions outside the supported workflows ask you to choose a guided question; they do not silently run a different operation.</p>
 <p>Guided questions work without an external model. Model failures retain your question and offer guided questions. Access follows the plan and snapshot permissions. Questions and answers are not stored as Conway chat history.</p>
+<h3 id="api-tokens">Read your plans from a program or your own assistant</h3>
+<p>An <b>access token</b> lets a program read your plans as you, without your browser session: a report script, a spreadsheet import, or a tool server that lets your own AI assistant answer questions from Conway's schedule. Choose <b>API tokens</b> beside your name, give the token the name of the program that will use it, pick an expiry of up to 90 days, and copy the token when it is shown. It is shown once; Conway keeps only a fingerprint of it.</p>
+<p>The program sends the token with each request as <code>Authorization: Bearer &lt;token&gt;</code>.</p>
+<table class="table table-sm"><thead><tr><th>A token can</th><th>A token cannot</th></tr></thead><tbody>
+<tr><td>Read plans, schedules, baselines, history and snapshots you can open</td><td>Change, save or delete anything</td></tr>
+<tr><td>Run a schedule, a what-if, a comparison or an edit preview, and ask the guided assistant questions</td><td>Create, list or revoke tokens; that needs you, signed in</td></tr>
+<tr><td>Act with the roles your account has at that moment</td><td>Outlive your account, its expiry, or a revocation</td></tr>
+</tbody></table>
+<p>Treat a token like a password: anyone who has it can read what you can. Keep it out of shared files and source code. <b>Revoke</b> takes effect on the program's next request. The list shows when each token was last used, so an unused one is easy to spot. You can hold 20 tokens at a time. If your access comes from single sign-on, a token keeps the roles from your last sign-in until it expires; an administrator can revoke any token sooner.</p>
 </section>
 
 <section aria-labelledby="portfolio-forecasts"><h2 id="portfolio-forecasts">13. Portfolio forecasts</h2>

@@ -1,6 +1,6 @@
 # API Access Tokens
 
-**Status:** Draft
+**Status:** In Progress
 **Author(s):** Anoop Gopalakrishnan
 **Date:** 2026-12-09
 **Story/Ticket:** user-directed
@@ -36,10 +36,10 @@ person's full access including writes, and it cannot be revoked on its own.
 **I want** to create an access token with a name and an expiry
 **So that** a program I run can read my plans without my browser session
 
-### Story 2: Limit what a token can do
+### Story 2: A token cannot change a plan
 
 **As a** manager
-**I want** a token that can read and compute but never change saved data
+**I want** every token to read and compute but never change saved data
 **So that** handing it to an assistant cannot alter a plan
 
 ### Story 3: See and revoke tokens
@@ -79,25 +79,19 @@ revoke any token
 > When the expiry is missing, in the past, or more than 90 days away
 > Then the request is refused with the reason and no token is created
 
-### Story 2: Limit what a token can do
+### Story 2: A token cannot change a plan
 
-**AC 2.1: A read-only token cannot change saved data**
+**AC 2.1: A token cannot change saved data**
 
-> Given a read-only token
+> Given a token
 > When it is used on a request that would create, change or delete saved data
-> Then the request is refused with 403 and a message naming the token as read-only
+> Then the request is refused with 403 and a message saying access tokens are read-only
 
-**AC 2.2: A read-only token can ask for computed answers**
+**AC 2.2: A token can ask for computed answers**
 
-> Given a read-only token
+> Given a token
 > When it is used on a request that computes without saving (a schedule, a what-if, a comparison, an edit impact, a guided assistant question)
 > Then the request is served
-
-**AC 2.3: Read-only is the default**
-
-> Given a request to create a token that does not say otherwise
-> When the token is created
-> Then it is read-only
 
 ### Story 3: See and revoke tokens
 
@@ -105,7 +99,7 @@ revoke any token
 
 > Given a person with tokens
 > When they list them
-> Then each entry shows name, prefix, access, created, expiry and last use, and no entry contains the token or its hash
+> Then each entry shows name, prefix, created, expiry and last use, and no entry contains the token or its hash
 
 **AC 3.2: Revocation is immediate**
 
@@ -144,8 +138,8 @@ revoke any token
 | FR-003 | An expiry MUST be given and MUST be no more than 90 days after creation | MUST |
 | FR-004 | A request presenting a valid token MUST be authorised as the owner, with the roles the owner's account holds at the time of the request | MUST |
 | FR-005 | A token MUST be refused when it is expired or revoked, or when its owner's account is expired or deleted | MUST |
-| FR-006 | A token MUST be read-only unless created with write access; a read-only token MUST be refused on every request that changes saved data | MUST |
-| FR-007 | A read-only token MUST be served on requests that compute without saving | MUST |
+| FR-006 | Every token MUST be read-only: it MUST be refused on every request that changes saved data | MUST |
+| FR-007 | A token MUST be served on requests that compute without saving | MUST |
 | FR-008 | Token management (create, list, revoke) MUST require a browser session and MUST refuse an access token | MUST |
 | FR-009 | A person MUST be able to list and revoke their own tokens; an administrator MUST be able to revoke any token | MUST |
 | FR-010 | Conway MUST record when each token was last used, to the nearest minute | MUST |
@@ -178,7 +172,6 @@ revoke any token
 - name: text, 1 to 60 characters, unique per owner among live tokens
 - prefix: text, the first characters of the token, for display
 - hash: bytes, SHA-256 of the token, unique
-- read_only: boolean, default true
 - created_at, expires_at: unix seconds
 - last_used_at: unix seconds, 0 until first use
 - revoked_at: unix seconds, 0 while live
@@ -195,8 +188,8 @@ revoke any token
 
 | Method | Path | Description | Request | Response |
 |--------|------|-------------|---------|----------|
-| GET | /api/tokens | The caller's tokens | none | `{tokens:[{id,name,prefix,readOnly,createdAt,expiresAt,lastUsedAt}]}` |
-| POST | /api/tokens | Create a token | `{name, expiresInDays, readOnly?}` | `{token, id, name, prefix, readOnly, expiresAt}`; `token` appears here only |
+| GET | /api/tokens | The caller's tokens | none | `{tokens:[{id,name,prefix,createdAt,expiresAt,lastUsedAt}]}`; an administrator may add `?all=1` to see every person's, with `owner` |
+| POST | /api/tokens | Create a token | `{name, expiresInDays}` | `{token, id, name, prefix, expiresAt}`; `token` appears here only |
 | DELETE | /api/tokens/{id} | Revoke a token (owner, or administrator for any) | none | `{ok:true}` |
 
 A token is presented as `Authorization: Bearer <token>`, the same header a
@@ -209,7 +202,7 @@ found by secret scanners.
 
 - The assistant tool server that consumes these tokens. It is a separate
   program and is specified where it is built.
-- Scopes finer than read-only or read-write (per plan, per endpoint).
+- Tokens that can change saved data, and scopes finer than read-only (per plan, per endpoint).
 - Tokens for service accounts with no person behind them.
 - OAuth for third-party applications.
 - Rate limiting per token.
@@ -220,8 +213,8 @@ found by secret scanners.
 
 | # | Question | Owner | Target Date | Resolution |
 |---|----------|-------|-------------|------------|
-| Q1 | [NEEDS CLARIFICATION] With single sign-on, roles are refreshed only when the person signs in. A token keeps working with the last known roles until it expires. Is the 90-day cap enough, or should a token also require a sign-in within the last N days? | maintainer | 2026-12-16 | pending |
-| Q2 | [NEEDS CLARIFICATION] Should write tokens exist in the first increment at all, or only read-only? | maintainer | 2026-12-16 | pending |
+| Q1 | With single sign-on, roles are refreshed only when the person signs in. A token keeps working with the last known roles until it expires. Is the 90-day cap enough, or should a token also require a sign-in within the last N days? | maintainer | 2026-12-09 | resolved: the 90-day cap is accepted for the first version; an administrator can revoke sooner |
+| Q2 | Should write tokens exist in the first increment at all, or only read-only? | maintainer | 2026-12-09 | resolved: read-only only; the first consumer is an assistant |
 
 ---
 
@@ -266,23 +259,25 @@ comparison, edit impact), so the HTTP method alone does not say whether a
 request writes.
 
 **Decision:** We will keep one list of routes that compute without saving.
-A read-only token is served on GET and on that list, and refused elsewhere.
+A token is served on GET and on that list, and refused elsewhere.
 
 **Alternatives considered:**
 - Refuse every non-GET: rejected, it blocks the schedule and what-if
   answers a reading program most needs.
+- Offer read-write tokens too: deferred, nothing needs them yet and a
+  leaked one could change a plan.
 - Mark each handler: rejected for the first increment, it touches every
   handler; the list sits next to the existing one the browser uses to decide
   whether a request is a save.
 
-**Consequences:** A new route that writes is refused for read-only tokens
-without anyone remembering to protect it. A new computing route must be
-added to the list before read-only tokens can use it.
+**Consequences:** A new route that writes is refused for tokens without
+anyone remembering to protect it. A new computing route must be added to the
+list before tokens can use it.
 
 ### Decision 4: Token management needs a browser session
 
-**Context:** If a token could create tokens, a leaked read-only token could
-mint a write token or extend its own life.
+**Context:** If a token could create tokens, a leaked token could mint
+others or extend its own life.
 
 **Decision:** We will refuse access tokens on the token management routes.
 

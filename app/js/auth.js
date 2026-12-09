@@ -194,9 +194,13 @@ function mountChip() {
   const chip = document.createElement('span');
   chip.className = 'auth-chip';
   const label = testToken ? `testing as ${username.replace(/^__test__:/, '')}` : username;
-  chip.innerHTML = `${esc(label)} · <button class="btn btn-link btn-sm p-0" type="button" id="auth-logout">Sign out</button>`;
+  // Access tokens are for programs that read plans, so managers get the panel
+  // (specs/037-api-access-tokens.md:148). A tester session is not an account.
+  const tokens = hasRole('manager') && !testToken ? '<button class="btn btn-link btn-sm p-0" type="button" id="auth-tokens">API tokens</button> · ' : '';
+  chip.innerHTML = `${esc(label)} · ${tokens}<button class="btn btn-link btn-sm p-0" type="button" id="auth-logout">Sign out</button>`;
   nav.appendChild(chip);
   chip.querySelector('#auth-logout').addEventListener('click', logout);
+  chip.querySelector('#auth-tokens')?.addEventListener('click', () => import('./apitokens.js').then((m) => m.openTokens()));
   // facilitators (and admins, as superusers) get the game-ops console, grouped
   // under Train ▾ alongside "Play the game" (role-gated — players never see it).
   if (hasRole('facilitator')) {

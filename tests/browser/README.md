@@ -156,3 +156,13 @@ CONWAY_TEST_BROWSER=1 \
 CONWAY_TEST_DATABASE_URL='postgres://...isolated-test-database...' \
 go test ./server -ginkgo.focus='timeline push browser' -ginkgo.fail-on-empty -timeout 5m
 ```
+
+## API access tokens acceptance
+
+The `API access tokens browser` Ginkgo harness seeds a manager and a plan, then
+runs `api-tokens.mjs` against an isolated database. The journey opens the
+panel beside the person's name, creates a token and reads it the one time it
+is shown, uses it without a browser session to read the plan and run a
+schedule, is refused a write and a token listing, reopens the panel to find
+the token gone and its use recorded, and revokes it with a confirming second
+press, after which the program is refused.

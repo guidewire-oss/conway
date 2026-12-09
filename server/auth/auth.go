@@ -73,6 +73,9 @@ type Claims struct {
 	Roles  []string `json:"roles"`
 	GameID string   `json:"gid,omitempty"` // set on join tokens: scopes a team to one game
 	Exp    int64    `json:"exp"`
+	// APIToken is true when the request was authorised by an access token, not
+	// a browser session. It is set by the server and never read from a token.
+	APIToken bool `json:"-"`
 }
 
 // Has reports whether the token carries an exact role (superuser logic — admin
