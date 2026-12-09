@@ -255,7 +255,8 @@ and nothing that says "better".
 
 - The schedule response gains `score`.
 - The timeline edit preview, the timeline save result, the history comparison and a simulate request that carries levers gain `scoreMovement`.
-- History points gain `score`.
+- `GET /api/plan/{plan}/history/scores` returns the score of the working plan and of its most recent earlier points. Listing history itself still reads no recorded inputs.
+- `POST /api/plan/{plan}/score/movement` takes a score the page still holds from before a save and returns the movement to the plan as it is now. Nothing is stored.
 - The tool server gains `get_plan_score` (`plan`), which returns `score` from the schedule; `what_if` returns `scoreMovement` with its result.
 
 ---

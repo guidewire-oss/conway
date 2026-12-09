@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http/httptest"
@@ -324,6 +325,46 @@ var _ = Describe("living plan history", Label("database"), func() {
 			Expect(redesign["changes"]).To(ContainElement(map[string]any{"kind": "estimate", "team": "Beacon", "from": "4 weeks", "to": "9 weeks"}))
 			Expect(redesign["movement"]).To(Equal("later"))
 			Expect(redesign["from"].(map[string]any)["commitDate"]).NotTo(BeEmpty())
+		})
+
+		// specs/039-plan-score.md FR-013, FR-018
+		It("scores the history points with the current rule and reports the movement between two", func() {
+			Expect(database.SavePlanTeams(plan.ID, teams(1), day(1)+6)).To(Succeed())
+			ref := points()[1]["ref"].(string)
+
+			scores := object(get("/api/plan/"+plan.ID+"/history/scores", owner))["scores"].(map[string]any)
+			Expect(scores).To(HaveKey("working"))
+			Expect(scores).To(HaveKey(ref))
+			working := scores["working"].(map[string]any)
+			Expect(working["value"]).To(BeNumerically(">=", 0))
+			Expect(working["word"]).NotTo(BeEmpty())
+			Expect(working["ruleVersion"]).To(BeNumerically("==", planning.ScoreRuleVersion))
+
+			changes := object(get("/api/plan/"+plan.ID+"/history/compare?from="+ref+"&to=working", owner))["changes"].(map[string]any)
+			movement := changes["scoreMovement"].(map[string]any)
+			Expect(movement["before"]).To(Equal(scores[ref].(map[string]any)["value"]))
+			Expect(movement["after"]).To(Equal(working["value"]))
+			Expect(movement["summary"]).NotTo(BeEmpty())
+		})
+
+		// specs/039-plan-score.md FR-014, FR-015
+		It("reports how a lever, or a change since a score the page still holds, moves the score", func() {
+			post := func(sub string, body any) map[string]any {
+				rec := httptest.NewRecorder()
+				srv.handlePlanItem(rec, httptest.NewRequest("POST", "/api/plan/"+plan.ID+"/"+sub, bytes.NewReader(encode(body))), owner)
+				return object(rec)
+			}
+			Expect(post("simulate", map[string]any{})).NotTo(HaveKey("scoreMovement"))
+			levered := post("simulate", map[string]any{"levers": []planning.Lever{{Type: "addCapacity", Pod: "Atlas", N: 1}}})
+			Expect(levered).To(HaveKey("scoreMovement"))
+			Expect(levered["scoreMovement"].(map[string]any)["summary"]).NotTo(BeEmpty())
+
+			before := post("schedule", map[string]any{})["score"]
+			Expect(before).NotTo(BeNil())
+			Expect(database.SavePlanTeams(plan.ID, teams(1), day(0)+40)).To(Succeed())
+			moved := post("score/movement", map[string]any{"before": before})["scoreMovement"].(map[string]any)
+			Expect(moved["before"]).To(Equal(before.(map[string]any)["value"]))
+			Expect(moved["summary"]).NotTo(BeEmpty())
 		})
 
 		// FR-014

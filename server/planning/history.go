@@ -147,6 +147,9 @@ type PlanChanges struct {
 	Initiatives   []InitiativeChange `json:"initiatives"`
 	Teams         []TeamChange       `json:"teams"`
 	Settings      []FieldChange      `json:"settings"`
+	// ScoreMovement is how the plan score moved between the two points, both
+	// scored by the current rule (spec 039 Decision 4).
+	ScoreMovement *ScoreMovement `json:"scoreMovement,omitempty"`
 }
 
 // ComparePlanInputs reports what changed from one set of inputs to another.
@@ -162,6 +165,7 @@ func ComparePlanInputs(from, to BaselineInputs) PlanChanges {
 		Added: []InitiativeEdge{}, Removed: []InitiativeEdge{},
 		Initiatives: []InitiativeChange{}, Teams: []TeamChange{}, Settings: []FieldChange{},
 	}
+	out.ScoreMovement = CompareScores(fromSched.Score, toSched.Score)
 	switch {
 	case fromDated && toDated:
 		out.MovementBasis = BasisDates

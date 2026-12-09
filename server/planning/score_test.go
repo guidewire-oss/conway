@@ -263,3 +263,102 @@ var _ = Describe("ComputeScore", func() {
 		Expect(scoreComponent(after, "capacity").Value).To(BeNumerically(">", scoreComponent(before, "capacity").Value))
 	})
 })
+
+func intp(n int) *int { return &n }
+
+// handScore is a score written out by hand, so a movement's wording can be
+// pinned without depending on what the scheduler does with a plan.
+func handScore(value int, delivery, capacity float64) *PlanScore {
+	return &PlanScore{Value: intp(value), Word: scoreWord(value), RuleVersion: ScoreRuleVersion,
+		Components: []ScoreComponent{
+			{Key: "delivery", Label: "Delivery", Weight: 40, Points: delivery},
+			{Key: "capacity", Label: "Capacity", Weight: 30, Points: capacity},
+			{Key: "flow", Label: "Flow", Weight: 15, Points: 15},
+			{Key: "certainty", Label: "Certainty", Weight: 15, Points: 5},
+		},
+		Scope: ScoreScope{Counted: 2, Weeks: 60}}
+}
+
+var _ = Describe("CompareScores", func() {
+	It("is nil when neither side has a score", func() {
+		Expect(CompareScores(nil, nil)).To(BeNil())
+	})
+
+	It("names the team behind a capacity gain and says when the word changes", func() {
+		before, after := handScore(50, 20, 10), handScore(62, 20, 22)
+		before.Teams = []ScoreTeam{{Team: "Atlas", ExcessWeeks: 36.6}, {Team: "Beacon", ExcessWeeks: 2}}
+		after.Teams = []ScoreTeam{{Team: "Atlas"}, {Team: "Beacon", ExcessWeeks: 2}}
+		m := CompareScores(before, after)
+		Expect(m.Change).To(Equal(12))
+		Expect(*m.Before).To(Equal(50))
+		Expect(*m.After).To(Equal(62))
+		Expect(m.Cause).To(Equal("Capacity +12: Atlas has 36.6 fewer weeks without capacity."))
+		Expect(m.Summary).To(Equal("Plan score 50 → 62 (+12). Now Needs attention, was At risk. " +
+			"Capacity +12: Atlas has 36.6 fewer weeks without capacity."))
+		shifts := map[string]float64{}
+		for _, c := range m.Components {
+			shifts[c.Key] = c.Points
+		}
+		Expect(shifts).To(Equal(map[string]float64{"delivery": 0, "capacity": 12, "flow": 0, "certainty": 0}))
+	})
+
+	It("names the initiative behind a delivery change", func() {
+		before, after := handScore(48, 18.4, 10), handScore(42, 12.4, 10)
+		before.Initiatives = []ScoreInitiative{{Name: "Harbour", Counted: "late", CommitWeek: 30, Credit: 0.85, Weight: 1}}
+		after.Initiatives = []ScoreInitiative{{Name: "Harbour", Counted: "late", CommitWeek: 34, Credit: 0.69, Weight: 1}}
+		m := CompareScores(before, after)
+		Expect(m.Cause).To(Equal("Delivery -6: Harbour commits 4 weeks later."))
+		Expect(m.Summary).To(Equal("Plan score 48 → 42 (-6). Delivery -6: Harbour commits 4 weeks later."))
+	})
+
+	It("says when an initiative stops being scheduled", func() {
+		before, after := handScore(48, 18, 10), handScore(40, 10, 10)
+		before.Initiatives = []ScoreInitiative{{Name: "Harbour", Counted: "on-time", CommitWeek: 20, Credit: 1, Weight: 1}}
+		after.Initiatives = []ScoreInitiative{{Name: "Harbour", Counted: "not-scheduled", Weight: 1}}
+		Expect(CompareScores(before, after).Cause).To(Equal("Delivery -8: Harbour is no longer scheduled."))
+	})
+
+	It("reports removed work as a change of scope, not as that initiative's credit", func() {
+		before, after := handScore(40, 10, 10), handScore(60, 30, 10)
+		before.Initiatives = []ScoreInitiative{
+			{Name: "Harbour", Counted: "on-time", CommitWeek: 20, Credit: 1, Weight: 1},
+			{Name: "Lantern", Counted: "not-scheduled", Weight: 1},
+		}
+		after.Initiatives = []ScoreInitiative{{Name: "Harbour", Counted: "on-time", CommitWeek: 20, Credit: 1, Weight: 1}}
+		after.Scope = ScoreScope{Counted: 1, Weeks: 30}
+		m := CompareScores(before, after)
+		Expect(m.ScopeChange).To(Equal(ScoreScopeChange{Initiatives: -1, Weeks: -30}))
+		Expect(m.Cause).To(Equal("Delivery +20."))
+		Expect(m.Summary).To(Equal("Plan score 40 → 60 (+20). Now Needs attention, was At risk. Delivery +20. " +
+			"Scope changed by -1 initiatives and -30 weeks."))
+	})
+
+	It("says so when nothing moved", func() {
+		m := CompareScores(handScore(50, 20, 10), handScore(50, 20, 10))
+		Expect(m.Change).To(Equal(0))
+		Expect(m.Summary).To(Equal("Plan score unchanged at 50."))
+	})
+
+	It("says when a plan gains or loses its score", func() {
+		none := &PlanScore{AbsentReason: "There is no work to score yet: add an estimate to at least one initiative."}
+		Expect(CompareScores(none, handScore(50, 20, 10)).Summary).To(Equal("Plan score is now 50."))
+		Expect(CompareScores(handScore(50, 20, 10), none).Summary).To(Equal(
+			"The plan no longer has a score. There is no work to score yet: add an estimate to at least one initiative."))
+	})
+
+	It("rides on an edit's impact and on a comparison of two points", func() {
+		roomier := []Team{{Name: "Atlas", Tracks: 3}, {Name: "Beacon", Devs: 2, Pairs: true}}
+		before := ComputeSchedule(scoreTeams(), overloaded(), scoreParams(), scoreSettings())
+		after := ComputeSchedule(roomier, overloaded(), scoreParams(), scoreSettings())
+		impact := CompareEdit(before, after, []string{"Harbour"}, "", nil)
+		Expect(impact.ScoreMovement).NotTo(BeNil())
+		Expect(impact.ScoreMovement.Change).To(BeNumerically(">", 0))
+
+		from := BaselineInputs{Teams: scoreTeams(), Initiatives: overloaded(), Params: scoreParams(), Scheduling: scoreSettings()}
+		to := from
+		to.Teams = roomier
+		changes := ComparePlanInputs(from, to)
+		Expect(changes.ScoreMovement).NotTo(BeNil())
+		Expect(changes.ScoreMovement.Change).To(Equal(impact.ScoreMovement.Change))
+	})
+})

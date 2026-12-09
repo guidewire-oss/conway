@@ -57,6 +57,8 @@ type server struct {
 	jiraBaseURL  string                  // e.g. https://yourorg.atlassian.net — for browse links in the UI
 	jiraSiteHint string                  // substring preferred among accessible OAuth sites (e.g. your org's Jira hostname)
 
+	historyScores map[string]historyScore // earlier plan points' scores by plan, ref and rule version; guarded by mu
+
 	importMu   sync.Mutex            // guards importJobs
 	importJobs map[string]*importJob // async Jira-import jobs by id
 

@@ -415,3 +415,167 @@ func weeksCount(n int) string {
 }
 
 func percent(share float64) string { return strconv.Itoa(int(math.Round(share*100))) + "%" }
+
+// ScoreMovement is how a change moved the score, and the largest cause.
+type ScoreMovement struct {
+	Before      *int             `json:"before"`
+	After       *int             `json:"after"`
+	Change      int              `json:"change"`
+	WordBefore  string           `json:"wordBefore,omitempty"`
+	WordAfter   string           `json:"wordAfter,omitempty"`
+	Components  []ComponentShift `json:"components"`
+	ScopeChange ScoreScopeChange `json:"scopeChange"`
+	Cause       string           `json:"cause"`
+	Summary     string           `json:"summary"`
+}
+
+// ComponentShift is the points one component gained or lost.
+type ComponentShift struct {
+	Key    string  `json:"key"`
+	Label  string  `json:"label"`
+	Points float64 `json:"points"`
+}
+
+// ScoreScopeChange is the work added to or removed from what is scored. A
+// score that rose because work was removed has to say so.
+type ScoreScopeChange struct {
+	Initiatives int     `json:"initiatives"`
+	Weeks       float64 `json:"weeks"`
+}
+
+// CompareScores reports the movement from one score to another. It is nil
+// when there is no score on either side to compare.
+func CompareScores(before, after *PlanScore) *ScoreMovement {
+	if before == nil && after == nil {
+		return nil
+	}
+	if before == nil {
+		before = &PlanScore{}
+	}
+	if after == nil {
+		after = &PlanScore{}
+	}
+	m := &ScoreMovement{Before: before.Value, After: after.Value, WordBefore: before.Word, WordAfter: after.Word,
+		Components: []ComponentShift{},
+		ScopeChange: ScoreScopeChange{Initiatives: after.Scope.Counted - before.Scope.Counted,
+			Weeks: round1(after.Scope.Weeks - before.Scope.Weeks)}}
+	switch {
+	case before.Value == nil && after.Value == nil:
+		m.Summary = "The plan has no score. " + after.AbsentReason
+		return m
+	case before.Value == nil:
+		m.Summary = fmt.Sprintf("Plan score is now %d.", *after.Value)
+		return m
+	case after.Value == nil:
+		m.Summary = "The plan no longer has a score. " + after.AbsentReason
+		return m
+	}
+	m.Change = *after.Value - *before.Value
+
+	was := map[string]float64{}
+	for _, c := range before.Components {
+		was[c.Key] = c.Points
+	}
+	var largest *ComponentShift
+	for _, c := range after.Components {
+		m.Components = append(m.Components, ComponentShift{Key: c.Key, Label: c.Label, Points: round1(c.Points - was[c.Key])})
+		shift := &m.Components[len(m.Components)-1]
+		if shift.Points != 0 && (largest == nil || math.Abs(shift.Points) > math.Abs(largest.Points)) {
+			largest = shift
+		}
+	}
+	if largest != nil {
+		m.Cause = largest.Label + " " + signed(largest.Points)
+		if detail := shiftDetail(largest.Key, before, after); detail != "" {
+			m.Cause += ": " + detail
+		}
+		m.Cause += "."
+	}
+
+	if m.Change == 0 {
+		m.Summary = fmt.Sprintf("Plan score unchanged at %d.", *after.Value)
+	} else {
+		m.Summary = fmt.Sprintf("Plan score %d → %d (%s).", *before.Value, *after.Value, signed(float64(m.Change)))
+		if before.Word != after.Word {
+			m.Summary += fmt.Sprintf(" Now %s, was %s.", after.Word, before.Word)
+		}
+		if m.Cause != "" {
+			m.Summary += " " + m.Cause
+		}
+	}
+	if m.ScopeChange.Initiatives != 0 || m.ScopeChange.Weeks != 0 {
+		m.Summary += fmt.Sprintf(" Scope changed by %s initiatives and %s weeks.",
+			signed(float64(m.ScopeChange.Initiatives)), signed(m.ScopeChange.Weeks))
+	}
+	return m
+}
+
+// shiftDetail names the team or initiative that moved a component most. Only
+// something present on both sides can be named: work that was added or
+// removed is reported as scope, not as a change to that work.
+func shiftDetail(key string, before, after *PlanScore) string {
+	switch key {
+	case scoreCapacity:
+		was := map[string]float64{}
+		for _, t := range before.Teams {
+			was[t.Team] = t.ExcessWeeks
+		}
+		name, most := "", 0.0
+		for _, t := range after.Teams {
+			if d := t.ExcessWeeks - was[t.Team]; math.Abs(d) > math.Abs(most) {
+				name, most = t.Team, d
+			}
+			delete(was, t.Team)
+		}
+		if name == "" {
+			return ""
+		}
+		direction := "more"
+		if most < 0 {
+			direction = "fewer"
+		}
+		return fmt.Sprintf("%s has %s %s weeks without capacity", name, scoreWeeks(math.Abs(most)), direction)
+	case scoreDelivery:
+		was := map[string]ScoreInitiative{}
+		for _, it := range before.Initiatives {
+			if it.Counted != countedExcluded {
+				was[it.Name] = it
+			}
+		}
+		var from, to ScoreInitiative
+		most := 0.0
+		for _, it := range after.Initiatives {
+			old, both := was[it.Name]
+			if !both || it.Counted == countedExcluded {
+				continue
+			}
+			if d := it.Weight*it.Credit - old.Weight*old.Credit; math.Abs(d) > math.Abs(most) {
+				from, to, most = old, it, d
+			}
+		}
+		switch {
+		case most == 0:
+			return ""
+		case to.Counted == countedNotScheduled && from.Counted != countedNotScheduled:
+			return to.Name + " is no longer scheduled"
+		case from.Counted == countedNotScheduled && to.Counted != countedNotScheduled:
+			return to.Name + " is now scheduled"
+		case to.CommitWeek < from.CommitWeek:
+			return fmt.Sprintf("%s commits %s earlier", to.Name, weeksCount(from.CommitWeek-to.CommitWeek))
+		case to.CommitWeek > from.CommitWeek:
+			return fmt.Sprintf("%s commits %s later", to.Name, weeksCount(to.CommitWeek-from.CommitWeek))
+		default:
+			return to.Name + " is measured against a different date"
+		}
+	}
+	return ""
+}
+
+// signed writes a number with its sign, so a gain reads as a gain.
+func signed(n float64) string {
+	text := strconv.FormatFloat(round1(n), 'f', -1, 64)
+	if n > 0 {
+		return "+" + text
+	}
+	return text
+}

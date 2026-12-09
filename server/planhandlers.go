@@ -170,7 +170,7 @@ func (s *server) handlePlanItem(w http.ResponseWriter, r *http.Request, c auth.C
 	switch {
 	case sub == "sample/initiatives.xlsx" && r.Method == http.MethodGet:
 		s.planSampleInitiatives(w, p)
-	case sub == "history" || sub == "history/compare":
+	case sub == "history" || sub == "history/compare" || sub == "history/scores":
 		s.handlePlanHistory(w, r, p, sub)
 	case sub == "forecast":
 		s.handleForecast(w, r, p, c)
@@ -212,6 +212,8 @@ func (s *server) handlePlanItem(w http.ResponseWriter, r *http.Request, c auth.C
 		s.previewPlanInitiatives(w, r, p)
 	case sub == "simulate" && r.Method == http.MethodPost:
 		s.simulatePlan(w, r, p)
+	case sub == "score/movement" && r.Method == http.MethodPost:
+		s.planScoreMovement(w, r, p)
 	case sub == "schedule" && r.Method == http.MethodPost:
 		s.schedulePlan(w, r, p, c)
 	case sub == "schedule/remedies" && r.Method == http.MethodPost:
@@ -761,7 +763,56 @@ func (s *server) simulatePlan(w http.ResponseWriter, r *http.Request, p *db.Plan
 	}
 	before, after := planning.Simulate(teams, inits,
 		planning.Params{HorizonWeeks: p.HorizonWeeks, CapacityLoss: p.CapacityLoss}, body.Levers)
-	writeJSON(w, map[string]any{"before": before, "after": after, "levers": body.Levers})
+	out := map[string]any{"before": before, "after": after, "levers": body.Levers}
+	// A what-if says how it would move the plan score (spec 039 FR-015). With
+	// no lever there is nothing to compare, and no schedule is computed.
+	if len(body.Levers) > 0 {
+		if movement := s.leverScoreMovement(p, body.Initiatives, body.Levers); movement != nil {
+			out["scoreMovement"] = movement
+		}
+	}
+	writeJSON(w, out)
+}
+
+// leverScoreMovement scores the plan as saved and with the levers applied.
+// It is nil when either schedule cannot be computed: the what-if still
+// answers, without a movement.
+func (s *server) leverScoreMovement(p *db.PlanRow, draft []planning.Initiative, levers []planning.Lever) *planning.ScoreMovement {
+	base, err := s.planScheduleFor(p, scheduleRequest{Initiatives: draft})
+	if err != nil {
+		return nil
+	}
+	levered, err := s.planScheduleFor(p, scheduleRequest{Initiatives: draft, Levers: levers})
+	if err != nil {
+		return nil
+	}
+	return planning.CompareScores(base.RecomputeWith(planning.ScheduleOptions{}).Score,
+		levered.RecomputeWith(planning.ScheduleOptions{}).Score)
+}
+
+// planScoreMovement compares a score the page still holds, from before a
+// save, with the plan as it is now (spec 039 FR-014). Nothing is stored: the
+// earlier score comes from the request.
+func (s *server) planScoreMovement(w http.ResponseWriter, r *http.Request, p *db.PlanRow) {
+	var body struct {
+		Before *planning.PlanScore `json:"before"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil || body.Before == nil {
+		http.Error(w, "Send the earlier score as \"before\".", http.StatusBadRequest)
+		return
+	}
+	inputs, err := s.planScheduleFor(p, scheduleRequest{})
+	if err != nil {
+		if msg, bad := windowError(err); bad {
+			http.Error(w, "The plan cannot be scored: "+msg, http.StatusBadRequest)
+			return
+		}
+		s.logger().Error().Str("path", r.URL.Path).Err(err).Msg("request failed")
+		http.Error(w, "The plan could not be read.", http.StatusInternalServerError)
+		return
+	}
+	now := inputs.RecomputeWith(planning.ScheduleOptions{}).Score
+	writeJSON(w, map[string]any{"scoreMovement": planning.CompareScores(body.Before, now)})
 }
 
 // planScheduling returns the plan's saved scheduling policy. An absent or
