@@ -222,6 +222,8 @@ Conway, readable by a session or an access token:
 | `GET /api/knowledge/guide` | section list; `?q=` returns matching sections with extracts |
 | `GET /api/knowledge/guide/{section}` | one section's text |
 
+**Refusals.** Like the rest of Conway's API, these routes refuse in plain text: an unknown term or section is a 404 whose text names what was asked for and the closest things that exist; guide files that cannot be read are a 503 that says so and what to check. A refusal stays under 500 characters, the most the tool server repeats.
+
 **Older deployments.** A Conway from before this feature answers `GET /api/knowledge` with 404. The tool server treats that 404 as "this Conway does not offer knowledge" and names the first release that does, a constant compiled into the tool server alongside the tools themselves. No probe of the older server is needed: the tool server never has to learn that server's version, only that the route is absent.
 
 Tool server:
@@ -229,7 +231,7 @@ Tool server:
 | Tool | Arguments | Conway request |
 |------|-----------|----------------|
 | `about_conway` | none | `GET /api/knowledge` |
-| `define_term` | `term` | `GET /api/knowledge/glossary?term=` |
+| `define_term` | `term` (optional; without it every term is listed) | `GET /api/knowledge/glossary?term=` |
 | `search_guide` | `query` | `GET /api/knowledge/guide?q=` |
 | `read_guide` | `section` | `GET /api/knowledge/guide/{section}` |
 

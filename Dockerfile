@@ -16,8 +16,11 @@ WORKDIR /src
 COPY go.mod go.sum ./
 COPY vendor/ ./vendor/
 COPY server/ ./server/
+# The release this image is built from; Conway reports it with its guide and
+# glossary so an assistant knows which version it is describing.
+ARG VERSION=dev
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
-    go build -mod=vendor -trimpath -ldflags="-s -w" -o /out/conway ./server
+    go build -mod=vendor -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/conway ./server
 # stage the SPA and normalize perms so the non-root runtime user can always read
 # every file (Go's FileServer 403s on an unreadable file — e.g. a stray 0600).
 COPY app/ /out/app

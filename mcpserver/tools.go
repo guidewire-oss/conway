@@ -14,7 +14,22 @@ import (
 const serverInstructions = "Read-only access to the caller's Conway plans. Conway schedules initiatives across teams against capacity. " +
 	"Start with list_plans to get a plan id; every other tool takes that id as `plan`. " +
 	"Nothing here can change a plan: what_if and the comparisons compute and discard. " +
+	"Conway also explains itself: about_conway says what it is for and lists its guide, define_term gives the meaning of any term, " +
+	"field or number in a result and how it is derived, and search_guide and read_guide read the user guide. " +
+	"Look a term up with define_term before explaining it, and prefer a result's own stated reason to your own inference. " +
 	"When a tool returns an error, tell the person what it says; it names the fix."
+
+type termArgs struct {
+	Term string `json:"term,omitempty" jsonschema:"the word, field name or label to define; leave out to list every term"`
+}
+
+type searchArgs struct {
+	Query string `json:"query" jsonschema:"words to look for in the guide; every word must appear in a section"`
+}
+
+type sectionArgs struct {
+	Section string `json:"section" jsonschema:"the guide section id, from about_conway or search_guide"`
+}
 
 type planArgs struct {
 	Plan string `json:"plan" jsonschema:"the plan id, from list_plans"`
@@ -215,6 +230,41 @@ func newServer(c *conway, version string) *mcp.Server {
 				return nil, err
 			}
 			return c.call(ctx, http.MethodPost, p, nil, struct{}{})
+		})
+	add(s, "about_conway", "What Conway is for",
+		"What Conway is for, the planning model it uses in a few sentences, the version of the connected Conway and the sections of its user guide. Start here for a question about Conway itself rather than about one plan.",
+		func(ctx context.Context, _ struct{}) ([]byte, error) {
+			return c.call(ctx, http.MethodGet, knowledgePath, nil, nil)
+		})
+
+	add(s, "define_term", "Define a Conway term",
+		"What a Conway term means and how its value is derived: a word on the page (load, buffer, drum, ring colour), a field in a tool result (commitWeek, rho, bindingConstraint) or part of the plan score. Returns the definition, the derivation where there is one and the guide section that explains it. With no term, lists every term. An unknown term is answered with the closest known ones.",
+		func(ctx context.Context, a termArgs) ([]byte, error) {
+			var query url.Values
+			if term := strings.TrimSpace(a.Term); term != "" {
+				query = url.Values{"term": {term}}
+			}
+			return c.call(ctx, http.MethodGet, knowledgePath+"/glossary", query, nil)
+		})
+
+	add(s, "search_guide", "Search the Conway guide",
+		"Find the sections of Conway's user guide that mention every word of the query, best match first, each with a short extract. Follow with read_guide for the whole section. When nothing matches, the answer says so and lists the sections.",
+		func(ctx context.Context, a searchArgs) ([]byte, error) {
+			query := strings.TrimSpace(a.Query)
+			if query == "" {
+				return nil, sayf("%s", "query is empty. Say what to look for, or use about_conway for the list of sections.")
+			}
+			return c.call(ctx, http.MethodGet, knowledgePath+"/guide", url.Values{"q": {query}}, nil)
+		})
+
+	add(s, "read_guide", "Read a section of the Conway guide",
+		"The text of one section of Conway's user guide, with its title and its address in the app. Take the section id from about_conway, search_guide or a term's guide field.",
+		func(ctx context.Context, a sectionArgs) ([]byte, error) {
+			id, err := segment("section", a.Section, "about_conway")
+			if err != nil {
+				return nil, err
+			}
+			return c.call(ctx, http.MethodGet, knowledgePath+"/guide/"+id, nil, nil)
 		})
 	return s
 }

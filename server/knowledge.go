@@ -23,7 +23,7 @@ var version = "dev"
 
 // Conway serves its own purpose, glossary and guide so that an assistant
 // describes the version that is deployed, not a copy carried by the tool
-// server (specs/040-assistant-knowledge.md:259). Everything here is read from
+// server (specs/040-assistant-knowledge.md:261). Everything here is read from
 // the files the page itself is served from: app/js/glossary.js and
 // app/docs.html. Nothing is stored and nothing here reads a plan.
 
