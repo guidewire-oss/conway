@@ -97,6 +97,12 @@ and nothing that says "better".
 > When the score is shown
 > Then the component that costs the most points is named, with the team or initiative that contributes most to it
 
+**AC 1.5: The score carries a word**
+
+> Given a scored plan
+> When the score is shown
+> Then it carries one word for its range: On track (80 to 100), Needs attention (60 to 79), At risk (40 to 59) or Critical (0 to 39)
+
 ### Story 2: See whether my change helped
 
 **AC 2.1: A saved change shows the movement**
@@ -202,6 +208,10 @@ and nothing that says "better".
 | FR-019 | The tool server MUST offer the score with its reasons, and its what-if result MUST include the movement | MUST |
 | FR-020 | The user guide MUST explain the score, each component, how on time is decided and the score's limits, and the launch MUST be announced in the app | MUST |
 | FR-021 | Component weights MUST be the same for every plan | MUST |
+| FR-022 | The score MUST carry a word decided by the number alone, with the same ranges for every plan: On track 80 to 100, Needs attention 60 to 79, At risk 40 to 59, Critical 0 to 39 | MUST |
+| FR-023 | The word MUST never be shown without the number, and MUST NOT be conveyed by colour alone | MUST |
+| FR-024 | A movement that crosses from one word to another MUST say so | SHOULD |
+| FR-025 | The capacity explanation MUST list teams with no work in the plan as unused capacity; they do not change the score | MUST |
 
 ---
 
@@ -223,6 +233,7 @@ and nothing that says "better".
 
 **PlanScore** (part of the computed schedule; nothing new is stored for the live plan)
 - value: whole number 0 to 100, or absent
+- word: On track, Needs attention, At risk or Critical
 - absentReason: text, when there is no score
 - ruleVersion: whole number
 - components: Delivery, Capacity, Flow, Certainty, each with weight, value from 0 to 1, points, and the figures behind it
@@ -253,7 +264,6 @@ and nothing that says "better".
 
 - Comparing scores between different plans or managers. The score is for one plan over time.
 - Per-plan or per-organisation weights.
-- Named bands such as "healthy" or "at risk".
 - Using delivery progress or forecasts. The score describes the plan, not execution against it.
 - Replacing weighted lateness inside the scheduler. Ordering rules keep their own objective.
 
@@ -263,8 +273,8 @@ and nothing that says "better".
 
 | # | Question | Owner | Target Date | Resolution |
 |---|----------|-------|-------------|------------|
-| Q1 | Should the score carry a word (for example "at risk") as well as a number? | maintainer | before implementation | [NEEDS CLARIFICATION] |
-| Q2 | Should teams with no work in the plan appear in the capacity explanation as unused capacity? | maintainer | before implementation | [NEEDS CLARIFICATION] |
+| Q1 | Should the score carry a word (for example "at risk") as well as a number? | maintainer | before implementation | resolved 2026-12-09: yes, a word decided by the number (Decision 7) |
+| Q2 | Should teams with no work in the plan appear in the capacity explanation as unused capacity? | maintainer | before implementation | resolved 2026-12-09: yes, listed and not scored (FR-025) |
 
 ---
 
@@ -367,6 +377,26 @@ have tooltips and the tool server display it unchanged.
   copy that drifts.
 
 **Consequences:** Reason wording is part of the engine's tested output.
+
+### Decision 7: A word for each range of the score
+
+**Context:** A number alone does not tell a manager whether 55 is acceptable.
+
+**Decision:** We will show one word with the number, decided by the number
+alone: On track from 80, Needs attention from 60, At risk from 40, Critical
+below 40. The ranges are the same for every plan.
+
+**Alternatives considered:**
+- Number only: rejected by the product owner, the word is what a manager
+  repeats in a meeting.
+- Decide the word from the worst component: rejected, the word and the number
+  could then disagree.
+- Ranges set per organisation: rejected for the reason weights are fixed
+  (Decision 4).
+
+**Consequences:** A plan one point either side of a boundary reads
+differently, so a movement that changes the word says so. The ranges are part
+of the rule version: changing them starts the trend again.
 
 ---
 

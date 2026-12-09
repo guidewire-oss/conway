@@ -241,7 +241,7 @@ Tool server:
 
 | # | Question | Owner | Target Date | Resolution |
 |---|----------|-------|-------------|------------|
-| Q1 | Should the assistant also be able to read why Conway is designed as it is (the decision records in `specs/`), beyond the user guide? | maintainer | before implementation | [NEEDS CLARIFICATION] |
+| Q1 | Should the assistant also be able to read why Conway is designed as it is (the decision records in `specs/`), beyond the user guide? | maintainer | before implementation | resolved 2026-12-09: no, the guide and the glossary are enough for the tools |
 | Q2 | Which existing results lack a reason today and need one added, beyond the plan score (spec 039)? | implementer | at design | [NEEDS CLARIFICATION] |
 
 ---
