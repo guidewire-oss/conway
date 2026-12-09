@@ -74,12 +74,61 @@ Limits:
    Other assistants that support stdio tool servers take the same three
    things: the command, and the two environment variables.
 
-4. Ask it something: "List my Conway plans", then "Which initiatives in the
+4. Test the settings before involving the assistant:
+
+   ```sh
+   CONWAY_URL=https://conway.example.com CONWAY_TOKEN=<token> var/conway-mcp --check
+   ```
+
+   It prints `Connected to ... as <you>` or the reason it could not connect.
+
+5. Ask it something: "List my Conway plans", then "Which initiatives in the
    first one miss their date, and what would one more track on Atlas change?"
 
 Treat the token like a password. Keep it out of shared configuration files
 and source control. The address must be `https`; plain `http` is accepted only
 for a Conway on your own machine.
+
+## The command line
+
+`conway-mcp` is normally started by your assistant, not typed. Run with no
+arguments it waits for protocol messages on standard input, which looks like
+a hang in a terminal; press Ctrl-C to leave. The forms meant for a person:
+
+| Command | What it does |
+|---------|--------------|
+| `conway-mcp --check` | Reads `CONWAY_URL` and `CONWAY_TOKEN`, makes one request, and prints who the token belongs to, or the reason it failed. Exit status 0 on success, 1 on failure |
+| `conway-mcp --version` | Prints the version |
+| `conway-mcp --help` | Prints usage, the two settings and the Claude Code command |
+
+There are no other options. Both settings come from the environment, never
+from arguments, so a token does not end up in a process list.
+
+Managing the registration in Claude Code:
+
+```sh
+claude mcp list                 # is conway there, and connected?
+claude mcp remove conway        # before adding it again with a new token
+```
+
+Claude Code reads its server list when a session starts. After `claude mcp
+add`, start a new session, then `/mcp` shows `conway` and its tools.
+
+For an assistant configured with a JSON file, the entry has the same three
+parts:
+
+```json
+{
+  "mcpServers": {
+    "conway": {
+      "command": "/path/to/var/conway-mcp",
+      "env": { "CONWAY_URL": "https://conway.example.com", "CONWAY_TOKEN": "<token>" }
+    }
+  }
+}
+```
+
+Keep that file private: it holds the token.
 
 ## When a tool does not answer
 

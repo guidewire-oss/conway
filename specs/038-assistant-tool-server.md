@@ -126,6 +126,7 @@ paste.
 | FR-009 | A response larger than the size limit MUST be refused with a message that names the limit, not truncated | MUST |
 | FR-010 | The guided-question tool MUST NOT ask Conway to use an external model | MUST |
 | FR-011 | User documentation MUST explain what the tool server is, when to choose it over the in-app assistant, how to build and configure it, and its limits | MUST |
+| FR-012 | A person MUST be able to test the settings and the connection from the command line without an assistant, and get the reason for a failure | MUST |
 
 ---
 

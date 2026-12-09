@@ -398,4 +398,68 @@ var _ = Describe("the assistant tool server", func() {
 			Expect(isLoopback("10.0.0.5")).To(BeFalse())
 		})
 	})
+
+	Describe("the command line", func() {
+		run := func(values map[string]string, args ...string) (int, bool, string, string) {
+			var out, errOut strings.Builder
+			code, handled := command(args, newConway(env(values)), &out, &errOut)
+			return code, handled, out.String(), errOut.String()
+		}
+		good := func() map[string]string {
+			return map[string]string{"CONWAY_URL": fake.srv.URL, "CONWAY_TOKEN": testToken}
+		}
+
+		It("serves the protocol when given no arguments", func() {
+			_, handled, _, _ := run(good())
+			Expect(handled).To(BeFalse())
+		})
+
+		It("explains itself, its settings and how to register it", func() {
+			code, handled, out, _ := run(nil, "--help")
+			Expect(handled).To(BeTrue())
+			Expect(code).To(Equal(0))
+			Expect(out).To(ContainSubstring("CONWAY_URL"))
+			Expect(out).To(ContainSubstring("CONWAY_TOKEN"))
+			Expect(out).To(ContainSubstring("claude mcp add"))
+			Expect(out).To(ContainSubstring("--check"))
+		})
+
+		It("prints its version", func() {
+			code, _, out, _ := run(nil, "--version")
+			Expect(code).To(Equal(0))
+			Expect(out).To(Equal("conway-mcp dev\n"))
+		})
+
+		It("refuses an argument it does not know and shows the usage", func() {
+			code, handled, _, errOut := run(nil, "--serve")
+			Expect(handled).To(BeTrue())
+			Expect(code).To(Equal(2))
+			Expect(errOut).To(ContainSubstring(`"--serve" is not something conway-mcp understands`))
+			Expect(errOut).To(ContainSubstring("Usage:"))
+		})
+
+		It("checks the connection and names who the token belongs to", func() {
+			fake.json("GET /api/me", `{"username":"dana","roles":["manager"]}`)
+			code, _, out, errOut := run(good(), "--check")
+			Expect(code).To(Equal(0))
+			Expect(out).To(ContainSubstring("as dana (roles: manager)"))
+			Expect(errOut).To(BeEmpty())
+			Expect(out).NotTo(ContainSubstring(testToken))
+		})
+
+		It("fails the check with the reason when the token is refused", func() {
+			fake.refuse("GET /api/me", http.StatusUnauthorized, "access token expired")
+			code, _, out, errOut := run(good(), "--check")
+			Expect(code).To(Equal(1))
+			Expect(out).To(BeEmpty())
+			Expect(errOut).To(ContainSubstring("access token expired"))
+			Expect(errOut).To(ContainSubstring("API tokens"))
+		})
+
+		It("fails the check with the reason when a setting is missing", func() {
+			code, _, _, errOut := run(map[string]string{"CONWAY_URL": fake.srv.URL}, "--check")
+			Expect(code).To(Equal(1))
+			Expect(errOut).To(ContainSubstring("CONWAY_TOKEN is not set"))
+		})
+	})
 })
