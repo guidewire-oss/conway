@@ -47,7 +47,7 @@ Install conway-mcp, the assistant tool server, and register it with Claude Code.
   --dir        the folder to put conway-mcp in
   --name       the name to register in Claude Code
   --scope      where Claude Code keeps it: user (every project of yours, the
-               default) or local (the folder you run this in). Not project:
+               default) or local (the current project only, private to you). Not project:
                that file is shared, and this holds your token
   --no-claude  install only; print the command to register it yourself
 
@@ -74,8 +74,8 @@ done
 # be committed and shared, and this definition holds the access token.
 case "$scope" in
   user|local) ;;
-  project) fail "--scope project would write your access token into the project's shared .mcp.json, which is meant to be committed. Use user (every project of yours) or local (this folder only)." ;;
-  *) fail "--scope is '$scope'; it must be user (every project of yours) or local (this folder only)." ;;
+  project) fail "--scope project would write your access token into the project's shared .mcp.json, which is meant to be committed. Use user (every project of yours) or local (the current project only, private to you)." ;;
+  *) fail "--scope is '$scope'; it must be user (every project of yours) or local (the current project only, private to you)." ;;
 esac
 # These values are written into a JSON definition. A line break or other
 # control character in one would make it something else than was typed.

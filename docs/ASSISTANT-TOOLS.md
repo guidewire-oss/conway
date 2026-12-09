@@ -64,7 +64,7 @@ Read the script before you run it, as with any script from the internet. It
 takes `--version v1.2.3` to install a particular release (use the one your
 Conway runs), `--dir` for another folder, `--name` for another name in Claude
 Code, `--scope` for where Claude Code keeps it (`user`, the default, means every
-project of yours; `local` means the folder you run it in; `project` is
+project of yours; `local` means the current project only, kept private to you; `project` is
 refused because that file is shared and this holds your token), and `--no-claude` to install without registering. `CONWAY_URL` and
 `CONWAY_TOKEN` in the environment answer its two questions. The token is
 typed hidden and is never a command-line argument, of the script or of
