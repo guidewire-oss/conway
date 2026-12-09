@@ -206,8 +206,9 @@ the code evolves. Start with
 The third public release. Since v0.2.0 you can create read-only access tokens
 for your own account, and `conway-mcp` lets an AI assistant such as Claude Code
 read your plans with one: schedules, what-if questions, history and agreement
-comparisons, with nothing it can change. An install script picks the build for
-your machine and registers it; see
+comparisons, with nothing it can change. On Linux and macOS (amd64 or arm64)
+an install script picks the build for your machine and, when Claude Code is
+installed, registers it there; see
 [docs/ASSISTANT-TOOLS.md](docs/ASSISTANT-TOOLS.md).
 Expect: the planning engine and its views to work end to end on imported orgs;
 the Jira mining to want a well-kept board (it degrades honestly and tells you
