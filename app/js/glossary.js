@@ -32,9 +32,9 @@ export default {
     },
     "rho": {
       "label": "Load ρ",
-      "tip": "How busy this team is against its capacity: work in progress divided by what it can handle at once. At 1.0 the queue is full and delay grows sharply; above 1 it never catches up on its own.",
-      "derived": "In Plan Dependencies: weeks of work asked of the team ÷ weeks the team has available in the period. 1.0 means the team is asked for exactly what it can do.",
-      "guide": "plan-network",
+      "tip": "How much a team is asked to do against what it can do: the work asked of it divided by its capacity over the same time. At 1.0 the team is asked for exactly what it can do. Delay grows sharply as load nears 1, and above 1 the work does not fit.",
+      "derived": "In Plan Dependencies: weeks of work asked of the team ÷ weeks the team has available in the period (tracks × weeks in the period × (1 − capacity loss)). In the week-by-week view: that week's work ÷ that week's capacity.",
+      "guide": "network-reading",
       "aliases": [
         "load",
         "utilization",
@@ -190,7 +190,7 @@ export default {
       "label": "ρ now and ρ after",
       "tip": "A team’s load as the plan is saved (now) and with the what-if levers you are trying applied (after). With no levers there is nothing to compare, so after shows a dash.",
       "derived": "Both are weeks asked ÷ weeks available. Now uses the saved plan; after recomputes demand and capacity with every lever in the list applied. Nothing is saved.",
-      "guide": "plan-network",
+      "guide": "network-reading",
       "aliases": [
         "p now",
         "p after",
@@ -202,7 +202,7 @@ export default {
       "label": "Team node",
       "tip": "One circle per team with work in the plan. The number inside is the weeks of work asked of that team, and a larger circle means more weeks. Arrows point at the team that is waiting.",
       "derived": "Number: the team’s demand in weeks, rounded to a whole number. Radius: 8 + 16 × √(team weeks ÷ the largest team’s weeks), so the busiest team is the largest circle.",
-      "guide": "plan-network",
+      "guide": "network-reading",
       "aliases": [
         "node",
         "node number",
@@ -215,7 +215,7 @@ export default {
       "label": "Ring colour",
       "tip": "The colour of a team’s ring shows its load: green when the team has plenty of room, shading through amber to red as the work asked of it approaches or passes what it can do in the period.",
       "derived": "A straight blend from green at load 0.3 or below to red at load 0.95 or above. A red ring therefore means the team is asked for about as much as it can do, or more.",
-      "guide": "plan-network",
+      "guide": "network-reading",
       "aliases": [
         "ring",
         "ring color",
@@ -230,7 +230,7 @@ export default {
       "label": "Load colours",
       "tip": "In the table under the network, a team’s load is red at 1 or more (asked for more than it can do), amber from 0.85, and green below that.",
       "derived": "Red when load ≥ 1, amber when load ≥ 0.85, green otherwise. A team with demand and no capacity shows ∞.",
-      "guide": "plan-network",
+      "guide": "network-reading",
       "aliases": [
         "load colors",
         "red amber green"
@@ -240,7 +240,7 @@ export default {
       "label": "Weeks asked",
       "tip": "The weeks of work the plan asks of a team: the sum of the estimates of every piece of work assigned to it, across all initiatives.",
       "derived": "Sum of the team’s estimated weeks across the plan’s initiatives. Work with no estimate adds nothing.",
-      "guide": "plan-network",
+      "guide": "network-reading",
       "aliases": [
         "demand",
         "weeks of demand"
@@ -253,7 +253,7 @@ export default {
       "label": "Weeks available",
       "tip": "The weeks of work a team can do in the plan’s period, after the share of time lost to support, meetings and leave.",
       "derived": "tracks × weeks in the period × (1 − capacity loss). A team of developers who pair has one track per pair.",
-      "guide": "plan-network",
+      "guide": "network-reading",
       "aliases": [
         "team capacity",
         "available weeks"

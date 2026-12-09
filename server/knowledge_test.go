@@ -64,7 +64,7 @@ var _ = Describe("Conway's knowledge routes", func() {
 		}
 		Expect(rho["label"]).To(Equal("Load ρ"))
 		Expect(rho["derived"]).To(ContainSubstring("weeks the team has available"))
-		Expect(rho["guide"]).To(Equal("plan-network"))
+		Expect(rho["guide"]).To(Equal("network-reading"))
 	})
 
 	DescribeTable("finds a term however it is asked for",

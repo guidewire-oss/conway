@@ -23,6 +23,7 @@ import { attachTimelineViewport } from './timeline-viewport.js';
 import { openDocs } from './docs.js';
 import { initiativeMatch } from './filter.js';
 import { term } from './terms.js';
+import { networkLegendHTML, loadTableHeadHTML, loadColoursHTML } from './networklegend.js';
 import { baselineChipHTML, baselinesDrawerHTML, saveErrorMessage, latestOnly, activeBaseline, compareTableHTML } from './baseline.js';
 import { remediesPanelHTML, remediesErrorMessage } from './remedyui.js';
 import { portfolioTimelineHTML, podLensHTML, podSheetHTML, timelineControlsHTML, timelineInspectorHTML, timelineEditsFromRows, releasePlacementEdit, matchesTimelineTeam } from './timeline.js';
@@ -2524,15 +2525,16 @@ function paintDash() {
         </span></div>
       <div class="plan-net-wrap">
         <svg id="plan-svg"></svg>
-        <aside id="plan-netpanel"><p class="hint">Click a pod to inspect it. Node size = demand weeks, ring color = queue heat (ρ), flow runs left→right, arrow points at the pod waiting.</p></aside>
+        <aside id="plan-netpanel"><p class="hint">Click a pod to inspect it. An arrow points at the pod that is waiting.</p></aside>
       </div>
-      <p class="hint">flow runs left→right · node size = demand · ring = ρ (heat) · showing <b>${mode === 'after' ? 'with levers' : 'baseline'}</b></p>
+      ${networkLegendHTML(mode)}
     </div>
     <div class="card p-3 plan-constraints panel-card" style="margin-top:12px">
       <b>Constraints <span class="hint">(hottest first)</span></b>
-      <table class="table table-sm wip-table"><thead><tr><th>Pod</th><th>ρ now</th><th>ρ after</th><th>demand/cap</th><th>tracks</th></tr></thead>
+      <table class="table table-sm wip-table">${loadTableHeadHTML()}
         <tbody>${constraintRows}</tbody></table>
-      <p class="hint">ρ: red ≥1 · amber ≥.85 · green &lt;.85 — utilization is the signal; lead time is directional.</p>
+      ${loadColoursHTML()}
+      <p class="hint">Load is the signal; lead time is directional.</p>
     </div>
     <div class="card p-3 plan-levers panel-card">
       <b>Levers — what-if</b>

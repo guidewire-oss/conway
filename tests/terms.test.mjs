@@ -92,7 +92,7 @@ test('the Dependencies diagram and its load columns are defined, with how each i
   for (const id of ['rho', 'rho-now-after', 'network-node', 'network-ring', 'load-colours', 'demand-weeks', 'capacity-weeks']) {
     assert.ok(TERMS[id], `${id} is defined`);
     assert.ok(TERMS[id].derived?.length > 20, `${id} says how it is derived`);
-    assert.equal(TERMS[id].guide, 'plan-network');
+    assert.equal(TERMS[id].guide, 'network-reading');
   }
   assert.match(TERMS['network-ring'].derived, /0\.3/);
   assert.match(TERMS['network-ring'].derived, /0\.95/);

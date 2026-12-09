@@ -135,6 +135,7 @@
 <a href="#order">Ordering and optimization</a>
 <a href="#order-cols">Read planning results</a>
 <a href="#plan-network">Plan dependencies</a>
+<a href="#network-reading">Reading the diagram</a>
 <a href="#plan-score">Plan score</a>
 <a href="#timeline">Gantt timeline</a>
 <a href="#baselines">Agreements</a>
@@ -521,6 +522,19 @@
 <tr><td data-label="Lever">Reassign</td><td data-label="Model change">Moves work between teams and combines affected inputs.</td><td data-label="Decision to confirm">Can the destination own it? Unknown estimates currently need special reconciliation after merging.</td></tr>
 <tr><td data-label="Lever">Reduce WIP</td><td data-label="Model change">The directional dependency model treats it as assumed recovered multitasking waste and reduces demand. The finite scheduler uses release limits instead.</td><td data-label="Decision to confirm">Do not treat this assumed gain as measured productivity or count it again through lower estimates.</td></tr>
 </tbody></table></div>
+
+<h3 id="network-reading">Reading the Dependencies diagram</h3>
+<p>The diagram shows one circle per team that has work in the open plan, and an arrow from a team to each team that waits on it. Three marks carry numbers, and each has a help button beside the diagram that gives the same explanation as below.</p>
+<div class="table-wrap" role="region" aria-label="Reading the Dependencies diagram reference table"><table class="table"><thead><tr><th scope="col">Mark</th><th scope="col">What it shows</th><th scope="col">How it is worked out</th></tr></thead><tbody>
+<tr><td data-label="Mark">Number in a circle</td><td data-label="What it shows">The weeks of work the plan asks of that team.</td><td data-label="How it is worked out">The sum of the team's estimated weeks across every initiative, rounded to a whole number. Work with no estimate adds nothing.</td></tr>
+<tr><td data-label="Mark">Size of a circle</td><td data-label="What it shows">The same weeks, relative to the busiest team, which is the largest circle.</td><td data-label="How it is worked out">The radius grows with the square root of the team's weeks divided by the largest team's weeks.</td></tr>
+<tr><td data-label="Mark">Colour of the ring</td><td data-label="What it shows">The team's load ρ: how much it is asked for against what it can do in the period.</td><td data-label="How it is worked out">Load is weeks asked ÷ weeks available. The ring is green at a load of 0.3 or below and blends in a straight line to red at 0.95 or above, so a red ring means the team is asked for about as much as it can do, or more.</td></tr>
+<tr><td data-label="Mark">Weeks available</td><td data-label="What it shows">What a team can do in the period.</td><td data-label="How it is worked out">Tracks × weeks in the period × (1 − capacity loss). Two developers who pair are one track.</td></tr>
+<tr><td data-label="Mark">ρ now and ρ after</td><td data-label="What it shows">In the table under the diagram, each team's load as the plan is saved, and with the what-if levers you are trying applied.</td><td data-label="How it is worked out">Both are weeks asked ÷ weeks available. After recomputes them with every lever in the list; with no levers it shows a dash. Nothing is saved.</td></tr>
+<tr><td data-label="Mark">Colour of a load in the table</td><td data-label="What it shows">Whether the team is over, near or within what it can do.</td><td data-label="How it is worked out">Red at 1 or more, amber from 0.85, green below. A team with work and no capacity shows ∞.</td></tr>
+</tbody></table></div>
+<p><b>Example:</b> a team with one track in a 26-week period and 10% capacity loss has 23.4 weeks available. If the plan asks it for 46 weeks, its circle shows 46, its load is 46 ÷ 23.4 ≈ 1.97, its ring is red, and its load in the table is red. Click the circle for the team's exact figures.</p>
+<p><b>What to do with it:</b> a red ring is a team to relieve, not a date. Try a lever on that team and compare ρ after with ρ now; the plan score above the views shows whether the plan as a whole became more deliverable.</p>
 
 <h3 id="plan-score">Plan score</h3>
 <p>Every plan with estimated work has a score from 0 to 100, shown above the plan's views with one word. It answers one question: <b>how deliverable is this plan as it stands?</b> Use it to see whether a change made the plan better or worse. It describes one plan over time; do not use it to compare different plans or managers.</p>
