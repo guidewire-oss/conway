@@ -363,7 +363,7 @@ var _ = Describe("the assistant tool server", func() {
 				fake.refuse(route, 404, "404 page not found")
 				text, isErr := call(session, tool, args)
 				Expect(isErr).To(BeTrue())
-				Expect(text).To(Equal("This Conway does not offer its guide and definitions yet. They arrive in Conway 0.4.0; ask whoever runs this Conway to upgrade. The plan tools still work."))
+				Expect(text).To(Equal("This Conway does not offer its guide and definitions yet. They arrive in Conway 0.3.3; ask whoever runs this Conway to upgrade. The plan tools still work."))
 			},
 			Entry("about_conway", "about_conway", nil, "GET /api/knowledge"),
 			Entry("define_term", "define_term", map[string]any{"term": "load"}, "GET /api/knowledge/glossary"),

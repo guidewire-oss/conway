@@ -42,7 +42,7 @@ It offers fifteen tools. All read or compute; none saves. Ten answer about your 
 The last four read the guide and glossary of the Conway you are connected to,
 so the assistant explains the version you are using. Ask "what does the red
 ring on a team mean?" or "how is load worked out?" and it looks the answer up
-instead of guessing. They need Conway 0.4.0 or later; against an older Conway
+instead of guessing. They need Conway 0.3.3 or later; against an older Conway
 they say so, and the plan tools keep working.
 
 Limits:
