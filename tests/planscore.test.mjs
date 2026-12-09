@@ -107,3 +107,11 @@ test('two scores differ when the number, a component or the scope moved', () => 
   assert.equal(scoreChanged(score, fewer), true);
   assert.equal(scoreChanged(null, score), false);
 });
+
+test('the plan score announcement may open the Dependencies view, and nothing near it', async () => {
+  const { safeAnnouncementAction } = await import('../app/js/announcements.js');
+  const action = { type: 'route', parent: 'plan-btn', target: 'plan-view-network', route: '?view=plan&planView=network' };
+  assert.equal(safeAnnouncementAction(action), true);
+  assert.equal(safeAnnouncementAction({ ...action, route: '?view=plan&planView=network&plan=other' }), false);
+  assert.equal(safeAnnouncementAction({ ...action, parent: 'help-btn' }), false);
+});

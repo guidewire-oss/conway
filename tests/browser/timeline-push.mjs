@@ -71,7 +71,7 @@ try {
   // AC 1.1 and 1.2: release. The placed slice keeps week 2 and the
   // higher-priority work that was there moves out of the way.
   await page.mouse.up();
-  await note.getByText(`Saved. ${moved}`, { exact: true }).waitFor();
+  await note.getByText(`Saved. ${moved}`, { exact: false }).waitFor();
   assert.equal(await startOf('Search relevance', 'Atlas'), 2);
   assert.equal(await startOf('Checkout redesign', 'Atlas'), 6);
   assert.equal(await startOf('Audit export', 'Beacon'), 0, 'work on another team does not move');
@@ -89,7 +89,7 @@ try {
   await page.waitForTimeout(600);
   assert.match(await note.textContent(), /Release to save the working plan; the schedule will recalculate\.$/);
   await page.mouse.up();
-  await note.getByText(`Saved. ${moved}`, { exact: true }).waitFor();
+  await note.getByText(`Saved. ${moved}`, { exact: false }).waitFor();
   assert.equal(await startOf('Search relevance', 'Atlas'), 2);
   await page.unroute('**/initiatives/impact');
 

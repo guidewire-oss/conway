@@ -41,7 +41,7 @@ function syncSampleControls() {
   root?.querySelectorAll('#plan-init-sample,#plan-roster-sel').forEach(el => { el.disabled = pending; });
 }
 let pendingPlanDestination = '', pendingPlanLens = '';
-const planDestinations = { setup: 'plan setup', order: 'Plan commitments', timeline: 'Timeline', ready: 'Next work', execution: 'Review execution', assistant: 'Planning assistant', forecast: 'Forecasts', history: 'History', 'linked-sheets': 'Linked Google Sheets' };
+const planDestinations = { setup: 'plan setup', order: 'Plan commitments', network: 'Dependencies', timeline: 'Timeline', ready: 'Next work', execution: 'Review execution', assistant: 'Planning assistant', forecast: 'Forecasts', history: 'History', 'linked-sheets': 'Linked Google Sheets' };
 function pendingDestinationHTML() {
   return pendingPlanDestination ? `<p data-pending-destination role="status">${current ? 'Complete this plan’s inputs' : 'Choose a plan'} to open ${esc(planDestinations[pendingPlanDestination])}. <button class="btn btn-secondary" type="button" data-cancel-destination>Cancel</button></p>` : '';
 }
@@ -348,6 +348,10 @@ async function openPlan(id, route = null) {
   current.tlTeamFilter = route?.team ?? prior?.tlTeamFilter ?? '';
   current.selectedInitiative = route?.selected ?? prior?.selectedInitiative ?? '';
   current.saveNotice = prior?.saveNotice;
+  // A reload of the same plan after a save keeps the score from before it,
+  // so the head can say how the save moved the score (spec 039 FR-014).
+  current.scoreBefore = prior?.scoreBefore;
+  current.lastScore = prior?.lastScore;
   current.tlHideEmpty = prior?.tlHideEmpty || false; // lens filter state is per-plan (spec 010 FR-004)
   // A reload of the same plan (after a save, for instance) keeps the timeline's
   // label width and scroll position; a different plan starts fresh.
@@ -535,7 +539,11 @@ function paintPlanScore() {
   const el = document.getElementById('plan-score');
   if (!el || !current) return;
   const score = current.schedule?.score || current.lastScore;
-  if (!score) { el.innerHTML = ''; return; }
+  if (!score) {
+    // Never an unexplained gap: say why there is no score and what to do.
+    el.innerHTML = current.scoreLoadFailed ? scoreBadgeHTML({ value: null, absentReason: 'The plan score could not be loaded: Conway did not answer the schedule request. Reload the page to try again.' }) : '';
+    return;
+  }
   const open = el.querySelector('details')?.open;
   el.innerHTML = `${scoreBadgeHTML(score)}${scoreBreakdownHTML(score)}
     ${current.scoreIsPreview ? '<p class="hint mb-1">This score includes the changes you are trying, which are not saved.</p>' : ''}
@@ -552,9 +560,10 @@ async function settlePlanScore() {
   if (!current.schedule) {
     const r = await req('/api/plan/' + forPlan + '/schedule', { method: 'POST', body: JSON.stringify(orderRequestBody()) });
     let payload = null;
-    if (r && r.ok) { try { payload = await r.json(); } catch { /* no score to show */ } }
+    if (r && r.ok) { try { payload = await r.json(); } catch { /* reported below */ } }
     if (!current || current.id !== forPlan || orderEpoch !== atEpoch) return;
     if (payload && !current.schedule) current.schedule = payload;
+    current.scoreLoadFailed = !payload;
   }
   const score = current.schedule?.score;
   if (!score) { paintPlanScore(); return; }
@@ -2381,6 +2390,7 @@ const fmtLead = (weeks, horizon) => {
 // renderDash ensures we have a simulation result (current inputs = no levers), then paints.
 async function renderDash() {
   if (!current || view() !== 'network') return;
+  window.dispatchEvent(new CustomEvent('conway:feature-opened', { detail: { action: 'network' } }));
   if (!current.sim) { await runSim(); return; }
   paintDash();
 }
@@ -2624,7 +2634,8 @@ function drawNetwork(p, loads) {
   }
   const names = nodes.map((n) => n.name);
   const idset = new Set(names);
-  const edges = net.edges.filter((e) => idset.has(e.from) && idset.has(e.to));
+  // A plan whose teams do not depend on each other arrives with no edge list.
+  const edges = (net.edges || []).filter((e) => idset.has(e.from) && idset.has(e.to));
 
   const pos = layoutColumns(names, edges, width, height);
   appendArrowMarker(svg, 'plan-arrow', 'var(--muted)');
