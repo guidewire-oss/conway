@@ -1,0 +1,248 @@
+export default {
+  "purpose": "Conway helps a manager decide what a group of teams can deliver in a planning period. It takes a roster, initiatives with estimates and dependencies, and a scheduling policy, and produces a deterministic schedule: when each initiative would commit, what holds it, and which team constrains the plan. The same inputs always give the same schedule; it is a forecast to plan with, not a promise of delivery.",
+  "model": "Teams have tracks, the number of pieces of work they can carry at once. Initiatives ask for weeks of work from one or more teams, in a stated priority and with dependencies between teams. The schedule places that work in priority order against each team’s capacity and a work-in-progress limit, adds a buffer, and reports a commit date and a verdict for each initiative. The plan score summarises how deliverable the result is; history, agreements and what-if levers compare one state of the plan with another.",
+  "terms": {
+    "plan-score": {
+      "label": "Plan score",
+      "tip": "How deliverable this plan is, from 0 to 100: delivery on time (40), work within team capacity (30), freedom from dependency problems (15) and how completely the plan is specified (15). It describes this plan over time; it is not for comparing plans.",
+      "guide": "plan-score",
+      "fields": [
+        "score"
+      ]
+    },
+    "score-delivery": {
+      "label": "Delivery",
+      "tip": "The share of total initiative weight (cost of delay, tier and priority) earned as credit for committing on time. On time means by the target date, or by the end of the period when there is none. A late initiative keeps part of its credit until it is a full period late.",
+      "guide": "plan-score"
+    },
+    "score-capacity": {
+      "label": "Capacity",
+      "tip": "The share of all the work asked for that falls on a team with room for it in this period.",
+      "guide": "plan-score"
+    },
+    "score-flow": {
+      "label": "Flow",
+      "tip": "The share of total initiative weight (cost of delay, tier and priority) held by initiatives with no dependency cycle and no dependency on a team that is not part of the initiative.",
+      "guide": "plan-score"
+    },
+    "score-certainty": {
+      "label": "Certainty",
+      "tip": "How completely the plan is specified: the share of team work that has an estimate, and the share of initiatives that have a target date.",
+      "guide": "plan-score"
+    },
+    "rho": {
+      "label": "Load ρ",
+      "tip": "How busy this team is against its capacity: work in progress divided by what it can handle at once. At 1.0 the queue is full and delay grows sharply; above 1 it never catches up on its own.",
+      "derived": "In Plan Dependencies: weeks of work asked of the team ÷ weeks the team has available in the period. 1.0 means the team is asked for exactly what it can do.",
+      "guide": "plan-network",
+      "aliases": [
+        "load",
+        "utilization",
+        "utilisation",
+        "p",
+        "rho now",
+        "rho after"
+      ],
+      "fields": [
+        "rho"
+      ]
+    },
+    "wip": {
+      "label": "WIP",
+      "tip": "Work in progress — items started but not finished. The single strongest lever on flow: less started means more finished."
+    },
+    "drum": {
+      "label": "Drum",
+      "tip": "The busiest team — the constraint the whole plan staggers around. Protecting its time protects every date."
+    },
+    "buffer": {
+      "label": "Buffer",
+      "tip": "Protective time added after the scheduled work, so a slip eats the buffer instead of the promise. Its size follows the plan settings and current critical chain."
+    },
+    "commit": {
+      "label": "Buffered finish",
+      "tip": "The forecast finish including protective buffer, conditional on the current estimates, staffing, dependencies and calendar. Save an agreed baseline when the team accepts this forecast."
+    },
+    "target": {
+      "label": "Target date",
+      "tip": "The date the business wants this done by. The scheduler treats it as fixed input; it never moves it for you."
+    },
+    "weighted-late": {
+      "label": "Weighted weeks late",
+      "tip": "The plan’s total lateness, where a week late on an important initiative counts more. The engine first minimizes weighted unstarted work, then uses weighted lateness to break ties."
+    },
+    "verdict": {
+      "label": "Verdict",
+      "tip": "What the order says about the date: on time; late by N weeks; cannot fit (no ordering meets it — only less scope, more capacity or a later date helps); or no date set."
+    },
+    "binds": {
+      "label": "Binds",
+      "tip": "What held this start back — dependency, team capacity, the org limit on started work, or a freeze."
+    },
+    "binding-constraint": {
+      "label": "Binding constraint",
+      "tip": "The one thing that set this start week. Named per initiative so \"why week 14?\" always has an answer."
+    },
+    "wip-model": {
+      "label": "Work-in-progress model",
+      "tip": "Which initiatives count against the org-wide limit on started work: every one, only those touching the constraint, or none. A belief about multitasking the scheduler cannot settle for you."
+    },
+    "full-kit": {
+      "label": "Full-kit gate",
+      "tip": "A readiness bar: work may not start until the prerequisites are this complete. Prevents starting what cannot finish."
+    },
+    "baseline": {
+      "label": "Baseline",
+      "tip": "The agreed order, frozen with the exact inputs that produced it — so \"why did it say week 4?\" is answerable months later, and drift is measured, not remembered."
+    },
+    "diverged": {
+      "label": "Diverged",
+      "tip": "The plan’s inputs have changed since this baseline was saved, so its schedule no longer describes the plan. Compare to see what moved."
+    },
+    "atc": {
+      "label": "ATC rank",
+      "tip": "Appetite-to-cost ranking: how much value per unit of the constraint’s time. Cheap-to-the-drum, high-value work goes first."
+    },
+    "chain": {
+      "label": "Chain",
+      "tip": "The longest path of team-work this initiative needs, dependencies included — the part whose slip moves the date."
+    },
+    "carryover": {
+      "label": "Carryover",
+      "tip": "Work already in flight when the period starts. It cannot be un-started; the schedule accounts for its remaining weeks."
+    },
+    "streams": {
+      "label": "Streams",
+      "tip": "Parallel work-lanes a team runs — pairs count as one. Real capacity, not headcount."
+    },
+    "lanes": {
+      "label": "Lanes",
+      "tip": "How many things a team can work on at once: one per pair if they pair, one per developer if not. Work spread across lanes finishes proportionally faster."
+    },
+    "effort": {
+      "label": "Effort estimate",
+      "tip": "Total work for a team, in person/pair-weeks — not wall-clock time. 60 effort-weeks on a 3-lane team takes about 20 weeks."
+    },
+    "loss": {
+      "label": "Capacity loss",
+      "tip": "The fraction of a track's time that never becomes product work: PTO, interviews, support, on-call, ramp. 10% means a week of capacity delivers 4.5 days of work. Every pod can override the plan's global figure."
+    },
+    "siteOverlap": {
+      "label": "Site overlap",
+      "tip": "Shared working hours from site timezones and the modeled date. The finite planning scheduler currently adds zero timezone handoff delay; represent material coordination work explicitly."
+    },
+    "objective": {
+      "label": "Objective (coverage, then lateness)",
+      "tip": "The engine compares weighted unstarted work first, then weighted weeks late. Zero lateness does not prove that all work is scheduled: held initiatives have no completion dates. The two costs stay separate."
+    },
+    "optimize": {
+      "label": "Optimize order",
+      "tip": "Runs every dispatch rule and offers the best-scoring order as a suggestion. Sequencing is a hard problem with no single right answer — your call is the decision, this is the analysis."
+    },
+    "estimate-model": {
+      "label": "Estimate model",
+      "tip": "How the sheet’s estimate column is read: “effort” divides it across the team’s lanes; “wall-clock” treats it as one lane’s duration. Existing plans stay on wall-clock until switched."
+    },
+    "splitTax": {
+      "label": "Splitting tax",
+      "tip": "The overhead of dividing one piece of work across a team’s lanes — context, pairing up, hand-off. Charged in weeks each time work is split; blank turns splitting off."
+    },
+    "suggested": {
+      "label": "Suggested rank",
+      "tip": "Where the engine’s best order would place this initiative. It only ever suggests — your stated order is the plan until you accept."
+    },
+    "kingman": {
+      "label": "Wait multiplier",
+      "tip": "Queueing-inspired sensitivity factor rho / (1 - rho): 90% modeled load gives 9. This is a heuristic using a concurrency proxy, not a measurement of waiting or the full Kingman formula."
+    },
+    "freeze": {
+      "label": "Freeze window",
+      "tip": "A period when starts or completions are blocked — a change freeze or a site holiday. The schedule routes around it and names it as the reason."
+    },
+    "rho-now-after": {
+      "label": "ρ now and ρ after",
+      "tip": "A team’s load as the plan is saved (now) and with the what-if levers you are trying applied (after). With no levers there is nothing to compare, so after shows a dash.",
+      "derived": "Both are weeks asked ÷ weeks available. Now uses the saved plan; after recomputes demand and capacity with every lever in the list applied. Nothing is saved.",
+      "guide": "plan-network",
+      "aliases": [
+        "p now",
+        "p after",
+        "load now",
+        "load after"
+      ]
+    },
+    "network-node": {
+      "label": "Team node",
+      "tip": "One circle per team with work in the plan. The number inside is the weeks of work asked of that team, and a larger circle means more weeks. Arrows point at the team that is waiting.",
+      "derived": "Number: the team’s demand in weeks, rounded to a whole number. Radius: 8 + 16 × √(team weeks ÷ the largest team’s weeks), so the busiest team is the largest circle.",
+      "guide": "plan-network",
+      "aliases": [
+        "node",
+        "node number",
+        "node size",
+        "circle",
+        "team circle"
+      ]
+    },
+    "network-ring": {
+      "label": "Ring colour",
+      "tip": "The colour of a team’s ring shows its load: green when the team has plenty of room, shading through amber to red as the work asked of it approaches or passes what it can do in the period.",
+      "derived": "A straight blend from green at load 0.3 or below to red at load 0.95 or above. A red ring therefore means the team is asked for about as much as it can do, or more.",
+      "guide": "plan-network",
+      "aliases": [
+        "ring",
+        "ring color",
+        "node colour",
+        "node color",
+        "heat",
+        "queue heat",
+        "red circle"
+      ]
+    },
+    "load-colours": {
+      "label": "Load colours",
+      "tip": "In the table under the network, a team’s load is red at 1 or more (asked for more than it can do), amber from 0.85, and green below that.",
+      "derived": "Red when load ≥ 1, amber when load ≥ 0.85, green otherwise. A team with demand and no capacity shows ∞.",
+      "guide": "plan-network",
+      "aliases": [
+        "load colors",
+        "red amber green"
+      ]
+    },
+    "demand-weeks": {
+      "label": "Weeks asked",
+      "tip": "The weeks of work the plan asks of a team: the sum of the estimates of every piece of work assigned to it, across all initiatives.",
+      "derived": "Sum of the team’s estimated weeks across the plan’s initiatives. Work with no estimate adds nothing.",
+      "guide": "plan-network",
+      "aliases": [
+        "demand",
+        "weeks of demand"
+      ],
+      "fields": [
+        "demandWeeks"
+      ]
+    },
+    "capacity-weeks": {
+      "label": "Weeks available",
+      "tip": "The weeks of work a team can do in the plan’s period, after the share of time lost to support, meetings and leave.",
+      "derived": "tracks × weeks in the period × (1 − capacity loss). A team of developers who pair has one track per pair.",
+      "guide": "plan-network",
+      "aliases": [
+        "team capacity",
+        "available weeks"
+      ],
+      "fields": [
+        "capacityWeeks"
+      ]
+    },
+    "tracks": {
+      "label": "Tracks",
+      "tip": "How many pieces of work a team can carry at the same time. Two developers who pair are one track; the same two working alone are two.",
+      "derived": "Set on the team in the roster, or derived from its developers and whether they pair.",
+      "guide": "plan-network",
+      "fields": [
+        "tracks"
+      ]
+    }
+  }
+}
