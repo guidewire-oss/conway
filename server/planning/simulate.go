@@ -74,11 +74,12 @@ func ComputeResult(teams []Team, inits []Initiative, params Params, wipGain floa
 		byName[t.Name] = t
 		names[t.Name] = true
 	}
-	demand := map[string]float64{}
+	demand, done := map[string]float64{}, map[string]float64{}
 	for _, it := range inits {
 		for tm, wk := range it.Work {
 			if wk.InPath {
-				demand[tm] += wk.Weeks
+				demand[tm] += wk.loadWeeks(it)
+				done[tm] += wk.doneWeeks(it)
 				names[tm] = true
 			}
 		}
@@ -101,7 +102,7 @@ func ComputeResult(teams []Team, inits []Initiative, params Params, wipGain floa
 			r = InfiniteRho
 		}
 		rho[name] = r
-		loads = append(loads, PodLoad{Team: name, DemandWeeks: d, Tracks: tr, CapacityWeeks: capw, Rho: r, Constraint: r >= 1,
+		loads = append(loads, PodLoad{Team: name, DemandWeeks: d, DoneWeeks: done[name], Tracks: tr, CapacityWeeks: capw, Rho: r, Constraint: r >= 1,
 			LossPct: math.Round(loss * 100), LossOverride: byName[name].CapacityLoss > 0})
 	}
 	sort.Slice(loads, func(i, j int) bool { return loads[i].Rho > loads[j].Rho })
@@ -148,7 +149,7 @@ func initiativeLead(it Initiative, rho map[string]float64) (float64, string) {
 		}
 		visiting[pod] = true
 		wk := it.Work[pod]
-		cost := wk.Weeks * queueMult(rho[pod])
+		cost := wk.loadWeeks(it) * queueMult(rho[pod])
 		maxDep := 0.0
 		for _, dep := range wk.DependsOn {
 			if inwork[dep] {

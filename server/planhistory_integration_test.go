@@ -327,6 +327,36 @@ var _ = Describe("living plan history", Label("database"), func() {
 			Expect(redesign["from"].(map[string]any)["commitDate"]).NotTo(BeEmpty())
 		})
 
+		// specs/039-plan-score.md FR-005, Decision 8
+		It("counts only what is left of work in flight in a saved plan's loads and Dependencies numbers", func() {
+			carried := encode([]planning.Initiative{
+				{Name: "Checkout redesign", StatedPriority: 1, InFlight: true, ProgressPct: 0.75,
+					Work: map[string]planning.TeamWork{"Atlas": work(40), "Beacon": work(8, "Atlas")}},
+				{Name: "Audit export", StatedPriority: 2, Work: map[string]planning.TeamWork{"Atlas": work(3)}},
+			})
+			Expect(database.SavePlanInitiatives(plan.ID, carried, day(1)+5)).To(Succeed())
+
+			saved := object(get("/api/plan/"+plan.ID, owner))
+			var atlas map[string]any
+			for _, l := range saved["loads"].([]any) {
+				if l.(map[string]any)["team"] == "Atlas" {
+					atlas = l.(map[string]any)
+				}
+			}
+			Expect(atlas).NotTo(BeNil())
+			Expect(atlas["demandWeeks"]).To(BeNumerically("~", 13, 1e-9), "10 left of 40, plus 3")
+			Expect(atlas["doneWeeks"]).To(BeNumerically("~", 30, 1e-9))
+			var node map[string]any
+			for _, n := range saved["network"].(map[string]any)["nodes"].([]any) {
+				if n.(map[string]any)["team"] == "Atlas" {
+					node = n.(map[string]any)
+				}
+			}
+			Expect(node).NotTo(BeNil())
+			Expect(node["weeks"]).To(BeNumerically("~", 13, 1e-9))
+			Expect(node["doneWeeks"]).To(BeNumerically("~", 30, 1e-9))
+		})
+
 		// specs/039-plan-score.md FR-013, FR-018
 		It("scores the history points with the current rule and reports the movement between two", func() {
 			Expect(database.SavePlanTeams(plan.ID, teams(1), day(1)+6)).To(Succeed())

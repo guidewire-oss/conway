@@ -219,7 +219,8 @@ const InfiniteRho = 1e9
 // PodLoad is one pod's demand vs capacity over the planning horizon.
 type PodLoad struct {
 	Team          string  `json:"team"`
-	DemandWeeks   float64 `json:"demandWeeks"`   // sum of estimates assigned to the pod
+	DemandWeeks   float64 `json:"demandWeeks"`   // work left to do on the pod: estimates less what is done on work in flight
+	DoneWeeks     float64 `json:"doneWeeks"`     // estimate already finished on work in flight; not part of demand
 	Tracks        int     `json:"tracks"`        // effective parallel tracks
 	CapacityWeeks float64 `json:"capacityWeeks"` // tracks * horizon * (1 - effective loss)
 	Rho           float64 `json:"rho"`           // demand / capacity (utilization)
@@ -237,11 +238,12 @@ func Utilization(plan *Plan, teams []Team, params Params) []PodLoad {
 	for _, t := range teams {
 		tracks[t.Name] = t.EffectiveTracks()
 	}
-	demand := map[string]float64{}
+	demand, done := map[string]float64{}, map[string]float64{}
 	for _, init := range plan.Initiatives {
 		for team, w := range init.Work {
 			if w.InPath {
-				demand[team] += w.Weeks
+				demand[team] += w.loadWeeks(init)
+				done[team] += w.doneWeeks(init)
 			}
 		}
 	}
@@ -263,7 +265,7 @@ func Utilization(plan *Plan, teams []Team, params Params) []PodLoad {
 		loss := byName[name].EffectiveLoss(params.CapacityLoss)
 		capw := float64(tr) * params.HorizonWeeks * (1 - loss)
 		d := demand[name]
-		pl := PodLoad{Team: name, DemandWeeks: d, Tracks: tr, CapacityWeeks: capw}
+		pl := PodLoad{Team: name, DemandWeeks: d, DoneWeeks: done[name], Tracks: tr, CapacityWeeks: capw}
 		switch {
 		case capw > 0:
 			pl.Rho = d / capw

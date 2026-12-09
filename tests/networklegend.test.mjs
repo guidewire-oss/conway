@@ -34,3 +34,27 @@ test('the colour key explains load and its colours from the glossary', () => {
   assert.ok(html.includes(tipOf('load-colours')));
   assert.ok(!/0\.85|1 or more/.test(html.replace(/(data-bs-title|title)="[^"]*"/g, '')), 'the thresholds are written once, in the glossary');
 });
+
+// Load counts what is left of work in flight (specs/039-plan-score.md,
+// Decision 8); where part of a team's estimates was left out, the page says so.
+test('a team with work already done in flight shows how much was left out', async () => {
+  const { doneWeeksNoteHTML } = await import('../app/js/networklegend.js');
+  const html = doneWeeksNoteHTML(30.4);
+  assert.match(html, /data-done-weeks/);
+  assert.match(html, /30 weeks already done on work in flight are not counted/);
+  assert.equal(doneWeeksNoteHTML(1), '<span class="hint d-block" data-done-weeks>1 week already done on work in flight is not counted</span>');
+});
+
+test('a team with nothing done in flight shows no note', async () => {
+  const { doneWeeksNoteHTML } = await import('../app/js/networklegend.js');
+  for (const v of [0, undefined, null, 0.3, Number.NaN]) assert.equal(doneWeeksNoteHTML(v), '');
+});
+
+test('the glossary says load, the circle number and capacity count the weeks left', () => {
+  for (const id of ['demand-weeks', 'network-node', 'rho', 'score-capacity']) {
+    const e = TERMS[id];
+    assert.match(`${e.tip} ${e.derived || ''}`, /in flight/, `${id} mentions work in flight`);
+  }
+  assert.match(TERMS['demand-weeks'].derived, /less the share already done/);
+  assert.ok(TERMS['demand-weeks'].aliases.includes('weeks left'));
+});

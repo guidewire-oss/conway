@@ -23,7 +23,7 @@ import { attachTimelineViewport } from './timeline-viewport.js';
 import { openDocs } from './docs.js';
 import { initiativeMatch } from './filter.js';
 import { term } from './terms.js';
-import { networkLegendHTML, loadTableHeadHTML, loadColoursHTML } from './networklegend.js';
+import { networkLegendHTML, loadTableHeadHTML, loadColoursHTML, doneWeeksNoteHTML } from './networklegend.js';
 import { baselineChipHTML, baselinesDrawerHTML, saveErrorMessage, latestOnly, activeBaseline, compareTableHTML } from './baseline.js';
 import { remediesPanelHTML, remediesErrorMessage } from './remedyui.js';
 import { portfolioTimelineHTML, podLensHTML, podSheetHTML, timelineControlsHTML, timelineInspectorHTML, timelineEditsFromRows, releasePlacementEdit, matchesTimelineTeam } from './timeline.js';
@@ -2499,7 +2499,7 @@ function paintDash() {
       <td>${esc(l.team)}</td>
       <td><b style="color:${rhoColor(l.rho)}">${rhoTxt(l.rho)}</b></td>
       <td>${hasLevers ? `<b style="color:${rhoColor(a.rho)}">${rhoTxt(a.rho)}</b>` : '<span class="hint">—</span>'}</td>
-      <td>${Math.round(l.demandWeeks)} / ${Math.round(l.capacityWeeks)}</td>
+      <td>${Math.round(l.demandWeeks)} / ${Math.round(l.capacityWeeks)}${doneWeeksNoteHTML(l.doneWeeks)}</td>
       <td>${l.tracks}${hasLevers && a.tracks !== l.tracks ? ` → ${a.tracks}` : ''} <button type="button" class="btn btn-secondary pod-edit" data-pod="${esc(l.team)}">${icon('edit')}Edit capacity</button></td></tr>`;
   }).join('');
 
@@ -2736,7 +2736,7 @@ function showPlanPodPanel(n, p, loads, net) {
     <h2>${esc(n.name)}</h2>
     <div>${flags.join(' ') || '<span class="badge bg-success-subtle text-success-emphasis flag">healthy</span>'}</div>
     <dl>
-      <dt>Weeks asked${term('demand-weeks')} / available${term('capacity-weeks')}</dt><dd>${Math.round(l.demandWeeks ?? n.weeks ?? 0)}w / ${Math.round(l.capacityWeeks ?? 0)}w · tracks ${l.tracks ?? '—'}</dd>
+      <dt>Weeks asked${term('demand-weeks')} / available${term('capacity-weeks')}</dt><dd>${Math.round(l.demandWeeks ?? n.weeks ?? 0)}w / ${Math.round(l.capacityWeeks ?? 0)}w · tracks ${l.tracks ?? '—'}${doneWeeksNoteHTML(l.doneWeeks)}</dd>
       <dt>Load ρ${term('rho')}</dt><dd>${rhoTxt(n.rho)}</dd>
       ${scoreTeamReason(current?.schedule?.score, n.name) ? `<dt>In the plan score</dt><dd data-score-team>${esc(scoreTeamReason(current.schedule.score, n.name))}</dd>` : ''}
       <dt>Coupling</dt><dd>depends on ${inAll.length} · ${outAll.length} depend on it</dd>

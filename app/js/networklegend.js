@@ -21,3 +21,12 @@ export function loadTableHeadHTML() {
 export function loadColoursHTML() {
   return `<p class="hint">Load ρ${term('rho')} · Load colours${term('load-colours')}</p>`;
 }
+
+// doneWeeksNoteHTML says how much of a team's estimates was left out of its
+// load because that work is already done on an initiative in flight. Empty
+// when nothing was left out, so teams without in-flight work read as before.
+export function doneWeeksNoteHTML(doneWeeks) {
+  const n = Math.round(Number(doneWeeks));
+  if (!Number.isFinite(n) || n < 1) return '';
+  return `<span class="hint d-block" data-done-weeks>${n} ${n === 1 ? 'week' : 'weeks'} already done on work in flight ${n === 1 ? 'is' : 'are'} not counted</span>`;
+}
