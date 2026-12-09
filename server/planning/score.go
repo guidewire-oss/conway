@@ -297,6 +297,10 @@ func scoreInitiativeRow(name string, weight float64, si ScheduledInitiative, hor
 	return row
 }
 
+// excessNoise is the size below which a difference between demand and
+// capacity is arithmetic noise: far smaller than any estimate a person enters.
+const excessNoise = 1e-6
+
 // scoreTeamRows lists every team in the roster or in the counted work, heaviest
 // overload first, with the total demand and the part of it beyond capacity.
 func scoreTeamRows(teams []Team, counted []Initiative, params Params) ([]ScoreTeam, float64, float64) {
@@ -318,6 +322,9 @@ func scoreTeamRows(teams []Team, counted []Initiative, params Params) ([]ScoreTe
 			row.CapacityWeeks = round1(capacityWeeks)
 		}
 		rawExcess := math.Max(0, load.DemandWeeks-capacityWeeks)
+		if rawExcess < excessNoise {
+			rawExcess = 0 // floating-point noise, not work
+		}
 		// Kept unrounded: a movement names the team whose excess changed, and
 		// a change under a tenth of a week can still move the score.
 		row.ExcessWeeks = rawExcess

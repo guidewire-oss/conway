@@ -379,6 +379,16 @@ var _ = Describe("CompareScores", func() {
 		Expect(CompareScores(before, after).Cause).To(Equal("Capacity +1: Comet has under 0.1 fewer weeks without capacity."))
 	})
 
+	It("does not count rounding noise as work without capacity", func() {
+		teams := []Team{{Name: "Atlas", Tracks: 1}}
+		settings := scoreSettings()
+		capacity := Utilization(&Plan{Initiatives: []Initiative{{Name: "Harbour", Work: map[string]TeamWork{"Atlas": podWork(1)}}}}, teams, scoreParams())[0].CapacityWeeks
+		inits := []Initiative{{Name: "Harbour", Work: map[string]TeamWork{"Atlas": podWork(capacity + 1e-12)}}}
+		atlas := scoreTeam(scoreOf(teams, inits, settings), "Atlas")
+		Expect(atlas.ExcessWeeks).To(Equal(0.0))
+		Expect(atlas.Reason).NotTo(ContainSubstring("have no capacity"))
+	})
+
 	It("names a cause that moved the same way as the score", func() {
 		before, after := handScore(50, 20, 10), handScore(52, 15, 14)
 		after.Components[3].Points = 8
