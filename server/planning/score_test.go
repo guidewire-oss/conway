@@ -365,6 +365,20 @@ var _ = Describe("CompareScores", func() {
 		Expect(CompareScores(before, after).Cause).To(Equal("Delivery +5.6: Harbour, which earns full credit, now counts for more of the plan."))
 	})
 
+	It("keeps a sliver of work without capacity, so a small change can still be named", func() {
+		inits := []Initiative{
+			{Name: "Harbour", Work: map[string]TeamWork{"Atlas": podWork(6)}},
+			{Name: "Lantern", Work: map[string]TeamWork{"Comet": podWork(0.04)}},
+		}
+		s := scoreOf(scoreTeams(), inits, scoreSettings())
+		Expect(scoreTeam(s, "Comet").ExcessWeeks).To(BeNumerically("~", 0.04, 1e-9))
+
+		before, after := handScore(50, 20, 10), handScore(51, 20, 11)
+		before.Teams = []ScoreTeam{{Team: "Comet", ExcessWeeks: 0.04}}
+		after.Teams = []ScoreTeam{{Team: "Comet"}}
+		Expect(CompareScores(before, after).Cause).To(Equal("Capacity +1: Comet has under 0.1 fewer weeks without capacity."))
+	})
+
 	It("names a cause that moved the same way as the score", func() {
 		before, after := handScore(50, 20, 10), handScore(52, 15, 14)
 		after.Components[3].Points = 8

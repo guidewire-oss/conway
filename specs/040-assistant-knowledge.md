@@ -166,7 +166,7 @@ which the user guide explains.
 | FR-005 | The tool server MUST offer tools to read what Conway is for, to look up a term, to search the guide and to read a guide section | MUST |
 | FR-006 | A lookup of an unknown term MUST say so and offer the closest known terms | MUST |
 | FR-007 | A guide search with no match MUST say so and list the sections | MUST |
-| FR-008 | Every answer from the knowledge tools MUST state the connected Conway's version | MUST |
+| FR-008 | Every answer from the knowledge tools MUST state the connected Conway's version. The one exception is the older-deployment answer below: that Conway has no version to report, so the answer names the first release that offers knowledge instead | MUST |
 | FR-009 | The tool server's instructions MUST tell the assistant to consult definitions and the guide before explaining a term or a result | MUST |
 | FR-010 | Every computed result returned by a tool that states a verdict, a date, a hold or a count MUST carry its reason in words and the inputs it rests on | MUST |
 | FR-011 | A reason shown on the page and the same reason returned by a tool MUST be the same text | MUST |

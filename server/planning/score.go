@@ -318,7 +318,9 @@ func scoreTeamRows(teams []Team, counted []Initiative, params Params) ([]ScoreTe
 			row.CapacityWeeks = round1(capacityWeeks)
 		}
 		rawExcess := math.Max(0, load.DemandWeeks-capacityWeeks)
-		row.ExcessWeeks = round1(rawExcess)
+		// Kept unrounded: a movement names the team whose excess changed, and
+		// a change under a tenth of a week can still move the score.
+		row.ExcessWeeks = rawExcess
 		switch {
 		case !row.InRoster:
 			row.Reason = fmt.Sprintf("%s weeks asked of a team that is not in the roster, so none of it has capacity.",
@@ -327,7 +329,7 @@ func scoreTeamRows(teams []Team, counted []Initiative, params Params) ([]ScoreTe
 			row.Reason = fmt.Sprintf("No work in this plan. %s weeks unused (%s).", scoreWeeks(row.CapacityWeeks), derived)
 		case rawExcess > 0:
 			row.Reason = fmt.Sprintf("%s weeks asked of %s available (%s). %s weeks have no capacity.",
-				scoreWeeks(row.DemandWeeks), scoreWeeks(row.CapacityWeeks), derived, scoreWeeks(row.ExcessWeeks))
+				scoreWeeks(row.DemandWeeks), scoreWeeks(row.CapacityWeeks), derived, sliverWeeks(row.ExcessWeeks))
 		default:
 			row.Reason = fmt.Sprintf("%s weeks asked of %s available (%s). All of it fits.",
 				scoreWeeks(row.DemandWeeks), scoreWeeks(row.CapacityWeeks), derived)
@@ -417,6 +419,15 @@ func weekWriter(periodStart string) func(int) string {
 }
 
 func scoreWeeks(weeks float64) string { return strconv.FormatFloat(round1(weeks), 'f', -1, 64) }
+
+// sliverWeeks writes a positive number of weeks that would round to nothing as
+// "under 0.1", so a sentence never says that 0 weeks changed.
+func sliverWeeks(weeks float64) string {
+	if weeks > 0 && round1(weeks) == 0 {
+		return "under 0.1"
+	}
+	return scoreWeeks(weeks)
+}
 
 func pointsText(points float64) string { return strconv.FormatFloat(round1(points), 'f', -1, 64) }
 
@@ -562,7 +573,7 @@ func shiftDetail(key string, shift float64, before, after *PlanScore) string {
 		if most < 0 {
 			direction = "fewer"
 		}
-		return fmt.Sprintf("%s has %s %s weeks without capacity", name, scoreWeeks(math.Abs(most)), direction)
+		return fmt.Sprintf("%s has %s %s weeks without capacity", name, sliverWeeks(math.Abs(most)), direction)
 	case scoreDelivery:
 		// Each initiative's part of the delivery share is weight x credit over
 		// the total weight, so a change of priority moves it as a date does.
