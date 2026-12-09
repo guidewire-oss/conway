@@ -25,7 +25,7 @@ STORE := $(VAR)/store.json
 # or `make server` dials a port nothing is listening on.
 DATABASE_URL ?= postgres://conway:conway@localhost:$(or $(CONWAY_PG_PORT),5432)/conway?sslmode=disable
 
-.PHONY: help build test guard preflight server stop status logs clean
+.PHONY: help build build-mcp test guard preflight server stop status logs clean
 
 help: ## Show this help
 	@echo "Conway targets:"
@@ -39,6 +39,9 @@ $(VAR):
 
 build: | $(VAR) ## Build the Go server binary (var/conway)
 	go build -o $(BIN) ./server
+
+build-mcp: | $(VAR) ## Build the assistant tool server (var/conway-mcp)
+	go build -o $(VAR)/conway-mcp ./mcpserver
 
 test: guard ## Run engine (JS) and server (Go) tests
 	node --test 'tests/*.test.mjs'

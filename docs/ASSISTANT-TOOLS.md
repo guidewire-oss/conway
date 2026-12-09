@@ -1,0 +1,99 @@
+# Assistant tool server (conway-mcp)
+
+`conway-mcp` lets an AI assistant that can call tools read your Conway plans
+and answer from them. It is a small program you run on your own machine. Your
+assistant starts it, and it calls Conway's HTTP API with a read-only access
+token you created. Behavior is defined by
+specs/038-assistant-tool-server.md; tokens by specs/037-api-access-tokens.md.
+
+## When to choose it
+
+| You want | Use |
+|----------|-----|
+| The three guided answers inside Conway, no setup | The planning assistant in the app |
+| Free-form questions, in the assistant you already use, with no model configured on the Conway server | This tool server |
+| A script or report job | An access token and the HTTP API directly |
+
+The assistant is the model. Conway sends it plan data only because you asked
+it a question; nothing is sent to a provider by the Conway server.
+
+## What it can and cannot do
+
+It offers ten tools. All read or compute; none saves.
+
+| Tool | Answers |
+|------|---------|
+| `whoami` | Whose token this is. A quick connection check |
+| `list_plans` | The plans you can open, with ids |
+| `get_plan` | A plan's saved inputs: teams, initiatives, settings |
+| `get_schedule` | Computed start, finish and commit dates, fit, warnings and conflicts |
+| `ask_plan` | Conway's guided answers: `schedule`, `changes` or `review` |
+| `what_if` | Lead times and fit before and after levers such as added capacity or a deferral |
+| `list_history` | A plan's history points |
+| `compare_history` | What changed between two history points |
+| `list_agreements` | Saved agreements |
+| `compare_to_agreement` | How today's schedule differs from an agreement |
+
+Limits:
+
+- It cannot change a plan. The token is read-only and no tool sends a saving
+  request. A what-if is computed and discarded.
+- It sees what your account sees, with the roles your account has now.
+- `get_schedule` leaves out the week-by-week capacity grid unless the
+  assistant asks for `detail`.
+- One answer is at most 1 MiB. A larger one is refused with a message, not cut.
+- `ask_plan` with `review` prepares a manual review. It does not use imported
+  delivery progress.
+- A request to Conway times out after 30 seconds.
+
+## Set it up
+
+1. Build the program. You need Go and a checkout of this repository.
+
+   ```sh
+   make -f Makefile.conway build-mcp     # writes var/conway-mcp
+   ```
+
+2. In Conway, open the menu beside your name, choose **API tokens**, and
+   create a token. Copy it; it is shown once. Tokens expire after at most 90
+   days, so you will repeat this step.
+
+3. Tell your assistant how to start the program, with two settings:
+
+   | Setting | Value |
+   |---------|-------|
+   | `CONWAY_URL` | Your Conway address, such as `https://conway.example.com` |
+   | `CONWAY_TOKEN` | The token from step 2 |
+
+   For Claude Code:
+
+   ```sh
+   claude mcp add conway -e CONWAY_URL=https://conway.example.com -e CONWAY_TOKEN=<token> -- /path/to/var/conway-mcp
+   ```
+
+   Other assistants that support stdio tool servers take the same three
+   things: the command, and the two environment variables.
+
+4. Ask it something: "List my Conway plans", then "Which initiatives in the
+   first one miss their date, and what would one more track on Atlas change?"
+
+Treat the token like a password. Keep it out of shared configuration files
+and source control. The address must be `https`; plain `http` is accepted only
+for a Conway on your own machine.
+
+## When a tool does not answer
+
+Every failure comes back as the tool's answer, in words, so the assistant can
+tell you. The common ones:
+
+| Message starts | Cause | Fix |
+|----------------|-------|-----|
+| `CONWAY_URL is not set` / `CONWAY_TOKEN is not set` | A setting is missing | Add it where the tool server is configured |
+| `Conway refused the access token (HTTP 401)` | The token expired, was revoked, or was mistyped; the reason follows | Create a new token and update `CONWAY_TOKEN` |
+| `Conway refused the request (HTTP 403)` | Your account may not open that plan | Use a plan from `list_plans` |
+| `Conway could not find it (HTTP 404)` | A wrong plan, history or agreement id | Take ids from the listing tools |
+| `... redirected the request` / `not with Conway data` | The address is a sign-in page or another site | Set `CONWAY_URL` to Conway itself |
+| `The access token is only sent over https` | A plain `http` address that is not your machine | Use the `https` address |
+| `did not answer within 30s` / `could not be reached` | Network or server trouble | Retry; check the address |
+
+Revoking the token in Conway stops the tool server on its next request.

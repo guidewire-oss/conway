@@ -76,6 +76,10 @@ what slips, and what is the binding constraint?*
   plans and run schedules as you. Tokens are shown once, stored only as a
   hash, and revoked from the same panel.
   [The tokens guide](app/docs.html#api-tokens) lists what a token can and cannot do.
+- **Ask your own assistant.** `conway-mcp` is a small tool server that lets an
+  AI assistant read your plans, schedules, what-ifs and comparisons with a
+  read-only token. It cannot change a plan, and the Conway server needs no
+  model configured. [Setup and limits](docs/ASSISTANT-TOOLS.md).
 - **Named scenarios and remedy previews.** Copy working inputs into an independent named plan without an inherited agreement, or review a proposed remedy and affected commitments before applying it.
 - **Execution review and follow-up.** Prepare a weekly agenda that separates delivery exceptions from data gaps, using a selected snapshot and agreed baseline or a manual review. Record accountable actions, resolve them with evidence, and preserve an immutable review conclusion. [The review guide](app/docs.html#weekly-review) explains comparison limits and the action lifecycle.
 - **Per-pod capacity loss.** An ops-heavy pod and a greenfield pod do not lose

@@ -1,0 +1,401 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+)
+
+const testToken = "cwy_test-token-that-must-never-be-echoed"
+
+// seen is one request the stand-in Conway received.
+type seen struct {
+	Method, Path, Query, Auth, Body string
+}
+
+// fakeConway stands in for the HTTP API. It records every request and answers
+// from a table keyed by "METHOD path".
+type fakeConway struct {
+	mu      sync.Mutex
+	seen    []seen
+	answers map[string]func(http.ResponseWriter, *http.Request)
+	srv     *httptest.Server
+}
+
+func newFakeConway() *fakeConway {
+	f := &fakeConway{answers: map[string]func(http.ResponseWriter, *http.Request){}}
+	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		f.mu.Lock()
+		f.seen = append(f.seen, seen{r.Method, r.URL.Path, r.URL.RawQuery, r.Header.Get("Authorization"), string(body)})
+		answer := f.answers[r.Method+" "+r.URL.Path]
+		f.mu.Unlock()
+		if answer == nil {
+			http.Error(w, "plan not found", http.StatusNotFound)
+			return
+		}
+		answer(w, r)
+	}))
+	return f
+}
+
+func (f *fakeConway) json(route, body string) {
+	f.answers[route] = func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, body)
+	}
+}
+
+func (f *fakeConway) refuse(route string, status int, reason string) {
+	f.answers[route] = func(w http.ResponseWriter, _ *http.Request) { http.Error(w, reason, status) }
+}
+
+func (f *fakeConway) requests() []seen {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]seen(nil), f.seen...)
+}
+
+// connect runs the tool server on an in-memory transport and returns a client
+// session, the way an assistant host would hold one.
+func connect(c *conway) *mcp.ClientSession {
+	ctx := context.Background()
+	serverSide, clientSide := mcp.NewInMemoryTransports()
+	_, err := newServer(c, "test").Connect(ctx, serverSide, nil)
+	Expect(err).NotTo(HaveOccurred())
+	session, err := mcp.NewClient(&mcp.Implementation{Name: "spec", Version: "1"}, nil).Connect(ctx, clientSide, nil)
+	Expect(err).NotTo(HaveOccurred())
+	DeferCleanup(session.Close)
+	return session
+}
+
+// call runs one tool and returns its text and whether it was an error result.
+func call(session *mcp.ClientSession, name string, args map[string]any) (string, bool) {
+	res, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
+	Expect(err).NotTo(HaveOccurred(), "a tool failure must be an error result, not a protocol error")
+	Expect(res.Content).NotTo(BeEmpty())
+	text, ok := res.Content[0].(*mcp.TextContent)
+	Expect(ok).To(BeTrue())
+	return text.Text, res.IsError
+}
+
+func env(values map[string]string) func(string) string {
+	return func(k string) string { return values[k] }
+}
+
+var _ = Describe("the assistant tool server", func() {
+	var (
+		fake    *fakeConway
+		session *mcp.ClientSession
+	)
+
+	BeforeEach(func() {
+		fake = newFakeConway()
+		DeferCleanup(fake.srv.Close)
+		session = connect(newConway(env(map[string]string{"CONWAY_URL": fake.srv.URL + "/", "CONWAY_TOKEN": testToken})))
+	})
+
+	Describe("the tool list", func() {
+		It("offers exactly the specified tools, each advertised read-only", func() {
+			list, err := session.ListTools(context.Background(), nil)
+			Expect(err).NotTo(HaveOccurred())
+			var names []string
+			for _, t := range list.Tools {
+				names = append(names, t.Name)
+				Expect(t.Annotations).NotTo(BeNil(), t.Name)
+				Expect(t.Annotations.ReadOnlyHint).To(BeTrue(), t.Name)
+				Expect(t.Description).NotTo(BeEmpty(), t.Name)
+			}
+			Expect(names).To(ConsistOf("whoami", "list_plans", "get_plan", "get_schedule", "ask_plan",
+				"what_if", "list_history", "compare_history", "list_agreements", "compare_to_agreement"))
+		})
+
+		It("takes no token argument on any tool", func() {
+			list, err := session.ListTools(context.Background(), nil)
+			Expect(err).NotTo(HaveOccurred())
+			for _, t := range list.Tools {
+				schema, err := json.Marshal(t.InputSchema)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(strings.ToLower(string(schema))).NotTo(ContainSubstring("token"), t.Name)
+			}
+		})
+	})
+
+	Describe("reading", func() {
+		It("lists plans as the token's owner", func() {
+			fake.json("GET /api/plan", `[{"id":"p1","name":"Atlas H1"}]`)
+			text, isErr := call(session, "list_plans", nil)
+			Expect(isErr).To(BeFalse())
+			Expect(text).To(MatchJSON(`[{"id":"p1","name":"Atlas H1"}]`))
+			Expect(fake.requests()).To(ConsistOf(seen{Method: "GET", Path: "/api/plan", Auth: "Bearer " + testToken}))
+		})
+
+		It("identifies the owner", func() {
+			fake.json("GET /api/me", `{"username":"dana","roles":["manager"]}`)
+			text, isErr := call(session, "whoami", nil)
+			Expect(isErr).To(BeFalse())
+			Expect(text).To(ContainSubstring("dana"))
+		})
+
+		It("reads a plan by id", func() {
+			fake.json("GET /api/plan/p1", `{"id":"p1","teams":[]}`)
+			text, isErr := call(session, "get_plan", map[string]any{"plan": "p1"})
+			Expect(isErr).To(BeFalse())
+			Expect(text).To(MatchJSON(`{"id":"p1","teams":[]}`))
+		})
+
+		It("computes the schedule from the saved plan and leaves the grid out", func() {
+			fake.json("POST /api/plan/p1/schedule",
+				`{"initiatives":[{"name":"Beacon"}],"warnings":["w"],"podWeeks":[1,2],"rulesTried":[3],"wipModels":[4]}`)
+			text, isErr := call(session, "get_schedule", map[string]any{"plan": "p1"})
+			Expect(isErr).To(BeFalse())
+			Expect(text).To(MatchJSON(`{"initiatives":[{"name":"Beacon"}],"warnings":["w"]}`))
+			Expect(fake.requests()[0].Body).To(MatchJSON(`{}`), "an empty body schedules what is saved")
+		})
+
+		It("returns the grid when detail is asked for", func() {
+			fake.json("POST /api/plan/p1/schedule", `{"initiatives":[],"podWeeks":[1,2]}`)
+			text, _ := call(session, "get_schedule", map[string]any{"plan": "p1", "detail": true})
+			Expect(text).To(MatchJSON(`{"initiatives":[],"podWeeks":[1,2]}`))
+		})
+
+		It("asks a guided question without ever allowing an external model", func() {
+			fake.json("POST /api/plan/p1/assistant", `{"task":"changes","summary":"nothing moved"}`)
+			text, isErr := call(session, "ask_plan", map[string]any{"plan": "p1", "task": "changes", "team": "Atlas"})
+			Expect(isErr).To(BeFalse())
+			Expect(text).To(ContainSubstring("nothing moved"))
+			var sent map[string]any
+			Expect(json.Unmarshal([]byte(fake.requests()[0].Body), &sent)).To(Succeed())
+			Expect(sent).To(HaveKeyWithValue("task", "changes"))
+			Expect(sent).To(HaveKeyWithValue("team", "Atlas"))
+			Expect(sent).NotTo(HaveKey("allowExternal"))
+			Expect(sent).NotTo(HaveKey("question"))
+		})
+
+		It("asks for the weekly review as a manual review", func() {
+			fake.json("POST /api/plan/p1/assistant", `{"task":"review"}`)
+			_, isErr := call(session, "ask_plan", map[string]any{"plan": "p1", "task": "review", "reviewDate": "2026-09-14"})
+			Expect(isErr).To(BeFalse())
+			var sent map[string]any
+			Expect(json.Unmarshal([]byte(fake.requests()[0].Body), &sent)).To(Succeed())
+			Expect(sent).To(HaveKeyWithValue("snapshotId", "manual"))
+			Expect(sent).To(HaveKeyWithValue("reviewDate", "2026-09-14"))
+			Expect(sent).To(HaveKeyWithValue("timezone", "UTC"))
+		})
+
+		It("fills in today and a usable time zone when the review is asked for without them", func() {
+			fake.json("POST /api/plan/p1/assistant", `{"task":"review"}`)
+			call(session, "ask_plan", map[string]any{"plan": "p1", "task": "review", "timezone": "Not/AZone"})
+			var sent map[string]string
+			Expect(json.Unmarshal([]byte(fake.requests()[0].Body), &sent)).To(Succeed())
+			Expect(sent["reviewDate"]).To(MatchRegexp(`^\d{4}-\d{2}-\d{2}$`))
+			Expect(sent["timezone"]).To(Equal("UTC"))
+		})
+
+		It("refuses a free-text task before sending anything", func() {
+			text, isErr := call(session, "ask_plan", map[string]any{"plan": "p1", "task": "question"})
+			Expect(isErr).To(BeTrue())
+			Expect(text).To(ContainSubstring("task must be schedule, changes or review"))
+			Expect(fake.requests()).To(BeEmpty())
+		})
+
+		It("runs a what-if with the levers given", func() {
+			fake.json("POST /api/plan/p1/simulate", `{"before":{},"after":{}}`)
+			_, isErr := call(session, "what_if", map[string]any{"plan": "p1",
+				"levers": []any{map[string]any{"type": "addCapacity", "pod": "Atlas", "n": 1}}})
+			Expect(isErr).To(BeFalse())
+			Expect(fake.requests()[0].Body).To(MatchJSON(`{"levers":[{"type":"addCapacity","pod":"Atlas","n":1}]}`))
+		})
+
+		It("refuses a what-if with nothing to try", func() {
+			text, isErr := call(session, "what_if", map[string]any{"plan": "p1", "levers": []any{}})
+			Expect(isErr).To(BeTrue())
+			Expect(text).To(ContainSubstring("levers is empty"))
+			Expect(fake.requests()).To(BeEmpty())
+		})
+
+		It("lists and compares history points", func() {
+			fake.json("GET /api/plan/p1/history", `{"points":[{"ref":"working"}]}`)
+			fake.json("GET /api/plan/p1/history/compare", `{"changes":[]}`)
+			_, isErr := call(session, "list_history", map[string]any{"plan": "p1"})
+			Expect(isErr).To(BeFalse())
+			_, isErr = call(session, "compare_history", map[string]any{"plan": "p1", "from": "agreement:b 1", "to": "working"})
+			Expect(isErr).To(BeFalse())
+			Expect(fake.requests()[1].Query).To(Equal("from=agreement%3Ab+1&to=working"))
+		})
+
+		It("lists agreements and compares the plan to one", func() {
+			fake.json("GET /api/plan/p1/baseline", `[{"id":"b1","name":"Q1 agreement"}]`)
+			fake.json("POST /api/plan/p1/baseline/b1/compare", `{"moved":[]}`)
+			_, isErr := call(session, "list_agreements", map[string]any{"plan": "p1"})
+			Expect(isErr).To(BeFalse())
+			_, isErr = call(session, "compare_to_agreement", map[string]any{"plan": "p1", "agreement": "b1"})
+			Expect(isErr).To(BeFalse())
+			Expect(fake.requests()[1].Body).To(MatchJSON(`{}`))
+		})
+	})
+
+	Describe("never saving", func() {
+		// AC 2.1: every request any tool can send is a GET, or a POST to a route
+		// that computes and discards. This list is the tool server's whole reach.
+		It("sends only reading and computing requests across every tool", func() {
+			for route := range map[string]bool{"GET /api/me": true, "GET /api/plan": true, "GET /api/plan/p1": true,
+				"POST /api/plan/p1/schedule": true, "POST /api/plan/p1/assistant": true, "POST /api/plan/p1/simulate": true,
+				"GET /api/plan/p1/history": true, "GET /api/plan/p1/history/compare": true, "GET /api/plan/p1/baseline": true,
+				"POST /api/plan/p1/baseline/b1/compare": true} {
+				fake.json(route, `{}`)
+			}
+			call(session, "whoami", nil)
+			call(session, "list_plans", nil)
+			call(session, "get_plan", map[string]any{"plan": "p1"})
+			call(session, "get_schedule", map[string]any{"plan": "p1"})
+			call(session, "ask_plan", map[string]any{"plan": "p1", "task": "review"})
+			call(session, "what_if", map[string]any{"plan": "p1", "levers": []any{map[string]any{"type": "defer", "initiative": "Beacon"}}})
+			call(session, "list_history", map[string]any{"plan": "p1"})
+			call(session, "compare_history", map[string]any{"plan": "p1", "from": "a", "to": "b"})
+			call(session, "list_agreements", map[string]any{"plan": "p1"})
+			call(session, "compare_to_agreement", map[string]any{"plan": "p1", "agreement": "b1"})
+
+			computes := []string{"/schedule", "/assistant", "/simulate", "/compare"}
+			got := fake.requests()
+			Expect(got).To(HaveLen(10))
+			for _, r := range got {
+				if r.Method == http.MethodGet {
+					continue
+				}
+				Expect(r.Method).To(Equal(http.MethodPost), r.Path)
+				Expect(computes).To(ContainElement(WithTransform(func(s string) bool { return strings.HasSuffix(r.Path, s) }, BeTrue())), r.Path)
+			}
+		})
+	})
+
+	Describe("saying why", func() {
+		It("passes on Conway's reason for refusing a token and says where to get one", func() {
+			fake.refuse("GET /api/plan", http.StatusUnauthorized, "access token expired")
+			text, isErr := call(session, "list_plans", nil)
+			Expect(isErr).To(BeTrue())
+			Expect(text).To(ContainSubstring("HTTP 401"))
+			Expect(text).To(ContainSubstring("access token expired"))
+			Expect(text).To(ContainSubstring("API tokens"))
+		})
+
+		It("explains a plan the owner cannot open", func() {
+			fake.refuse("GET /api/plan/p9", http.StatusForbidden, "forbidden")
+			text, isErr := call(session, "get_plan", map[string]any{"plan": "p9"})
+			Expect(isErr).To(BeTrue())
+			Expect(text).To(ContainSubstring("HTTP 403"))
+			Expect(text).To(ContainSubstring("may not open this"))
+		})
+
+		It("points at the listing tools when something is not found", func() {
+			text, isErr := call(session, "get_plan", map[string]any{"plan": "missing"})
+			Expect(isErr).To(BeTrue())
+			Expect(text).To(ContainSubstring("HTTP 404"))
+			Expect(text).To(ContainSubstring("plan not found"))
+			Expect(text).To(ContainSubstring("list_plans"))
+		})
+
+		It("passes on any other refusal with its status", func() {
+			fake.refuse("POST /api/plan/p1/schedule", http.StatusBadRequest, "two initiatives are both named Beacon")
+			text, isErr := call(session, "get_schedule", map[string]any{"plan": "p1"})
+			Expect(isErr).To(BeTrue())
+			Expect(text).To(ContainSubstring("HTTP 400"))
+			Expect(text).To(ContainSubstring("two initiatives are both named Beacon"))
+		})
+
+		It("refuses an id that could not be one, before sending anything", func() {
+			for _, bad := range []string{"", "  ", "a/b", "..", "p1?x=1"} {
+				text, isErr := call(session, "get_plan", map[string]any{"plan": bad})
+				Expect(isErr).To(BeTrue(), bad)
+				Expect(text).To(ContainSubstring("list_plans"), bad)
+			}
+			Expect(fake.requests()).To(BeEmpty())
+		})
+
+		It("says the address is wrong when the answer is not Conway data", func() {
+			fake.answers["GET /api/plan"] = func(w http.ResponseWriter, _ *http.Request) {
+				io.WriteString(w, "<html>Sign in</html>")
+			}
+			text, isErr := call(session, "list_plans", nil)
+			Expect(isErr).To(BeTrue())
+			Expect(text).To(ContainSubstring("not with Conway data"))
+		})
+
+		It("reports a redirect instead of following it", func() {
+			fake.answers["GET /api/plan"] = func(w http.ResponseWriter, r *http.Request) {
+				http.Redirect(w, r, "/login", http.StatusFound)
+			}
+			text, isErr := call(session, "list_plans", nil)
+			Expect(isErr).To(BeTrue())
+			Expect(text).To(ContainSubstring("redirected"))
+			Expect(fake.requests()).To(HaveLen(1))
+		})
+
+		It("refuses an answer over the size limit instead of cutting it", func() {
+			c := newConway(env(map[string]string{"CONWAY_URL": fake.srv.URL, "CONWAY_TOKEN": testToken}))
+			c.maxBody = 64
+			small := connect(c)
+			fake.json("GET /api/plan/p1", `{"pad":"`+strings.Repeat("x", 200)+`"}`)
+			text, isErr := call(small, "get_plan", map[string]any{"plan": "p1"})
+			Expect(isErr).To(BeTrue())
+			Expect(text).To(ContainSubstring("larger than this tool returns"))
+			Expect(text).NotTo(ContainSubstring("xxxx"))
+		})
+
+		It("gives up on a server that does not answer", func() {
+			c := newConway(env(map[string]string{"CONWAY_URL": fake.srv.URL, "CONWAY_TOKEN": testToken}))
+			c.client.Timeout = 50 * time.Millisecond
+			slow := connect(c)
+			release := make(chan struct{})
+			DeferCleanup(func() { close(release) })
+			fake.answers["GET /api/plan"] = func(http.ResponseWriter, *http.Request) { <-release }
+			text, isErr := call(slow, "list_plans", nil)
+			Expect(isErr).To(BeTrue())
+			Expect(text).To(ContainSubstring("did not answer"))
+		})
+
+		It("never puts the token in a result", func() {
+			fake.refuse("GET /api/plan", http.StatusUnauthorized, "access token "+testToken+" not recognised")
+			text, _ := call(session, "list_plans", nil)
+			Expect(text).NotTo(ContainSubstring(testToken))
+			Expect(text).To(ContainSubstring("[redacted]"))
+		})
+	})
+
+	Describe("configuration", func() {
+		DescribeTable("explains what is missing in the tool's own answer and sends nothing",
+			func(values map[string]string, want string) {
+				for k, v := range values {
+					values[k] = strings.ReplaceAll(v, "FAKE", strings.TrimPrefix(fake.srv.URL, "http://"))
+				}
+				text, isErr := call(connect(newConway(env(values))), "list_plans", nil)
+				Expect(isErr).To(BeTrue())
+				Expect(text).To(ContainSubstring(want))
+				Expect(text).NotTo(ContainSubstring(testToken))
+				Expect(fake.requests()).To(BeEmpty())
+			},
+			Entry("no address", map[string]string{"CONWAY_TOKEN": testToken}, "CONWAY_URL is not set"),
+			Entry("no token", map[string]string{"CONWAY_URL": "http://FAKE"}, "CONWAY_TOKEN is not set"),
+			Entry("no token names where to create one", map[string]string{"CONWAY_URL": "http://FAKE"}, "API tokens"),
+			Entry("not an address", map[string]string{"CONWAY_URL": "conway", "CONWAY_TOKEN": testToken}, "not a web address"),
+			Entry("plain http to another machine", map[string]string{"CONWAY_URL": "http://conway.example.com", "CONWAY_TOKEN": testToken}, "only sent over https"),
+		)
+
+		It("allows plain http to this machine", func() {
+			Expect(isLoopback("localhost")).To(BeTrue())
+			Expect(isLoopback("127.0.0.1")).To(BeTrue())
+			Expect(isLoopback("::1")).To(BeTrue())
+			Expect(isLoopback("conway.example.com")).To(BeFalse())
+			Expect(isLoopback("10.0.0.5")).To(BeFalse())
+		})
+	})
+})
