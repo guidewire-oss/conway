@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -64,7 +63,14 @@ type knowledgeStore struct {
 const glossaryPrefix = "export default "
 
 func loadKnowledge(appDir string) (*knowledge, error) {
-	raw, err := os.ReadFile(filepath.Join(appDir, "js", "glossary.js"))
+	// Both files are opened through a root, so nothing outside the app
+	// directory can be read whatever the names below become.
+	root, err := os.OpenRoot(appDir)
+	if err != nil {
+		return nil, fmt.Errorf("app directory: %w", err)
+	}
+	defer root.Close()
+	raw, err := root.ReadFile("js/glossary.js")
 	if err != nil {
 		return nil, fmt.Errorf("glossary: %w", err)
 	}
@@ -106,7 +112,7 @@ func loadKnowledge(appDir string) (*knowledge, error) {
 		}
 	}
 
-	page, err := os.Open(filepath.Join(appDir, "docs.html"))
+	page, err := root.Open("docs.html")
 	if err != nil {
 		return nil, fmt.Errorf("guide: %w", err)
 	}
