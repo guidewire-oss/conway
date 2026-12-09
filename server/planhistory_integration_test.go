@@ -339,6 +339,7 @@ var _ = Describe("living plan history", Label("database"), func() {
 			Expect(working["value"]).To(BeNumerically(">=", 0))
 			Expect(working["word"]).NotTo(BeEmpty())
 			Expect(working["ruleVersion"]).To(BeNumerically("==", planning.ScoreRuleVersion))
+			Expect(working["scope"].(map[string]any)["counted"]).To(BeNumerically("==", 2), "scope travels with every score (Decision 5)")
 
 			changes := object(get("/api/plan/"+plan.ID+"/history/compare?from="+ref+"&to=working", owner))["changes"].(map[string]any)
 			movement := changes["scoreMovement"].(map[string]any)
@@ -365,6 +366,15 @@ var _ = Describe("living plan history", Label("database"), func() {
 			moved := post("score/movement", map[string]any{"before": before})["scoreMovement"].(map[string]any)
 			Expect(moved["before"]).To(Equal(before.(map[string]any)["value"]))
 			Expect(moved["summary"]).NotTo(BeEmpty())
+
+			// FR-015: a preview is compared with the saved score, and saves nothing.
+			saved := post("schedule", map[string]any{})["score"]
+			unchanged := post("score/movement", map[string]any{"before": saved})["scoreMovement"].(map[string]any)
+			Expect(unchanged["summary"]).To(HavePrefix("Plan score unchanged at "))
+			trying := post("score/movement", map[string]any{"before": saved,
+				"levers": []planning.Lever{{Type: "descope", Initiative: "Checkout redesign", N: 0.5}}})["scoreMovement"].(map[string]any)
+			Expect(trying["summary"]).To(ContainSubstring("Scope changed by 0 initiatives and -"))
+			Expect(post("schedule", map[string]any{})["score"]).To(Equal(saved))
 		})
 
 		// FR-014

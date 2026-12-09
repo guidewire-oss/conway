@@ -790,18 +790,23 @@ func (s *server) leverScoreMovement(p *db.PlanRow, draft []planning.Initiative, 
 		levered.RecomputeWith(planning.ScheduleOptions{}).Score)
 }
 
-// planScoreMovement compares a score the page still holds, from before a
-// save, with the plan as it is now (spec 039 FR-014). Nothing is stored: the
-// earlier score comes from the request.
+// planScoreMovement compares a score the page still holds with the plan as it
+// is now: after a save (spec 039 FR-014), or with the unsaved changes the
+// request carries (FR-015). Nothing is stored: the earlier score comes from
+// the request.
 func (s *server) planScoreMovement(w http.ResponseWriter, r *http.Request, p *db.PlanRow) {
 	var body struct {
 		Before *planning.PlanScore `json:"before"`
+		// Unsaved changes the page is trying (FR-015): an upload preview or
+		// what-if levers. They are scored and discarded, never stored.
+		Initiatives []planning.Initiative `json:"initiatives"`
+		Levers      []planning.Lever      `json:"levers"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil || body.Before == nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)).Decode(&body); err != nil || body.Before == nil {
 		http.Error(w, "Send the earlier score as \"before\".", http.StatusBadRequest)
 		return
 	}
-	inputs, err := s.planScheduleFor(p, scheduleRequest{})
+	inputs, err := s.planScheduleFor(p, scheduleRequest{Initiatives: body.Initiatives, Levers: body.Levers})
 	if err != nil {
 		if msg, bad := windowError(err); bad {
 			http.Error(w, "The plan cannot be scored: "+msg, http.StatusBadRequest)

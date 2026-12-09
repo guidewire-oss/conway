@@ -36,18 +36,34 @@ function scopeText(scope) {
   return `${plural(scope?.counted || 0, 'initiative', 'initiatives')}, ${count(scope?.weeks)} weeks of work${left}`;
 }
 
-// scoreBadgeHTML is the number, its word and the scope it describes. The
-// scope is never dropped: removing work raises the score (Decision 5).
-export function scoreBadgeHTML(score) {
+// splitText is the score's make-up in one line, for the circle's tooltip.
+function splitText(score) {
+  return (score.components || []).map((c) => `${c.label} ${c.points} of ${c.weight}`).join(' · ');
+}
+
+// scoreBadgeHTML is the number in a coloured circle with its word beneath,
+// and beside them the scope the score describes. The scope is never dropped:
+// removing work raises the score (Decision 5). The word carries the meaning
+// and the colour only repeats it (FR-023). With opts.split, the id of a panel
+// holding the breakdown, the circle is a button: hovering or focusing it
+// shows the split, and activating it opens the panel.
+export function scoreBadgeHTML(score, opts = {}) {
   if (!score) return '';
   if (score.value === null || score.value === undefined) {
     return `<p class="mb-0" data-score-absent>${esc(score.absentReason || 'This plan has no score yet.')}</p>`;
   }
-  return `<p class="mb-1 d-flex flex-wrap align-items-center gap-2" data-score-badge>
-    <strong>Plan score</strong>
-    <span class="badge fs-6 ${WORD_STYLE[score.word] || 'text-bg-secondary'}"><span data-score-value>${esc(score.value)}</span> of 100 · <span data-score-word>${esc(score.word)}</span></span>
-    <span class="hint" data-score-scope>${esc(scopeText(score.scope))}</span>
-  </p>`;
+  const look = `plan-score-circle rounded-circle border-0 d-inline-flex align-items-center justify-content-center fw-bold ${WORD_STYLE[score.word] || 'text-bg-secondary'}`;
+  const number = `<span data-score-value>${esc(score.value)}</span>`;
+  const split = splitText(score);
+  const circle = opts.split
+    ? `<button type="button" class="${look}" data-score-circle aria-controls="${esc(opts.split)}" aria-expanded="false" data-bs-toggle="tooltip" data-bs-title="${esc(split)}" title="${esc(split)}" aria-label="Plan score ${esc(score.value)} of 100, ${esc(score.word)}. Show what it is made of">${number}</button>`
+    : `<div class="${look}">${number}</div>`;
+  return `<div class="d-flex align-items-center gap-3 mb-2" data-score-badge>
+    <div class="text-center flex-shrink-0">${circle}
+      <div class="small fw-semibold mt-1" data-score-word>${esc(score.word)}</div></div>
+    <div><div><strong>Plan score</strong> <span class="hint">out of 100</span></div>
+      <div class="hint" data-score-scope>${esc(scopeText(score.scope))}</div></div>
+  </div>`;
 }
 
 // scoreBreakdownHTML is the four components, each explaining itself, and the
@@ -77,6 +93,23 @@ export function scoreInitiativesHTML(score) {
     </table></div></details>`;
 }
 
+// scoreTeamsHTML lists how each team was counted, including teams with no
+// work in the plan, which are unused capacity and do not change the score
+// (FR-025). It is reachable by keyboard, which the network's nodes are not.
+export function scoreTeamsHTML(score) {
+  const rows = score?.teams || [];
+  if (!rows.length) return '';
+  return `<details data-score-teams><summary>How each team was counted</summary>
+    <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+      <thead><tr><th scope="col">Team</th><th scope="col">Weeks asked</th><th scope="col">Weeks available</th><th scope="col">Why</th></tr></thead>
+      <tbody>${rows.map((t) => `<tr>
+        <th scope="row">${esc(t.team)}</th>
+        <td>${esc(count(t.demandWeeks))}</td>
+        <td>${esc(count(t.capacityWeeks))}</td>
+        <td>${esc(t.reason)}</td></tr>`).join('')}</tbody>
+    </table></div></details>`;
+}
+
 // scoreTeamReason is why a team counted as it did, for the network inspector.
 export function scoreTeamReason(score, team) {
   return (score?.teams || []).find((t) => t.team === team)?.reason || '';
@@ -91,10 +124,12 @@ export function scoreMovementHTML(movement) {
   return `<span data-score-movement>${esc(movement.summary)}</span>${shifts ? ` <span class="ms-1">${shifts}</span>` : ''}`;
 }
 
-// scoreTrendHTML is a history point's score in one short phrase.
+// scoreTrendHTML is a history point's score in one short phrase, with the
+// scope it describes when the point carries one (Decision 5).
 export function scoreTrendHTML(score) {
   if (!score || score.value === null || score.value === undefined) return '';
-  return `${esc(score.value)} · ${esc(score.word)}`;
+  const scope = score.scope ? ` <span class="hint">(${esc(scopeText(score.scope))})</span>` : '';
+  return `${esc(score.value)} · ${esc(score.word)}${scope}`;
 }
 
 // scoreChanged says whether two scores differ in anything a manager would

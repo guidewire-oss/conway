@@ -88,10 +88,12 @@ func (s *server) planHistoryPoints(p *db.PlanRow) ([]historyPoint, error) {
 const historyScoreLimit = 30
 
 // historyScore is a point's score without its reasons: what a trend needs.
+// The scope stays, because a score is never shown without it (Decision 5).
 type historyScore struct {
-	Value       *int   `json:"value"`
-	Word        string `json:"word,omitempty"`
-	RuleVersion int    `json:"ruleVersion"`
+	Value       *int                `json:"value"`
+	Word        string              `json:"word,omitempty"`
+	RuleVersion int                 `json:"ruleVersion"`
+	Scope       planning.ScoreScope `json:"scope"`
 }
 
 // planHistoryScores scores the working plan and its most recent earlier
@@ -138,7 +140,7 @@ func (s *server) historyPointScore(p *db.PlanRow, ref string) (historyScore, boo
 	if full == nil {
 		return historyScore{}, false
 	}
-	score := historyScore{Value: full.Value, Word: full.Word, RuleVersion: full.RuleVersion}
+	score := historyScore{Value: full.Value, Word: full.Word, RuleVersion: full.RuleVersion, Scope: full.Scope}
 	if ref != historyWorking {
 		s.mu.Lock()
 		if s.historyScores == nil || len(s.historyScores) >= 4096 {

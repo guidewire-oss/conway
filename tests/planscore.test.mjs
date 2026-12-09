@@ -115,3 +115,36 @@ test('the plan score announcement may open the Dependencies view, and nothing ne
   assert.equal(safeAnnouncementAction({ ...action, route: '?view=plan&planView=network&plan=other' }), false);
   assert.equal(safeAnnouncementAction({ ...action, parent: 'help-btn' }), false);
 });
+
+test('the badge is a coloured circle with the word under it, and its split on hover or focus', () => {
+  const html = scoreBadgeHTML(score, { split: 'plan-score-split' });
+  assert.match(html, /<button type="button" class="plan-score-circle [^"]*text-bg-warning[^"]*"/);
+  assert.match(html, /aria-controls="plan-score-split" aria-expanded="false"/);
+  assert.match(html, /data-bs-title="Delivery 4\.4 of 40 · Capacity 21\.9 of 30 · Flow 5\.7 of 15 · Certainty 7\.5 of 15"/);
+  assert.match(html, /aria-label="Plan score 42 of 100, At risk\. Show what it is made of"/);
+  assert.ok(html.indexOf('data-score-value') < html.indexOf('data-score-word'), 'the word sits under the number');
+  assert.match(html, /<div[^>]*data-score-word>At risk<\/div>/);
+});
+
+test('without a panel to open, the circle is not a control', () => {
+  const html = scoreBadgeHTML(score);
+  assert.doesNotMatch(html, /<button/);
+  assert.match(html, /class="plan-score-circle [^"]*text-bg-warning/);
+});
+
+test('every team says how it was counted, including teams with no work', async () => {
+  const { scoreTeamsHTML } = await import('../app/js/planscore.js');
+  const html = scoreTeamsHTML({ teams: [
+    { team: 'Atlas', demandWeeks: 60, capacityWeeks: 23.4, reason: '60 weeks asked of 23.4 available (1 track over 26 weeks, less 10% capacity loss). 36.6 weeks have no capacity.' },
+    { team: 'Beacon <b>', demandWeeks: 0, capacityWeeks: 23.4, reason: 'No work in this plan. 23.4 weeks unused (1 track over 26 weeks, less 10% capacity loss).' },
+  ] });
+  assert.match(html, /<details data-score-teams>/);
+  assert.match(html, /Beacon &lt;b&gt;/);
+  assert.match(html, /No work in this plan\. 23\.4 weeks unused/);
+  assert.equal(scoreTeamsHTML({ teams: [] }), '');
+});
+
+test('a history point shows its scope beside its score', () => {
+  assert.equal(scoreTrendHTML({ value: 62, word: 'Needs attention', scope: { counted: 3, excluded: 0, weeks: 53 } }),
+    '62 · Needs attention <span class="hint">(3 initiatives, 53 weeks of work)</span>');
+});

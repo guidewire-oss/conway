@@ -27,7 +27,7 @@ import { baselineChipHTML, baselinesDrawerHTML, saveErrorMessage, latestOnly, ac
 import { remediesPanelHTML, remediesErrorMessage } from './remedyui.js';
 import { portfolioTimelineHTML, podLensHTML, podSheetHTML, timelineControlsHTML, timelineInspectorHTML, timelineEditsFromRows, releasePlacementEdit, matchesTimelineTeam } from './timeline.js';
 import { healthReportHTML, remediesSectionHTML } from './report.js';
-import { scoreBadgeHTML, scoreBreakdownHTML, scoreInitiativesHTML, scoreTeamReason, scoreMovementHTML, scoreChanged } from './planscore.js';
+import { scoreBadgeHTML, scoreBreakdownHTML, scoreInitiativesHTML, scoreTeamsHTML, scoreTeamReason, scoreMovementHTML, scoreChanged } from './planscore.js';
 
 let root, current = null, disposeAssistant = null, disposeForecast = null, disposeHistory = null, disposeTimeline = null;
 let requestedPlanID = null;
@@ -350,8 +350,9 @@ async function openPlan(id, route = null) {
   current.saveNotice = prior?.saveNotice;
   // A reload of the same plan after a save keeps the score from before it,
   // so the head can say how the save moved the score (spec 039 FR-014).
-  current.scoreBefore = prior?.scoreBefore;
+  current.savedScore = prior?.savedScore;
   current.lastScore = prior?.lastScore;
+  current.scoreSplitOpen = prior?.scoreSplitOpen;
   current.tlHideEmpty = prior?.tlHideEmpty || false; // lens filter state is per-plan (spec 010 FR-004)
   // A reload of the same plan (after a save, for instance) keeps the timeline's
   // label width and scroll position; a different plan starts fresh.
@@ -541,19 +542,35 @@ function paintPlanScore() {
   const score = current.schedule?.score || current.lastScore;
   if (!score) {
     // Never an unexplained gap: say why there is no score and what to do.
-    el.innerHTML = current.scoreLoadFailed ? scoreBadgeHTML({ value: null, absentReason: 'The plan score could not be loaded: Conway did not answer the schedule request. Reload the page to try again.' }) : '';
+    el.innerHTML = current.scoreLoadFailed ? scoreBadgeHTML({ value: null, absentReason: 'The plan score could not be loaded. Reload the page to try again.' }) : '';
     return;
   }
-  const open = el.querySelector('details')?.open;
-  el.innerHTML = `${scoreBadgeHTML(score)}${scoreBreakdownHTML(score)}
+  const opened = [...el.querySelectorAll('details')].filter((d) => d.open).map((d) => Object.keys(d.dataset)[0]);
+  const scored = score.value !== null && score.value !== undefined;
+  el.innerHTML = `${scoreBadgeHTML(score, { split: 'plan-score-split' })}
     ${current.scoreIsPreview ? '<p class="hint mb-1">This score includes the changes you are trying, which are not saved.</p>' : ''}
     <p id="plan-score-move" class="mb-1" role="status" aria-live="polite">${scoreMovementHTML(current.scoreMovement)}</p>
-    ${scoreInitiativesHTML(score)}
-    <a class="small" href="docs.html#plan-score" target="_blank" rel="noopener">How the score works</a>`;
-  const details = el.querySelector('details');
-  if (details && open) details.open = true;
+    <div id="plan-score-split" data-score-split ${scored && !current.scoreSplitOpen ? 'hidden' : ''}>
+      ${scoreBreakdownHTML(score)}${scoreInitiativesHTML(score)}${scoreTeamsHTML(score)}
+      <a class="small" href="docs.html#plan-score" target="_blank" rel="noopener">How the score works</a>
+    </div>`;
+  for (const d of el.querySelectorAll('details')) if (opened.includes(Object.keys(d.dataset)[0])) d.open = true;
+  const circle = el.querySelector('[data-score-circle]');
+  if (circle) circle.setAttribute('aria-expanded', String(!!current.scoreSplitOpen));
+  // The circle opens and closes what the score is made of; the choice
+  // survives repaints, which happen on every view change.
+  el.onclick = (event) => {
+    if (!event.target.closest('[data-score-circle]') || !current) return;
+    current.scoreSplitOpen = !current.scoreSplitOpen;
+    el.querySelector('[data-score-split]').hidden = !current.scoreSplitOpen;
+    el.querySelector('[data-score-circle]').setAttribute('aria-expanded', String(current.scoreSplitOpen));
+  };
 }
 
+// settlePlanScore makes the head show the score of what is on screen, and how
+// it differs from the score of the plan as last saved (FR-014, FR-015). The
+// saved score is remembered here, not captured at each edit site, so every
+// save and every preview is measured the same way.
 async function settlePlanScore() {
   if (!current || !document.getElementById('plan-score')) return;
   const forPlan = current.id, atEpoch = orderEpoch;
@@ -567,13 +584,19 @@ async function settlePlanScore() {
   }
   const score = current.schedule?.score;
   if (!score) { paintPlanScore(); return; }
-  const before = current.scoreBefore;
-  current.scoreBefore = null;
+  const preview = !!current.isDraft || (current.levers || []).length > 0;
+  const before = current.savedScore;
   current.lastScore = score;
-  current.scoreIsPreview = !!current.isDraft || (current.levers || []).length > 0;
+  current.scoreIsPreview = preview;
+  if (!preview) current.savedScore = score;
+  if (!before || !scoreChanged(before, score)) {
+    if (preview) current.scoreMovement = null; // trying something that changes nothing
+    paintPlanScore();
+    return;
+  }
   paintPlanScore();
-  if (!before || current.scoreIsPreview || !scoreChanged(before, score)) return;
-  const r = await req('/api/plan/' + forPlan + '/score/movement', { method: 'POST', body: JSON.stringify({ before }) });
+  const body = preview ? { before, ...orderRequestBody() } : { before };
+  const r = await req('/api/plan/' + forPlan + '/score/movement', { method: 'POST', body: JSON.stringify(body) });
   if (!r || !r.ok || !current || current.id !== forPlan || orderEpoch !== atEpoch) return;
   try { current.scoreMovement = (await r.json()).scoreMovement || null; } catch { return; }
   paintPlanScore();
@@ -1179,10 +1202,7 @@ let orderEpoch = 0;
 function staleOrder() {
   orderEpoch += 1;
   if (current) {
-    // specs/039-plan-score.md FR-014: keep the score from before the change,
-    // so the next one can say how it moved. A score that includes unsaved
-    // what-ifs is not a "before" a save can be measured from.
-    if (current.schedule?.score && !current.scoreBefore && !current.scoreIsPreview) current.scoreBefore = current.schedule.score;
+    // The movement shown belongs to the change before this one.
     current.scoreMovement = null;
     current.schedule = null;
     // specs/015-baselines-drawer.md:231: live deltas belong to the working inputs.
@@ -2534,7 +2554,7 @@ function paintDash() {
   document.getElementById('net-before').addEventListener('click', () => { current.netMode = 'before'; paintDash(); });
   document.getElementById('net-after').addEventListener('click', () => { current.netMode = 'after'; paintDash(); });
   document.querySelectorAll('.lever-chips .chip-x').forEach((a) => a.addEventListener('click', () => {
-    current.levers.splice(+a.dataset.lev, 1); dragUndo=null; dragHistory=[]; staleOrder(); runSim();
+    current.levers.splice(+a.dataset.lev, 1); dragUndo=null; dragHistory=[]; staleOrder(); runSim(); void settlePlanScore();
   }));
   const typeSel = document.getElementById('lev-type');
   typeSel.addEventListener('change', renderLeverTarget);
@@ -2609,6 +2629,7 @@ function addLever() {
   dragUndo=null; dragHistory=[];
   staleOrder();
   runSim();
+  void settlePlanScore();
 }
 
 // drawNetwork renders the same left-to-right layered format as Observe's Org

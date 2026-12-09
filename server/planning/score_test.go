@@ -152,11 +152,11 @@ var _ = Describe("ComputeScore", func() {
 		Expect(atlas.CapacityWeeks).To(BeNumerically("~", 23.4, 1e-9))
 		Expect(atlas.ExcessWeeks).To(BeNumerically("~", 36.6, 1e-9))
 		Expect(atlas.InRoster).To(BeTrue())
-		Expect(atlas.Reason).To(Equal("60 weeks asked of 23.4 available. 36.6 weeks have no capacity."))
+		Expect(atlas.Reason).To(Equal("60 weeks asked of 23.4 available (1 track over 26 weeks, less 10% capacity loss). 36.6 weeks have no capacity."))
 		Expect(scoreComponent(s, "capacity").Value).To(BeNumerically("~", 1-36.6/60, 1e-3))
 		beacon := scoreTeam(s, "Beacon")
 		Expect(beacon.ExcessWeeks).To(Equal(0.0))
-		Expect(beacon.Reason).To(Equal("No work in this plan. 23.4 weeks unused."))
+		Expect(beacon.Reason).To(Equal("No work in this plan. 23.4 weeks unused (1 track over 26 weeks, less 10% capacity loss)."))
 	})
 
 	It("lowers flow for an initiative with a dependency cycle and lists the problem", func() {
@@ -220,10 +220,11 @@ var _ = Describe("ComputeScore", func() {
 		Expect(scoreOf(scoreTeams(), inits, scoreSettings()).BiggestDrag).To(BeNil())
 	})
 
-	It("treats a plan with no demanded weeks as fully within capacity", func() {
+	It("gives a plan with no demanded weeks no score, and a result that still encodes", func() {
 		inits := []Initiative{{Name: "Harbour", Work: map[string]TeamWork{"Atlas": {InPath: true}}}}
 		s := scoreOf(scoreTeams(), inits, scoreSettings())
-		Expect(scoreComponent(s, "capacity").Value).To(Equal(1.0))
+		Expect(s.Value).To(BeNil())
+		Expect(s.Components).To(BeEmpty())
 		_, err := json.Marshal(s)
 		Expect(err).NotTo(HaveOccurred())
 	})
@@ -279,6 +280,20 @@ func handScore(value int, delivery, capacity float64) *PlanScore {
 		Scope: ScoreScope{Counted: 2, Weeks: 60}}
 }
 
+var _ = Describe("ComputeScore on thin plans", func() {
+	It("gives no score, with the reason, when no work has an estimate", func() {
+		inits := []Initiative{{Name: "Harbour", Work: map[string]TeamWork{"Atlas": {InPath: true}}}}
+		s := scoreOf(scoreTeams(), inits, scoreSettings())
+		Expect(s.Value).To(BeNil())
+		Expect(s.AbsentReason).To(Equal("There is no estimated work to score yet: add an estimate to at least one initiative."))
+	})
+
+	It("says how a team's capacity was derived", func() {
+		s := scoreOf(scoreTeams(), overloaded(), scoreSettings())
+		Expect(scoreTeam(s, "Atlas").Reason).To(MatchRegexp(`^[\d.]+ weeks asked of [\d.]+ available \(\d+ tracks? over 26 weeks, less 10% capacity loss\)\. `))
+	})
+})
+
 var _ = Describe("CompareScores", func() {
 	It("is nil when neither side has a score", func() {
 		Expect(CompareScores(nil, nil)).To(BeNil())
@@ -300,6 +315,42 @@ var _ = Describe("CompareScores", func() {
 			shifts[c.Key] = c.Points
 		}
 		Expect(shifts).To(Equal(map[string]float64{"delivery": 0, "capacity": 12, "flow": 0, "certainty": 0}))
+	})
+
+	It("explains a priority change as weight, not as a date", func() {
+		before, after := handScore(74, 30, 24), handScore(80, 35.6, 24)
+		before.Initiatives = []ScoreInitiative{
+			{Name: "Harbour", Counted: "on-time", CommitWeek: 10, DeadlineWeek: 26, Credit: 1, Weight: 1},
+			{Name: "Lantern", Counted: "late", CommitWeek: 39, DeadlineWeek: 26, Credit: 0.5, Weight: 1},
+		}
+		after.Initiatives = []ScoreInitiative{
+			{Name: "Harbour", Counted: "on-time", CommitWeek: 10, DeadlineWeek: 26, Credit: 1, Weight: 3},
+			{Name: "Lantern", Counted: "late", CommitWeek: 39, DeadlineWeek: 26, Credit: 0.5, Weight: 1},
+		}
+		Expect(CompareScores(before, after).Cause).To(Equal("Delivery +5.6: Harbour, which earns full credit, now counts for more of the plan."))
+	})
+
+	It("names a cause that moved the same way as the score", func() {
+		before, after := handScore(50, 20, 10), handScore(52, 15, 14)
+		after.Components[3].Points = 8
+		before.Teams = []ScoreTeam{{Team: "Atlas", ExcessWeeks: 20}}
+		after.Teams = []ScoreTeam{{Team: "Atlas", ExcessWeeks: 4}}
+		Expect(CompareScores(before, after).Cause).To(Equal("Capacity +4: Atlas has 16 fewer weeks without capacity."))
+	})
+
+	It("names a contributor that moved the same way as its component", func() {
+		before, after := handScore(50, 20, 10), handScore(52, 22, 10)
+		before.Initiatives = []ScoreInitiative{
+			{Name: "Harbour", Counted: "late", CommitWeek: 30, DeadlineWeek: 26, Credit: 0.85, Weight: 1},
+			{Name: "Lantern", Counted: "late", CommitWeek: 40, DeadlineWeek: 26, Credit: 0.46, Weight: 1},
+			{Name: "Meridian", Counted: "late", CommitWeek: 47, DeadlineWeek: 26, Credit: 0.2, Weight: 1},
+		}
+		after.Initiatives = []ScoreInitiative{
+			{Name: "Harbour", Counted: "late", CommitWeek: 38, DeadlineWeek: 26, Credit: 0.54, Weight: 1},
+			{Name: "Lantern", Counted: "late", CommitWeek: 36, DeadlineWeek: 26, Credit: 0.62, Weight: 1},
+			{Name: "Meridian", Counted: "late", CommitWeek: 42, DeadlineWeek: 26, Credit: 0.4, Weight: 1},
+		}
+		Expect(CompareScores(before, after).Cause).To(Equal("Delivery +2: Meridian commits 5 weeks earlier."))
 	})
 
 	It("names the initiative behind a delivery change", func() {

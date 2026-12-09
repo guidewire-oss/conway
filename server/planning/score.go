@@ -165,6 +165,12 @@ func ComputeScore(sched *Schedule, teams []Team, inits []Initiative, params Para
 		}
 	}
 	score.Scope.Weeks = round1(score.Scope.Weeks)
+	if score.Scope.Weeks <= 0 {
+		// Work with no estimate would earn full marks for delivery and
+		// capacity: a number that says nothing about the plan.
+		score.AbsentReason = "There is no estimated work to score yet: add an estimate to at least one initiative."
+		return score
+	}
 
 	var demand, excess float64
 	score.Teams, demand, excess = scoreTeamRows(teams, counted, params)
@@ -302,6 +308,8 @@ func scoreTeamRows(teams []Team, counted []Initiative, params Params) ([]ScoreTe
 	var demand, excess float64
 	for _, load := range Utilization(&Plan{Initiatives: counted}, teams, params) {
 		row := ScoreTeam{Team: load.Team, DemandWeeks: round1(load.DemandWeeks), InRoster: inRoster[load.Team]}
+		derived := fmt.Sprintf("%s over %s weeks, less %s%% capacity loss", tracksCount(load.Tracks), scoreWeeks(params.HorizonWeeks),
+			strconv.FormatFloat(round1(load.LossPct), 'f', -1, 64))
 		if row.InRoster {
 			row.CapacityWeeks = round1(load.CapacityWeeks)
 		}
@@ -311,13 +319,13 @@ func scoreTeamRows(teams []Team, counted []Initiative, params Params) ([]ScoreTe
 			row.Reason = fmt.Sprintf("%s weeks asked of a team that is not in the roster, so none of it has capacity.",
 				scoreWeeks(row.DemandWeeks))
 		case row.DemandWeeks == 0:
-			row.Reason = fmt.Sprintf("No work in this plan. %s weeks unused.", scoreWeeks(row.CapacityWeeks))
+			row.Reason = fmt.Sprintf("No work in this plan. %s weeks unused (%s).", scoreWeeks(row.CapacityWeeks), derived)
 		case row.ExcessWeeks > 0:
-			row.Reason = fmt.Sprintf("%s weeks asked of %s available. %s weeks have no capacity.",
-				scoreWeeks(row.DemandWeeks), scoreWeeks(row.CapacityWeeks), scoreWeeks(row.ExcessWeeks))
+			row.Reason = fmt.Sprintf("%s weeks asked of %s available (%s). %s weeks have no capacity.",
+				scoreWeeks(row.DemandWeeks), scoreWeeks(row.CapacityWeeks), derived, scoreWeeks(row.ExcessWeeks))
 		default:
-			row.Reason = fmt.Sprintf("%s weeks asked of %s available. All of it fits.",
-				scoreWeeks(row.DemandWeeks), scoreWeeks(row.CapacityWeeks))
+			row.Reason = fmt.Sprintf("%s weeks asked of %s available (%s). All of it fits.",
+				scoreWeeks(row.DemandWeeks), scoreWeeks(row.CapacityWeeks), derived)
 		}
 		demand += row.DemandWeeks
 		excess += row.ExcessWeeks
@@ -479,14 +487,22 @@ func CompareScores(before, after *PlanScore) *ScoreMovement {
 	var largest *ComponentShift
 	for _, c := range after.Components {
 		m.Components = append(m.Components, ComponentShift{Key: c.Key, Label: c.Label, Points: round1(c.Points - was[c.Key])})
-		shift := &m.Components[len(m.Components)-1]
-		if shift.Points != 0 && (largest == nil || math.Abs(shift.Points) > math.Abs(largest.Points)) {
+	}
+	// The cause has to point the way the score went: a component that fell
+	// cannot explain a score that rose. With no change in the total, the
+	// largest shift in either direction is named.
+	for i := range m.Components {
+		shift := &m.Components[i]
+		if shift.Points == 0 || float64(m.Change)*shift.Points < 0 {
+			continue
+		}
+		if largest == nil || math.Abs(shift.Points) > math.Abs(largest.Points) {
 			largest = shift
 		}
 	}
 	if largest != nil {
 		m.Cause = largest.Label + " " + signed(largest.Points)
-		if detail := shiftDetail(largest.Key, before, after); detail != "" {
+		if detail := shiftDetail(largest.Key, largest.Points, before, after); detail != "" {
 			m.Cause += ": " + detail
 		}
 		m.Cause += "."
@@ -510,10 +526,14 @@ func CompareScores(before, after *PlanScore) *ScoreMovement {
 	return m
 }
 
-// shiftDetail names the team or initiative that moved a component most. Only
-// something present on both sides can be named: work that was added or
-// removed is reported as scope, not as a change to that work.
-func shiftDetail(key string, before, after *PlanScore) string {
+// shiftDetail names the team or initiative that moved a component most in
+// the direction the component went. Only something present on both sides can
+// be named: work that was added or removed is reported as scope, not as a
+// change to that work.
+func shiftDetail(key string, shift float64, before, after *PlanScore) string {
+	// sameWay reports whether a change of d helps explain the shift; for
+	// capacity a rise in weeks without capacity lowers the component.
+	sameWay := func(d float64) bool { return d*shift > 0 }
 	switch key {
 	case scoreCapacity:
 		was := map[string]float64{}
@@ -522,10 +542,9 @@ func shiftDetail(key string, before, after *PlanScore) string {
 		}
 		name, most := "", 0.0
 		for _, t := range after.Teams {
-			if d := t.ExcessWeeks - was[t.Team]; math.Abs(d) > math.Abs(most) {
+			if d := t.ExcessWeeks - was[t.Team]; sameWay(-d) && math.Abs(d) > math.Abs(most) {
 				name, most = t.Team, d
 			}
-			delete(was, t.Team)
 		}
 		if name == "" {
 			return ""
@@ -536,10 +555,19 @@ func shiftDetail(key string, before, after *PlanScore) string {
 		}
 		return fmt.Sprintf("%s has %s %s weeks without capacity", name, scoreWeeks(math.Abs(most)), direction)
 	case scoreDelivery:
+		// Each initiative's part of the delivery share is weight x credit over
+		// the total weight, so a change of priority moves it as a date does.
 		was := map[string]ScoreInitiative{}
+		var wasTotal, nowTotal float64
 		for _, it := range before.Initiatives {
 			if it.Counted != countedExcluded {
 				was[it.Name] = it
+				wasTotal += it.Weight
+			}
+		}
+		for _, it := range after.Initiatives {
+			if it.Counted != countedExcluded {
+				nowTotal += it.Weight
 			}
 		}
 		var from, to ScoreInitiative
@@ -549,7 +577,11 @@ func shiftDetail(key string, before, after *PlanScore) string {
 			if !both || it.Counted == countedExcluded {
 				continue
 			}
-			if d := it.Weight*it.Credit - old.Weight*old.Credit; math.Abs(d) > math.Abs(most) {
+			if old.Weight == it.Weight && old.Credit == it.Credit && old.Counted == it.Counted {
+				continue // unchanged itself: its share moved only because scope did
+			}
+			d := share(it.Weight*it.Credit, nowTotal) - share(old.Weight*old.Credit, wasTotal)
+			if sameWay(d) && math.Abs(d) > math.Abs(most) {
 				from, to, most = old, it, d
 			}
 		}
@@ -560,15 +592,43 @@ func shiftDetail(key string, before, after *PlanScore) string {
 			return to.Name + " is no longer scheduled"
 		case from.Counted == countedNotScheduled && to.Counted != countedNotScheduled:
 			return to.Name + " is now scheduled"
-		case to.CommitWeek < from.CommitWeek:
+		case to.Credit > from.Credit && to.CommitWeek < from.CommitWeek:
 			return fmt.Sprintf("%s commits %s earlier", to.Name, weeksCount(from.CommitWeek-to.CommitWeek))
-		case to.CommitWeek > from.CommitWeek:
+		case to.Credit < from.Credit && to.CommitWeek > from.CommitWeek:
 			return fmt.Sprintf("%s commits %s later", to.Name, weeksCount(to.CommitWeek-from.CommitWeek))
-		default:
+		case to.Credit != from.Credit:
 			return to.Name + " is measured against a different date"
+		default:
+			// Same credit, so its weight in the plan is what changed.
+			return fmt.Sprintf("%s, which earns %s, now counts for %s of the plan", to.Name, creditText(to.Credit),
+				moreOrLess(share(to.Weight, nowTotal) > share(from.Weight, wasTotal)))
 		}
 	}
 	return ""
+}
+
+func creditText(credit float64) string {
+	switch {
+	case credit >= 1:
+		return "full credit"
+	case credit <= 0:
+		return "no credit"
+	}
+	return percent(credit) + " credit"
+}
+
+func moreOrLess(more bool) string {
+	if more {
+		return "more"
+	}
+	return "less"
+}
+
+func tracksCount(n int) string {
+	if n == 1 {
+		return "1 track"
+	}
+	return strconv.Itoa(n) + " tracks"
 }
 
 // signed writes a number with its sign, so a gain reads as a gain.

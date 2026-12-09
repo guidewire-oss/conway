@@ -43,15 +43,35 @@ try {
   assert.ok(first < 100, 'an overloaded plan does not score full marks');
   assert.ok(WORDS.includes(await head.locator('[data-score-word]').textContent()));
   assert.match(await head.locator('[data-score-scope]').textContent(), /3 initiatives, 53 weeks of work, 1 left out/);
-  assert.match(await head.locator('[data-score-drag]').textContent(), /costs the most/);
 
-  // Keyboard only: focusing a component shows the figures behind it (AC 3.3, AC 3.5).
-  const capacity = head.locator('[data-score-component="capacity"]');
-  await capacity.focus();
+  // The score is a circle with its word underneath. Keyboard only: focusing
+  // it shows the split, and Enter opens what the score is made of.
+  const circle = head.locator('[data-score-circle]');
+  const size = await circle.boundingBox();
+  assert.ok(size.width >= 56 && size.width <= 96 && Math.abs(size.width - size.height) < 1, `a circle that is easy to find and not dominant: ${size.width}x${size.height}`);
+  const word = await head.locator('[data-score-word]').boundingBox();
+  assert.ok(word.y >= size.y + size.height, 'the word sits under the circle');
+  assert.ok(await head.locator('[data-score-split]').isHidden(), 'the split starts closed');
+  await circle.focus();
   const tooltip = page.locator('.tooltip.show');
   await tooltip.waitFor();
-  assert.match(await tooltip.textContent(), /weeks of work fall on teams with room for them/);
+  assert.match(await tooltip.textContent(), /^Delivery [\d.]+ of 40 · Capacity [\d.]+ of 30 · Flow [\d.]+ of 15 · Certainty [\d.]+ of 15$/);
+  await page.keyboard.press('Enter');
+  await head.locator('[data-score-split]').waitFor();
+  assert.equal(await circle.getAttribute('aria-expanded'), 'true');
+  assert.match(await head.locator('[data-score-drag]').textContent(), /costs the most/);
+
+  // Focusing a component shows the figures behind it (AC 3.3, AC 3.5).
+  const capacity = head.locator('[data-score-component="capacity"]');
+  await capacity.focus();
+  await tooltip.getByText('weeks of work fall on teams with room for them', { exact: false }).waitFor();
   await page.keyboard.press('Escape');
+
+  // Every team says how it was counted and how its capacity was derived,
+  // without needing the pointer (AC 3.2, AC 3.5).
+  await head.locator('[data-score-teams] > summary').click();
+  assert.match(await head.locator('[data-score-teams] tbody tr').filter({ hasText: 'Atlas' }).textContent(),
+    /44 weeks asked of [\d.]+ available \(1 track over 26 weeks, less \d+% capacity loss\)\. [\d.]+ weeks have no capacity\./);
 
   // Each initiative says how it was counted; one with no work is left out (AC 3.1, AC 3.4).
   await head.locator('[data-score-initiatives] > summary').click();
@@ -78,7 +98,23 @@ try {
 
   // A team's inspector says what the team did to the score (AC 3.2).
   await page.locator('#plan-svg g > g').filter({ hasText: 'Atlas' }).locator('circle').first().click();
-  assert.match(await page.locator('[data-score-team]').textContent(), /44 weeks asked of [\d.]+ available\. [\d.]+ weeks have no capacity\./);
+  assert.match(await page.locator('[data-score-team]').textContent(), /44 weeks asked of [\d.]+ available \(1 track over 26 weeks.*\)\. [\d.]+ weeks have no capacity\./);
+
+  // A what-if says how it would move the score, marked as not saved, and
+  // taking it away puts the saved score back (AC 2.2, FR-015).
+  await page.locator('#lev-type').selectOption('addCapacity');
+  await page.locator('#lev-pod').selectOption('Atlas');
+  await page.locator('#lev-n').fill('1');
+  await page.locator('#lev-add').click();
+  const trying = page.locator('#plan-score-move [data-score-movement]');
+  await trying.waitFor();
+  assert.match(await trying.textContent(), new RegExp(`^Plan score ${first} → \\d+ \\(\\+\\d+\\)\\.`));
+  assert.match(await head.textContent(), /includes the changes you are trying, which are not saved/);
+  assert.ok(await value() > first);
+  await page.locator('.chip-x').first().click();
+  await trying.waitFor({ state: 'detached' });
+  assert.equal(await value(), first);
+  assert.doesNotMatch(await head.textContent(), /not saved/);
 
   await page.locator('#view-order').click();
   await page.locator('#view-report').waitFor();
@@ -119,7 +155,7 @@ try {
   await page.reload();
   const absent = head.locator('[data-score-absent]');
   await absent.waitFor();
-  assert.equal(await absent.textContent(), 'The plan score could not be loaded: Conway did not answer the schedule request. Reload the page to try again.');
+  assert.equal(await absent.textContent(), 'The plan score could not be loaded. Reload the page to try again.');
   await page.unroute(`${base}/api/plan/${plan}/schedule`);
 
   assert.deepEqual(errors, []);

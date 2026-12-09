@@ -801,3 +801,10 @@ header .brand { flex-wrap: wrap; min-width: 0; max-width: 100%; }
 /* Roster naming stays inline when space permits and wraps within the modal. */
 #rosters-body #ros-name-field { flex: 1 1 340px; min-width: 0; max-width: 100%; }
 #rosters-body #ros-name { flex: 1 1 220px; min-width: 0; }
+
+/* Plan score (specs/039-plan-score.md): the number in a circle. Bootstrap has
+   no fixed-size circle; colour, shape and layout still come from its utilities.
+   Large enough to find at a glance, smaller than the plan's title block. */
+.plan-score-circle { width: 4.25rem; height: 4.25rem; font-size: 1.6rem; line-height: 1; }
+button.plan-score-circle { cursor: pointer; }
+button.plan-score-circle:focus-visible { outline: 3px solid var(--bs-focus-ring-color, rgba(13,110,253,.5)); outline-offset: 2px; }

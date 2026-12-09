@@ -25,6 +25,7 @@ for how UI work happens:
 | Alerts/callouts | `.alert` | |
 | Contextual help | Named `.btn` with the delegated Bootstrap tooltip | `term(id)` for glossary entries; `helpButton(text, label)` from `terms.js` for other explanations. The label supplies the accessible name. Table help must not trigger sorting. |
 | Progress | `.progress` / `.progress-bar` | |
+| Plan score circle | `.plan-score-circle` with `rounded-circle`, a `text-bg-*` colour and flex utilities | Documented gap: Bootstrap has no fixed-size circle. The class sets only width, height and font size. The word under the circle carries the meaning; a `button` circle shows the split as a tooltip and opens the breakdown |
 | Layout and spacing | Grid, flex, gap, padding and margin utilities | Use responsive variants; keep only necessary domain sizing rules |
 | Evidence tables | `.table` inside `.table-responsive` | Wide data scrolls within its container |
 
