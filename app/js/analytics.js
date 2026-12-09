@@ -64,6 +64,23 @@ const KPI_DEFS = [
   { key: 'totalEvents', label: 'total events' },
 ];
 
+// usageUsersHTML draws the per-user activity table. The field names are the
+// server's (userActivity in server/analytics.go). A value the server did not
+// send shows as a dash or "not recorded", never as "undefined".
+export function usageUsersHTML(users) {
+  const num = (v) => (Number.isFinite(v) ? String(v) : '—');
+  const when = (v) => {
+    const t = v ? new Date(v) : null;
+    return t && !Number.isNaN(t.getTime()) ? esc(t.toLocaleString()) : 'not recorded';
+  };
+  const rows = (users || []).map((u) => `<tr>
+        <td>${esc(u.user)}</td><td>${num(u.events)}</td><td>${num(u.distinctEvents)}</td><td>${num(u.plansTouched)}</td>
+        <td class="hint">${when(u.lastSeen)}</td>
+      </tr>`).join('');
+  return `<table class="table table-sm wip-table"><thead><tr><th>User</th><th>Events</th><th>Distinct features</th><th>Plans touched</th><th>Last seen</th></tr></thead>
+     <tbody>${rows || '<tr><td colspan="5" class="hint">no user activity in this range</td></tr>'}</tbody></table>`;
+}
+
 // render draws the KPI cards, the d3 line chart (daily actives + events),
 // the funnel bars, and the per-user table from one aggregate response.
 export function render(d) {
@@ -95,13 +112,7 @@ export function render(d) {
       <span class="usage-funnel-num">${f.users}</span>
     </div>`).join('');
 
-  const users = d.users || [];
-  document.getElementById('usage-users').innerHTML =
-    `<table class="table table-sm wip-table"><thead><tr><th>User</th><th>Events</th><th>Distinct features</th><th>Plans touched</th><th>Last seen</th></tr></thead>
-     <tbody>${users.map((u) => `<tr>
-        <td>${esc(u.user)}</td><td>${u.events}</td><td>${u.distinct}</td><td>${u.plans}</td>
-        <td class="hint">${new Date(u.last).toLocaleString()}</td>
-      </tr>`).join('') || '<tr><td colspan="5" class="hint">no user activity in this range</td></tr>'}</tbody></table>`;
+  document.getElementById('usage-users').innerHTML = usageUsersHTML(d.users);
 
   document.getElementById('usage-foot').textContent =
     `${d.totalEvents} events · ${d.from.slice(0, 10)} → ${d.to.slice(0, 10)}`;
