@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode"
@@ -322,7 +323,7 @@ func (s *server) handleKnowledge(w http.ResponseWriter, r *http.Request, _ auth.
 	if s.knowledge.err != nil {
 		s.logger().Error().Str("path", r.URL.Path).Err(s.knowledge.err).Msg("knowledge: the guide and glossary could not be read")
 		http.Error(w, "Conway could not read its guide and glossary on this server, so it cannot answer. "+
-			"Whoever runs this Conway should check that CONWAY_APP_DIR points at the app folder, then restart it.",
+			"Whoever runs this Conway should check that CONWAY_APP_DIR points at the app folder, then restart it. The server log names the cause.",
 			http.StatusServiceUnavailable)
 		return
 	}
@@ -367,8 +368,8 @@ func (k *knowledge) defineTerm(w http.ResponseWriter, asked string) {
 	for _, entry := range k.terms {
 		labels[entry.ID] = entry.Label
 	}
-	http.Error(w, fmt.Sprintf("Conway's glossary has no term %q. %s", shown(asked),
-		closestText(termKey(asked), names, labels, "Nothing in the glossary is close; the glossary itself lists every term.")),
+	http.Error(w, fmt.Sprintf("Conway's glossary has no term %s. %s %s", shown(asked),
+		closestText(termKey(asked), names, labels, "Nothing in the glossary is close; the glossary itself lists every term."), versionText()),
 		http.StatusNotFound)
 }
 
@@ -421,7 +422,7 @@ func (k *knowledge) searchGuide(w http.ResponseWriter, asked string) {
 	})
 	out := map[string]any{"version": version}
 	if len(matches) == 0 {
-		out["note"] = fmt.Sprintf("No guide section mentions %q. Try fewer or other words, or read a section from the list.", shown(asked))
+		out["note"] = fmt.Sprintf("No guide section mentions %s. Try fewer or other words, or read a section from the list.", shown(asked))
 		out["sections"] = k.sections
 	} else if len(matches) > maxGuideMatches {
 		out["note"] = fmt.Sprintf("%d sections match; the %d best are shown. Add a word to narrow the search.", len(matches), maxGuideMatches)
@@ -432,6 +433,10 @@ func (k *knowledge) searchGuide(w http.ResponseWriter, asked string) {
 }
 
 func (k *knowledge) readSection(w http.ResponseWriter, id string) {
+	if len([]rune(id)) > maxKnowledgeQuery {
+		http.Error(w, fmt.Sprintf("name the guide section in at most %d characters", maxKnowledgeQuery), http.StatusBadRequest)
+		return
+	}
 	for _, section := range k.sections {
 		if section.ID == id {
 			writeJSON(w, map[string]any{"id": section.ID, "title": section.Title, "text": section.text,
@@ -444,19 +449,26 @@ func (k *knowledge) readSection(w http.ResponseWriter, id string) {
 		names[section.ID] = []string{termKey(section.ID), termKey(section.Title)}
 		labels[section.ID] = section.Title
 	}
-	http.Error(w, fmt.Sprintf("Conway's guide has no section %q. %s", shown(id),
-		closestText(termKey(id), names, labels, "Nothing in the guide is close; the section list names every section.")),
+	http.Error(w, fmt.Sprintf("Conway's guide has no section %s. %s %s", shown(id),
+		closestText(termKey(id), names, labels, "Nothing in the guide is close; the section list names every section."), versionText()),
 		http.StatusNotFound)
 }
 
 func guideAddress(id string) string { return "docs.html#" + id }
 
-// shown is what a caller asked for, short enough to repeat in a refusal.
+// versionText ends a refusal with the version, so even "no such term" says
+// which Conway was asked (specs/040-assistant-knowledge.md:169).
+func versionText() string { return "This is Conway " + version + "." }
+
+// shown is what a caller asked for, quoted and short enough to repeat in a
+// refusal. The limit is applied after quoting: an unprintable character is
+// written as an escape many times its own length.
 func shown(asked string) string {
-	if r := []rune(asked); len(r) > 60 {
-		return string(r[:60]) + "…"
+	quoted := []rune(strconv.Quote(asked))
+	if len(quoted) > 80 {
+		return string(quoted[:80]) + "…\""
 	}
-	return asked
+	return string(quoted)
 }
 
 // extract is the text around the first place any of the words appears.
@@ -514,12 +526,16 @@ func closestText(asked string, names map[string][]string, labels map[string]stri
 		distance int
 	}
 	var found []near
-	allowed := max(1, len([]rune(asked))/4)
+	askedLength := len([]rune(asked))
+	if askedLength < 2 {
+		return none // one letter is within a letter of anything short
+	}
+	allowed := max(1, askedLength/4)
 	for id, keys := range names {
 		best := -1
 		for _, key := range keys {
 			d := editDistance(asked, key)
-			if len(asked) >= 3 && len(key) >= 3 && (strings.Contains(key, asked) || strings.Contains(asked, key)) {
+			if askedLength >= 3 && len([]rune(key)) >= 3 && (strings.Contains(key, asked) || strings.Contains(asked, key)) {
 				d = min(d, 1)
 			}
 			if d <= allowed && (best < 0 || d < best) {

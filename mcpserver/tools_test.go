@@ -370,6 +370,28 @@ var _ = Describe("the assistant tool server", func() {
 			Entry("search_guide", "search_guide", map[string]any{"query": "load"}, "GET /api/knowledge/guide"),
 			Entry("read_guide", "read_guide", map[string]any{"section": "plan-score"}, "GET /api/knowledge/guide/plan-score"))
 
+		It("does not pass on a not-found that is not Conway's own wording", func() {
+			fake.refuse("GET /api/knowledge", 404, "default backend - 404")
+			text, _ := call(session, "about_conway", nil)
+			Expect(text).To(ContainSubstring("does not offer its guide and definitions yet"))
+			Expect(text).NotTo(ContainSubstring("default backend"))
+		})
+
+		It("does not call a current Conway older because its answer was long", func() {
+			fake.refuse("GET /api/knowledge/glossary", 404, "Conway's glossary has no term "+strings.Repeat("x", 600))
+			text, isErr := call(session, "define_term", map[string]any{"term": "x"})
+			Expect(isErr).To(BeTrue())
+			Expect(text).NotTo(ContainSubstring("does not offer its guide"))
+			Expect(text).To(ContainSubstring("Conway could not find it (HTTP 404)"))
+			Expect(text).To(ContainSubstring("define_term with no term lists every term"))
+		})
+
+		It("keeps the token out of a not-found answer", func() {
+			fake.refuse("GET /api/knowledge/glossary", 404, "Conway's glossary has no term \""+testToken+"\".")
+			text, _ := call(session, "define_term", map[string]any{"term": "x"})
+			Expect(text).NotTo(ContainSubstring(testToken))
+		})
+
 		It("passes on the reason when Conway cannot read its guide", func() {
 			fake.refuse("GET /api/knowledge", 503, "Conway could not read its guide and glossary on this server, so it cannot answer.")
 			text, isErr := call(session, "about_conway", nil)

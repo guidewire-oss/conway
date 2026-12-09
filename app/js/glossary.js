@@ -213,7 +213,7 @@ export default {
     },
     "network-ring": {
       "label": "Ring colour",
-      "tip": "The colour of a team’s ring shows its load: green when the team has plenty of room, shading through amber to red as the work asked of it approaches or passes what it can do in the period.",
+      "tip": "The colour of a team’s ring shows its load: green when the team has plenty of room, shading towards red as the work asked of it approaches or passes what it can do in the period.",
       "derived": "A straight blend from green at load 0.3 or below to red at load 0.95 or above. A red ring therefore means the team is asked for about as much as it can do, or more.",
       "guide": "network-reading",
       "aliases": [

@@ -329,9 +329,12 @@ on every computed result. The second touches every result the engine returns.
 
 **Decision:** We will deliver in two increments. The first serves the
 purpose, glossary and guide, adds the four tools, explains the Dependencies
-diagram from the glossary, and covers FR-001, FR-003 to FR-009 and FR-013 to
-FR-015. The second completes FR-002 (an entry for every field a tool answer
-uses) and delivers FR-010 to FR-012 (a reason on every result).
+diagram from the glossary, and covers FR-003 to FR-009 and FR-013 to FR-015.
+It meets FR-001 in full only for the Dependencies diagram and plan score
+terms: the other entries have a name and a definition, and gain how they are
+derived and their guide section in the second increment. The second also
+completes FR-002 (an entry for every field a tool answer uses) and delivers
+FR-010 to FR-012 (a reason on every result).
 
 **Alternatives considered:**
 - One increment: rejected, a manager asking what a mark on the diagram means
@@ -340,7 +343,8 @@ uses) and delivers FR-010 to FR-012 (a reason on every result).
 **Consequences:** After the first increment the assistant can define a term
 and explain how a value is derived, but a schedule result that has no reason
 today (open question Q2) still has none. Fields without an entry are answered
-with the closest known terms.
+with the closest known terms, and a term such as the buffered finish is
+defined without its derivation until then.
 
 ---
 

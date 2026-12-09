@@ -1,5 +1,5 @@
 // The Dependencies view explains its own marks from the glossary
-// (specs/040-assistant-knowledge.md:277): the same text the assistant reads.
+// (specs/040-assistant-knowledge.md:284): the same text the assistant reads.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { networkLegendHTML, loadTableHeadHTML, loadColoursHTML } from '../app/js/networklegend.js';

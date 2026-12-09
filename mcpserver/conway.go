@@ -185,15 +185,20 @@ const firstKnowledgeVersion = "0.4.0"
 
 // knowledgeNotFound words a 404 from the knowledge routes. A Conway from
 // before them has no such route, so its file server answers with Go's stock
-// "404 page not found" (or a page); Conway's own 404 names what was not found
-// and the closest things that exist, and is passed on as it is.
+// "404 page not found", or a proxy answers in its own words. Conway's own 404
+// starts with "Conway", names what was not found and the closest things that
+// exist, and is passed on as it is.
 func (c *conway) knowledgeNotFound(reason string) error {
-	if reason == "" || reason == "404 page not found" || len(reason) > 500 || strings.HasPrefix(reason, "<") {
+	const hint = "define_term with no term lists every term, and about_conway lists the guide's sections."
+	switch {
+	case !strings.HasPrefix(reason, "Conway"):
+		// Not Conway's wording: the route is absent, whatever answered instead.
 		return sayf("This Conway does not offer its guide and definitions yet. They arrive in Conway %s; "+
 			"ask whoever runs this Conway to upgrade. The plan tools still work.", firstKnowledgeVersion)
+	case len(reason) > 500:
+		return sayf("Conway could not find it (HTTP 404). %s", hint)
 	}
-	return sayf("%s define_term with no term lists every term, and about_conway lists the guide's sections.",
-		c.scrub(strings.TrimSuffix(reason, ".")+"."))
+	return sayf("%s %s", c.scrub(strings.TrimSuffix(reason, ".")+"."), hint)
 }
 
 // scrub removes the token from text that is about to leave the program. No

@@ -2736,8 +2736,8 @@ function showPlanPodPanel(n, p, loads, net) {
     <h2>${esc(n.name)}</h2>
     <div>${flags.join(' ') || '<span class="badge bg-success-subtle text-success-emphasis flag">healthy</span>'}</div>
     <dl>
-      <dt>Demand / capacity</dt><dd>${Math.round(l.demandWeeks ?? n.weeks ?? 0)}w / ${Math.round(l.capacityWeeks ?? 0)}w · tracks ${l.tracks ?? '—'}</dd>
-      <dt>Utilization</dt><dd>ρ ${rhoTxt(n.rho)}</dd>
+      <dt>Weeks asked${term('demand-weeks')} / available${term('capacity-weeks')}</dt><dd>${Math.round(l.demandWeeks ?? n.weeks ?? 0)}w / ${Math.round(l.capacityWeeks ?? 0)}w · tracks ${l.tracks ?? '—'}</dd>
+      <dt>Load ρ${term('rho')}</dt><dd>${rhoTxt(n.rho)}</dd>
       ${scoreTeamReason(current?.schedule?.score, n.name) ? `<dt>In the plan score</dt><dd data-score-team>${esc(scoreTeamReason(current.schedule.score, n.name))}</dd>` : ''}
       <dt>Coupling</dt><dd>depends on ${inAll.length} · ${outAll.length} depend on it</dd>
       <dt>Initiatives (${inits.length})</dt>

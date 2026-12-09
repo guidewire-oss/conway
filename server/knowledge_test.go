@@ -4,6 +4,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
 	"unicode/utf8"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -146,6 +150,49 @@ var _ = Describe("Conway's knowledge routes", func() {
 		Expect(rec.Body.String()).To(ContainSubstring(`Conway's guide has no section "plan-scores"`))
 		Expect(rec.Body.String()).To(ContainSubstring("Plan score (plan-score)"))
 		Expect(len(rec.Body.String())).To(BeNumerically("<", 500), "the tool server drops a longer reason")
+	})
+
+	It("states its version when it has no such term or section", func() {
+		Expect(get("GET", "/api/knowledge/glossary?term=utilizaton").Body.String()).To(ContainSubstring("This is Conway dev."))
+		Expect(get("GET", "/api/knowledge/guide/plan-scores").Body.String()).To(ContainSubstring("This is Conway dev."))
+	})
+
+	It("refuses a term, a search or a section name that is too long, before comparing it with anything", func() {
+		long := strings.Repeat("a", 201)
+		for _, target := range []string{"/api/knowledge/glossary?term=" + long, "/api/knowledge/guide?q=" + long, "/api/knowledge/guide/" + long} {
+			rec := get("GET", target)
+			Expect(rec.Code).To(Equal(400), target)
+			Expect(rec.Body.String()).To(ContainSubstring("at most 200 characters"), target)
+		}
+	})
+
+	It("offers nothing as closest to a term with no letters or one letter", func() {
+		for _, asked := range []string{"%3F%3F", "x"} {
+			rec := get("GET", "/api/knowledge/glossary?term="+asked)
+			Expect(rec.Code).To(Equal(404))
+			Expect(rec.Body.String()).To(ContainSubstring("Nothing in the glossary is close"), asked)
+		}
+	})
+
+	It("keeps a refusal short however the term is written", func() {
+		rec := get("GET", "/api/knowledge/glossary?term="+url.QueryEscape(strings.Repeat("\U000E0001", 150)))
+		Expect(rec.Code).To(Equal(404))
+		Expect(len(rec.Body.String())).To(BeNumerically("<", 500))
+	})
+
+	It("answers a HEAD like a GET", func() {
+		Expect(get("HEAD", "/api/knowledge/guide/plan-score").Code).To(Equal(200))
+	})
+
+	It("says the server log has the cause when a guide file is present but unreadable as one", func() {
+		dir := GinkgoT().TempDir()
+		Expect(os.MkdirAll(filepath.Join(dir, "js"), 0o755)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(dir, "js", "glossary.js"), []byte("export default {};\n"), 0o600)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(dir, "docs.html"), []byte("<p>no main</p>"), 0o600)).To(Succeed())
+		s = &server{appDir: dir}
+		rec := get("GET", "/api/knowledge")
+		Expect(rec.Code).To(Equal(http.StatusServiceUnavailable))
+		Expect(rec.Body.String()).To(ContainSubstring("The server log names the cause."))
 	})
 
 	It("refuses anything but reading, and an address it does not serve, with the reason", func() {
