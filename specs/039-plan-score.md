@@ -204,7 +204,7 @@ and nothing that says "better".
 | FR-015 | Every preview that recomputes the schedule MUST include the resulting score and its difference from the current one | MUST |
 | FR-016 | A movement that coincides with a change in scope MUST state the scope added or removed | MUST |
 | FR-017 | Scored elements MUST explain themselves in a tooltip reachable by pointer and by keyboard focus | MUST |
-| FR-018 | The score MUST carry the version of the rule that produced it, and a comparison between two different versions MUST say so instead of showing a difference | MUST |
+| FR-018 | The score MUST carry the version of the rule that produced it, and every score shown for an earlier point in a plan's history MUST be computed with the current rule, so two scores shown together are always comparable | MUST |
 | FR-019 | The tool server MUST offer the score with its reasons, and its what-if result MUST include the movement | MUST |
 | FR-020 | The user guide MUST explain the score, each component, how on time is decided and the score's limits, and the launch MUST be announced in the app | MUST |
 | FR-021 | Component weights MUST be the same for every plan | MUST |
@@ -247,14 +247,14 @@ and nothing that says "better".
 
 ### Relationships
 
-- A history point keeps the score computed when it was recorded, with its rule version.
+- A history point's score is computed from the inputs that point recorded, with the current rule.
 
 ---
 
 ## 8. API Contract
 
 - The schedule response gains `score`.
-- The save result, the simulate response and the history comparison gain `scoreMovement`.
+- The timeline edit preview, the timeline save result, the history comparison and a simulate request that carries levers gain `scoreMovement`.
 - History points gain `score`.
 - The tool server gains `get_plan_score` (`plan`), which returns `score` from the schedule; `what_if` returns `scoreMovement` with its result.
 
@@ -332,22 +332,27 @@ line with the weeks it is late and reaches zero at one full period late.
 **Consequences:** Delivery is not the plain "share on time" figure. The count
 of initiatives on time is shown beside it.
 
-### Decision 4: Fixed weights and a rule version
+### Decision 4: Fixed weights, a rule version, and history scored by the current rule
 
 **Context:** A score that can be tuned per plan cannot be trusted as a trend,
-and the rule will change as it is used.
+and the rule will change as it is used. Plan history records a plan's inputs,
+not its computed schedule.
 
 **Decision:** We will fix the weights for every plan, stamp each score with
-the version of the rule, and refuse to show a difference across versions.
+the version of the rule, and compute the score of an earlier point from its
+recorded inputs with the current rule.
 
 **Alternatives considered:**
 - Configurable weights: rejected, a manager could raise a score without
   changing the plan.
-- Recompute old history points with the new rule: rejected for now, it
-  changes numbers people have already quoted.
+- Store each point's score when it is recorded and refuse to compare across
+  rule versions: rejected, history points are written without a schedule, so
+  nothing could compute the score at that moment, and a trend that breaks at
+  every rule change is less useful than one that is always comparable.
 
-**Consequences:** After a rule change, a plan's trend starts again from the
-first point recorded under the new version.
+**Consequences:** After a rule change, the score shown for an old point can
+differ from the number someone quoted at the time. The rule version is shown
+in the guide's account of the score so that is explainable.
 
 ### Decision 5: Scope is shown, not scored
 
@@ -396,7 +401,7 @@ below 40. The ranges are the same for every plan.
 
 **Consequences:** A plan one point either side of a boundary reads
 differently, so a movement that changes the word says so. The ranges are part
-of the rule version: changing them starts the trend again.
+of the rule version.
 
 ---
 
