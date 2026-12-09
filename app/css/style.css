@@ -535,6 +535,9 @@ table.sortable thead th.sort-desc::after { content: " ▼"; font-size: 9px; opac
   width: 100%; max-height: 84vh; overflow-y: auto;
   box-shadow: 0 20px 60px rgba(0, 0, 0, .5); }
 .ord-sched-box .ord-sched { all: unset; } /* the form's own wrapper if nested */
+/* The initiative editor: the box itself must not scroll, so the field area
+   (Bootstrap's overflow-auto) scrolls and the actions stay in view. */
+.ord-edit-box { overflow: hidden; max-height: 88vh; }
 
 /* ── IA #4: Home status alerts — the first thing a returning user reads ── */
 .home-alerts { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 4px; }

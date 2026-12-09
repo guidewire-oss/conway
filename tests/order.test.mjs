@@ -854,6 +854,32 @@ test('the initiative edit dialog prefills from the stored initiative', () => {
   assert.match(html, /role="dialog" aria-modal="true"/);
 });
 
+test('the initiative edit dialog lays every field out to be read and reached', () => {
+  const html = initiativeEditDialogHTML({ name: 'Checkout redesign', afterInitiatives: ['Search relevance', 'Audit export'] });
+  // Fields scroll; Save and Cancel sit outside the scrolling part, so they
+  // are on screen however short the window is.
+  const body = html.indexOf('data-edit-body'), actions = html.indexOf('data-edit-actions');
+  assert.ok(body > 0 && actions > body, 'a scrolling body, then the actions');
+  const scrolling = html.slice(body, actions);
+  for (const id of ['ie-priority', 'ie-target', 'ie-tier', 'ie-cod', 'ie-earliest', 'ie-kit', 'ie-after', 'ie-progress', 'ie-inflight', 'ie-priority-locked', 'ie-date-locked']) {
+    assert.ok(scrolling.includes(`id="${id}"`), `${id} is in the scrolling body`);
+    assert.match(html, new RegExp(`<label[^>]*for="${id}"`), `${id} has its own label`);
+  }
+  assert.ok(html.slice(actions).includes('id="ie-save"') && html.slice(actions).includes('id="ie-cancel"'));
+  // Inputs fill their column instead of being capped narrower than their label.
+  assert.doesNotMatch(html, /class="(?:[^"]*\s)?sched-f(?:\s[^"]*)?"/, 'no capped field wrapper');
+  // A blank readiness is saved as 0, which a full-kit gate holds: the hint says so.
+  assert.doesNotMatch(html, /Blank means 100/);
+  assert.match(html, /id="ie-kit"[^>]*placeholder="not entered"/);
+  assert.match(html, /Blank counts as 0/);
+  // The list of initiatives gets a full row: it holds names.
+  assert.match(html, /<div class="col-12">\s*<label[^>]*for="ie-after"/);
+  // Yes/no choices are checkboxes with their words beside them, not a stretched control.
+  for (const id of ['ie-inflight', 'ie-priority-locked', 'ie-date-locked']) {
+    assert.match(html, new RegExp(`<div class="form-check[^"]*">\\s*<input class="form-check-input" id="${id}" type="checkbox"`));
+  }
+});
+
 test('initiativeEditFromBody maps the dialog fields to the PATCH shape', () => {
   const vals = {
     'ie-priority': '3', 'ie-target': '2027-01-15', 'ie-tier': '2', 'ie-cod': '5',
