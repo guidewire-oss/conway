@@ -123,6 +123,10 @@ var _ = Describe("work already done on an initiative in flight", func() {
 		s := scoreOf(scoreTeams(), inits, scoreSettings())
 		Expect(s.AbsentReason).To(BeEmpty())
 		Expect(s.Value).NotTo(BeNil())
+		// It is scored, so nothing may present it as a plan with no work.
+		Expect(s.Scope.Weeks).To(BeNumerically("~", 0.04, 1e-9))
+		Expect(scoreTeam(s, "Atlas").Reason).To(HavePrefix("under 0.1 weeks asked of 23.4 available"))
+		Expect(scoreComponent(s, "capacity").Reason).To(ContainSubstring("under 0.1 of under 0.1 weeks of work"))
 	})
 
 	It("leaves a negative estimate on work not in flight counted as it was", func() {

@@ -170,6 +170,9 @@ func ComputeScore(sched *Schedule, teams []Team, inits []Initiative, params Para
 	// progress on work in flight must not read as removing scope
 	// (specs/039-plan-score.md, Decision 8).
 	score.Scope.Weeks = round1(enteredWeeks)
+	if score.Scope.Weeks == 0 && enteredWeeks > 0 {
+		score.Scope.Weeks = enteredWeeks // a sliver is still work: never shown as 0 weeks
+	}
 	// Judged on what was entered, before rounding: a plan whose work is all
 	// done in flight, or is a sliver of a week, is estimated and has a score.
 	if enteredWeeks <= 0 {
@@ -197,7 +200,7 @@ func ComputeScore(sched *Schedule, teams []Team, inits []Initiative, params Para
 			"%d of %d initiatives commit on time. A late one keeps part of its credit until it is a full period late.", onTime, n)),
 		component(scoreCapacity, "Capacity", scoreCapacityWeight, capacity, fmt.Sprintf(
 			"%s of %s weeks of work fall on teams with room for them; %s weeks have no capacity.",
-			scoreWeeks(demand-excess), scoreWeeks(demand), scoreWeeks(excess))),
+			sliverWeeks(demand-excess), sliverWeeks(demand), scoreWeeks(excess))),
 		component(scoreFlow, "Flow", scoreFlowWeight, flow, fmt.Sprintf(
 			"%d of %d initiatives have no dependency cycle and no unresolved team dependency.", clean, n)),
 		component(scoreCertainty, "Certainty", scoreCertaintyWeight, certainty, fmt.Sprintf(
@@ -345,17 +348,17 @@ func scoreTeamRows(teams []Team, counted []Initiative, params Params) ([]ScoreTe
 		switch {
 		case !row.InRoster:
 			row.Reason = fmt.Sprintf("%s weeks %s of a team that is not in the roster, so none of it has capacity.%s",
-				scoreWeeks(row.DemandWeeks), asked, left)
+				sliverWeeks(load.DemandWeeks), asked, left)
 		case load.DemandWeeks == 0 && load.DoneWeeks > 0:
 			row.Reason = fmt.Sprintf("No work left in this plan. %s weeks unused (%s).%s", scoreWeeks(row.CapacityWeeks), derived, left)
 		case load.DemandWeeks == 0:
 			row.Reason = fmt.Sprintf("No work in this plan. %s weeks unused (%s).", scoreWeeks(row.CapacityWeeks), derived)
 		case rawExcess > 0:
 			row.Reason = fmt.Sprintf("%s weeks %s of %s available (%s). %s weeks have no capacity.%s",
-				scoreWeeks(row.DemandWeeks), asked, scoreWeeks(row.CapacityWeeks), derived, sliverWeeks(row.ExcessWeeks), left)
+				sliverWeeks(load.DemandWeeks), asked, scoreWeeks(row.CapacityWeeks), derived, sliverWeeks(row.ExcessWeeks), left)
 		default:
 			row.Reason = fmt.Sprintf("%s weeks %s of %s available (%s). All of it fits.%s",
-				scoreWeeks(row.DemandWeeks), asked, scoreWeeks(row.CapacityWeeks), derived, left)
+				sliverWeeks(load.DemandWeeks), asked, scoreWeeks(row.CapacityWeeks), derived, left)
 		}
 		demand += load.DemandWeeks
 		excess += rawExcess
