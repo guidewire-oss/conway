@@ -49,23 +49,38 @@ export default {
     },
     "wip": {
       "label": "WIP",
-      "tip": "Work in progress — items started but not finished. The single strongest lever on flow: less started means more finished."
+      "tip": "Work in progress — items started but not finished. The single strongest lever on flow: less started means more finished.",
+      "fields": [
+        "wipLimit"
+      ]
     },
     "drum": {
       "label": "Drum",
-      "tip": "The busiest team — the constraint the whole plan staggers around. Protecting its time protects every date."
+      "tip": "The busiest team — the constraint the whole plan staggers around. Protecting its time protects every date.",
+      "fields": [
+        "drumPods"
+      ]
     },
     "buffer": {
       "label": "Buffer",
-      "tip": "Protective time added after the scheduled work, so a slip eats the buffer instead of the promise. Its size follows the plan settings and current critical chain."
+      "tip": "Protective time added after the scheduled work, so a slip eats the buffer instead of the promise. Its size follows the plan settings and current critical chain.",
+      "fields": [
+        "bufferWeeks"
+      ]
     },
     "commit": {
       "label": "Buffered finish",
-      "tip": "The forecast finish including protective buffer, conditional on the current estimates, staffing, dependencies and calendar. Save an agreed baseline when the team accepts this forecast."
+      "tip": "The forecast finish including protective buffer, conditional on the current estimates, staffing, dependencies and calendar. Save an agreed baseline when the team accepts this forecast.",
+      "fields": [
+        "commitWeek"
+      ]
     },
     "target": {
       "label": "Target date",
-      "tip": "The date the business wants this done by. The scheduler treats it as fixed input; it never moves it for you."
+      "tip": "The date the business wants this done by. The scheduler treats it as fixed input; it never moves it for you.",
+      "fields": [
+        "targetWeek"
+      ]
     },
     "weighted-late": {
       "label": "Weighted weeks late",
@@ -73,7 +88,10 @@ export default {
     },
     "verdict": {
       "label": "Verdict",
-      "tip": "What the order says about the date: on time; late by N weeks; cannot fit (no ordering meets it — only less scope, more capacity or a later date helps); or no date set."
+      "tip": "What the order says about the date: on time; late by N weeks; cannot fit (no ordering meets it — only less scope, more capacity or a later date helps); or no date set.",
+      "fields": [
+        "verdict"
+      ]
     },
     "binds": {
       "label": "Binds",
@@ -81,7 +99,10 @@ export default {
     },
     "binding-constraint": {
       "label": "Binding constraint",
-      "tip": "The one thing that set this start week. Named per initiative so \"why week 14?\" always has an answer."
+      "tip": "The one thing that set this start week. Named per initiative so \"why week 14?\" always has an answer.",
+      "fields": [
+        "bindingConstraint"
+      ]
     },
     "wip-model": {
       "label": "Work-in-progress model",
@@ -125,7 +146,10 @@ export default {
     },
     "loss": {
       "label": "Capacity loss",
-      "tip": "The fraction of a track's time that never becomes product work: PTO, interviews, support, on-call, ramp. 10% means a week of capacity delivers 4.5 days of work. Every pod can override the plan's global figure."
+      "tip": "The fraction of a track's time that never becomes product work: PTO, interviews, support, on-call, ramp. 10% means a week of capacity delivers 4.5 days of work. Every pod can override the plan's global figure.",
+      "fields": [
+        "lossPct"
+      ]
     },
     "siteOverlap": {
       "label": "Site overlap",
@@ -133,7 +157,10 @@ export default {
     },
     "objective": {
       "label": "Objective (coverage, then lateness)",
-      "tip": "The engine compares weighted unstarted work first, then weighted weeks late. Zero lateness does not prove that all work is scheduled: held initiatives have no completion dates. The two costs stay separate."
+      "tip": "The engine compares weighted unstarted work first, then weighted weeks late. Zero lateness does not prove that all work is scheduled: held initiatives have no completion dates. The two costs stay separate.",
+      "fields": [
+        "objectiveScore"
+      ]
     },
     "optimize": {
       "label": "Optimize order",

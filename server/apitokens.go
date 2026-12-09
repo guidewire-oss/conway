@@ -33,12 +33,13 @@ var apiTokenComputes = regexp.MustCompile(`^/api/plan/[^/]+/(` +
 // updated time. A read-only token is refused there.
 var apiTokenSeedsOnRead = regexp.MustCompile(`^/api/plan/[^/]+/sites$`)
 
-// apiTokenReads lists what a token may GET: who it belongs to, and plans.
+// apiTokenReads lists what a token may GET: who it belongs to, plans, and
+// Conway's own guide and glossary (specs/040-assistant-knowledge.md:165).
 // It is a list and not "any GET" because a GET is only as safe as its
 // handler: the game routes create and change games without checking the
 // method, so a method test alone let a read-only token write.
 func apiTokenReads(path string) bool {
-	if path == "/api/me" || path == "/api/plan" {
+	if path == "/api/me" || path == "/api/plan" || path == "/api/knowledge" || strings.HasPrefix(path, "/api/knowledge/") {
 		return true
 	}
 	return strings.HasPrefix(path, "/api/plan/") && !apiTokenSeedsOnRead.MatchString(path)
@@ -97,7 +98,7 @@ func (s *server) apiTokenClaims(token string, r *http.Request) (auth.Claims, int
 			return none, http.StatusForbidden, "access tokens are managed from a browser session, not with an access token"
 		}
 		if (r.Method == http.MethodGet || r.Method == http.MethodHead) && !apiTokenSeedsOnRead.MatchString(r.URL.Path) {
-			return none, http.StatusForbidden, "access tokens can read plans only: this part of Conway needs a browser session"
+			return none, http.StatusForbidden, "access tokens can read plans and Conway's guide only: this part of Conway needs a browser session"
 		}
 		return none, http.StatusForbidden, "access tokens are read-only: this request would change saved data"
 	}
