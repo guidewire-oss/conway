@@ -17,7 +17,7 @@ export default {
     },
     "score-capacity": {
       "label": "Capacity",
-      "tip": "The share of all the work asked for that falls on a team with room for it in this period.",
+      "tip": "The share of all the work still asked for that falls on a team with room for it in this period. Work already done on an initiative in flight is not counted.",
       "guide": "plan-score"
     },
     "score-flow": {
@@ -33,7 +33,7 @@ export default {
     "rho": {
       "label": "Load ρ",
       "tip": "How much a team is asked to do against what it can do: the work asked of it divided by its capacity over the same time. At 1.0 the team is asked for exactly what it can do. Delay grows sharply as load nears 1, and above 1 the work does not fit.",
-      "derived": "In Plan Dependencies: weeks of work asked of the team ÷ weeks the team has available in the period (tracks × weeks in the period × (1 − capacity loss)). In the week-by-week view: that week's work ÷ that week's capacity.",
+      "derived": "In Plan Dependencies: weeks of work still asked of the team (what is left of work in flight, and all of the rest) ÷ weeks the team has available in the period (tracks × weeks in the period × (1 − capacity loss)). In the week-by-week view: that week's work ÷ that week's capacity.",
       "guide": "network-reading",
       "aliases": [
         "load",
@@ -200,8 +200,8 @@ export default {
     },
     "network-node": {
       "label": "Team node",
-      "tip": "One circle per team that an initiative needs: a team with work on an initiative's path, or a team that work waits on. The number inside is the weeks of work asked of that team, and a larger circle means more weeks. Arrows point at the team that is waiting.",
-      "derived": "Number: the team’s estimated weeks on the initiatives it is on the path for, rounded to a whole number. Radius: 8 + 16 × √(team weeks ÷ the largest team’s weeks), so the busiest team is the largest circle.",
+      "tip": "One circle per team that an initiative needs: a team with work on an initiative's path, or a team that work waits on. The number inside is the weeks of work still asked of that team, counting only what is left of work in flight, and a larger circle means more weeks. Arrows point at the team that is waiting.",
+      "derived": "Number: the team’s estimated weeks on the initiatives it is on the path for, less the share already done on work in flight, rounded to a whole number. Radius: 8 + 16 × √(team weeks ÷ the largest team’s weeks), so the busiest team is the largest circle.",
       "guide": "network-reading",
       "aliases": [
         "node",
@@ -238,11 +238,13 @@ export default {
     },
     "demand-weeks": {
       "label": "Weeks asked",
-      "tip": "The weeks of work the plan asks of a team: the sum of its estimates on every initiative it is on the path for.",
-      "derived": "Sum of the team’s estimated weeks on the initiatives it is on the path for. Work with no estimate adds nothing.",
+      "tip": "The weeks of work the plan still asks of a team: the sum of its estimates on every initiative it is on the path for, counting only what is left of work already in flight.",
+      "derived": "Sum of the team’s estimated weeks on the initiatives it is on the path for. For an initiative marked in flight, each estimate is counted less the share already done (estimate × (1 − progress)). Work with no estimate adds nothing.",
       "guide": "network-reading",
       "aliases": [
         "demand",
+        "remaining work",
+        "weeks left",
         "weeks of demand"
       ],
       "fields": [

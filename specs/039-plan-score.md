@@ -191,7 +191,7 @@ and nothing that says "better".
 | FR-002 | Delivery MUST be the weighted share of the credit that initiatives with work earn for committing on time (FR-003, FR-004), using the weight the schedule already gives each initiative, and MUST carry 40 of the 100 points | MUST |
 | FR-003 | An initiative MUST count as on time when its commit date is on or before its target date, or on or before the end of the period when it has no target date | MUST |
 | FR-004 | A late initiative MUST earn partial credit that falls with the weeks it is late and reaches zero at one full period late; an initiative that is not scheduled MUST earn none | MUST |
-| FR-005 | Capacity MUST be the share of all demanded work that falls within its team's capacity, and MUST carry 30 points | MUST |
+| FR-005 | Capacity MUST be the share of all demanded work that falls within its team's capacity, and MUST carry 30 points. Demanded work MUST count only what is left of an initiative in flight (Decision 8), and a team's reason MUST say how much was left out | MUST |
 | FR-006 | Flow MUST be the weighted share of initiatives with work that have no broken dependency cycle and no unresolved team dependency, and MUST carry 15 points | MUST |
 | FR-007 | Certainty MUST be the mean of the share of team work that is estimated and the weighted share of initiatives that have a target date, and MUST carry 15 points | MUST |
 | FR-008 | An initiative with no work MUST be excluded from every component and listed as excluded | MUST |
@@ -403,6 +403,42 @@ below 40. The ranges are the same for every plan.
 **Consequences:** A plan one point either side of a boundary reads
 differently, so a movement that changes the word says so. The ranges are part
 of the rule version.
+
+### Decision 8: Capacity and load count what is left of work in flight
+
+**Context:** An initiative can be marked in flight with a percentage done.
+The schedule places only what is left. The Capacity component, the load in
+the Dependencies view and the number in a team's circle counted the full
+estimate, so a team three quarters through a 40-week initiative read as
+asked for 40 weeks, not 10. A plan with carryover scored lower than its
+schedule justified, and the diagram and the timeline disagreed.
+
+**Decision:** We will count, for an initiative in flight, each team's
+estimate less the share already done, everywhere a team's demand is totalled:
+the plan score's Capacity, the load in the Dependencies view, its what-if
+loads and the lead times and "fits" verdicts the what-if derives from them,
+and the number and size of a team's circle. A team's reason and the diagram
+say how many weeks were left out. Scope beside the score stays the weeks
+entered, so entering progress never reads as scope removed (Decision 5).
+This is scoring rule version 2.
+
+**Alternatives considered:**
+- Change the plan score only: rejected, the diagram and the score would then
+  disagree about the same team.
+- Keep the full estimate and explain it: rejected, a manager reading "5 times
+  capacity" for a nearly finished team acts on a wrong number.
+- Progress per team, not per initiative: out of scope; Conway records one
+  percentage per initiative, entered by hand.
+
+**Consequences:** Plans with work in flight score higher and show lower
+loads and shorter what-if lead times; plans without are unchanged. Earlier
+points in history are rescored under version 2 (Decision 4, FR-018), so
+history stays comparable. Only a score a page still holds from before the
+change can be on version 1, and the movement route refuses to compare it. The
+numbers are only
+as accurate as the percentage a person entered, and it applies to every team
+on the initiative alike. Progress entered on an initiative not marked in
+flight is ignored, as it is by the schedule.
 
 ---
 

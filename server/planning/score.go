@@ -15,7 +15,7 @@ import (
 // each is written here so the page and the tool server show the same words.
 
 // ScoreRuleVersion changes whenever the rule below changes what a plan scores.
-const ScoreRuleVersion = 1
+const ScoreRuleVersion = 2
 
 // The four components and their weights are the same for every plan: a score
 // that could be tuned per plan could be raised without changing the plan.
@@ -100,6 +100,7 @@ type ScoreInitiative struct {
 type ScoreTeam struct {
 	Team          string  `json:"team"`
 	DemandWeeks   float64 `json:"demandWeeks"`
+	DoneWeeks     float64 `json:"doneWeeks"`
 	CapacityWeeks float64 `json:"capacityWeeks"`
 	ExcessWeeks   float64 `json:"excessWeeks"`
 	InRoster      bool    `json:"inRoster"`
@@ -136,6 +137,7 @@ func ComputeScore(sched *Schedule, teams []Team, inits []Initiative, params Para
 
 	var totalWeight, creditWeight, cleanWeight, datedWeight float64
 	var onTime, clean, dated, pieces, estimatedPieces int
+	var enteredWeeks float64
 	for _, it := range counted {
 		weight := initiativeWeight(it)
 		row := scoreInitiativeRow(it.Name, weight, scheduled[it.Name], horizon, when)
@@ -158,14 +160,22 @@ func ComputeScore(sched *Schedule, teams []Team, inits []Initiative, params Para
 				continue
 			}
 			pieces++
-			score.Scope.Weeks += w.Weeks
+			enteredWeeks += w.Weeks
 			if w.Estimated {
 				estimatedPieces++
 			}
 		}
 	}
-	score.Scope.Weeks = round1(score.Scope.Weeks)
-	if score.Scope.Weeks <= 0 {
+	// Scope is what the plan contains, not what is left of it: entering
+	// progress on work in flight must not read as removing scope
+	// (specs/039-plan-score.md, Decision 8).
+	score.Scope.Weeks = round1(enteredWeeks)
+	if score.Scope.Weeks == 0 && enteredWeeks > 0 {
+		score.Scope.Weeks = enteredWeeks // a sliver is still work: never shown as 0 weeks
+	}
+	// Judged on what was entered, before rounding: a plan whose work is all
+	// done in flight, or is a sliver of a week, is estimated and has a score.
+	if enteredWeeks <= 0 {
 		// Work with no estimate would earn full marks for delivery and
 		// capacity: a number that says nothing about the plan.
 		score.AbsentReason = "There is no estimated work to score yet: add an estimate to at least one initiative."
@@ -190,7 +200,7 @@ func ComputeScore(sched *Schedule, teams []Team, inits []Initiative, params Para
 			"%d of %d initiatives commit on time. A late one keeps part of its credit until it is a full period late.", onTime, n)),
 		component(scoreCapacity, "Capacity", scoreCapacityWeight, capacity, fmt.Sprintf(
 			"%s of %s weeks of work fall on teams with room for them; %s weeks have no capacity.",
-			scoreWeeks(demand-excess), scoreWeeks(demand), scoreWeeks(excess))),
+			sliverWeeks(demand-excess), sliverWeeks(demand), sliverWeeks(excess))),
 		component(scoreFlow, "Flow", scoreFlowWeight, flow, fmt.Sprintf(
 			"%d of %d initiatives have no dependency cycle and no unresolved team dependency.", clean, n)),
 		component(scoreCertainty, "Certainty", scoreCertaintyWeight, certainty, fmt.Sprintf(
@@ -311,7 +321,14 @@ func scoreTeamRows(teams []Team, counted []Initiative, params Params) ([]ScoreTe
 	var rows []ScoreTeam
 	var demand, excess float64
 	for _, load := range Utilization(&Plan{Initiatives: counted}, teams, params) {
-		row := ScoreTeam{Team: load.Team, DemandWeeks: round1(load.DemandWeeks), InRoster: inRoster[load.Team]}
+		row := ScoreTeam{Team: load.Team, DemandWeeks: round1(load.DemandWeeks), DoneWeeks: round1(load.DoneWeeks), InRoster: inRoster[load.Team]}
+		// With work in flight the demand is what is left, and the reason says
+		// how much was left out, so the number can be checked against the estimates.
+		asked, left := "asked", ""
+		if load.DoneWeeks > 0 {
+			asked = "left to do"
+			left = fmt.Sprintf(" %s weeks already done on work in flight are not counted.", sliverWeeks(load.DoneWeeks))
+		}
 		derived := fmt.Sprintf("%s over %s weeks, less %s%% capacity loss", tracksCount(load.Tracks), scoreWeeks(params.HorizonWeeks),
 			strconv.FormatFloat(round1(load.LossPct), 'f', -1, 64))
 		// The arithmetic keeps full precision; only what is shown is rounded,
@@ -330,16 +347,18 @@ func scoreTeamRows(teams []Team, counted []Initiative, params Params) ([]ScoreTe
 		row.ExcessWeeks = rawExcess
 		switch {
 		case !row.InRoster:
-			row.Reason = fmt.Sprintf("%s weeks asked of a team that is not in the roster, so none of it has capacity.",
-				scoreWeeks(row.DemandWeeks))
+			row.Reason = fmt.Sprintf("%s weeks %s of a team that is not in the roster, so none of it has capacity.%s",
+				sliverWeeks(load.DemandWeeks), asked, left)
+		case load.DemandWeeks == 0 && load.DoneWeeks > 0:
+			row.Reason = fmt.Sprintf("No work left in this plan. %s weeks unused (%s).%s", scoreWeeks(row.CapacityWeeks), derived, left)
 		case load.DemandWeeks == 0:
 			row.Reason = fmt.Sprintf("No work in this plan. %s weeks unused (%s).", scoreWeeks(row.CapacityWeeks), derived)
 		case rawExcess > 0:
-			row.Reason = fmt.Sprintf("%s weeks asked of %s available (%s). %s weeks have no capacity.",
-				scoreWeeks(row.DemandWeeks), scoreWeeks(row.CapacityWeeks), derived, sliverWeeks(row.ExcessWeeks))
+			row.Reason = fmt.Sprintf("%s weeks %s of %s available (%s). %s weeks have no capacity.%s",
+				sliverWeeks(load.DemandWeeks), asked, scoreWeeks(row.CapacityWeeks), derived, sliverWeeks(row.ExcessWeeks), left)
 		default:
-			row.Reason = fmt.Sprintf("%s weeks asked of %s available (%s). All of it fits.",
-				scoreWeeks(row.DemandWeeks), scoreWeeks(row.CapacityWeeks), derived)
+			row.Reason = fmt.Sprintf("%s weeks %s of %s available (%s). All of it fits.%s",
+				sliverWeeks(load.DemandWeeks), asked, scoreWeeks(row.CapacityWeeks), derived, left)
 		}
 		demand += load.DemandWeeks
 		excess += rawExcess

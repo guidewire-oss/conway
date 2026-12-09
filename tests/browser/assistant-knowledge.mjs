@@ -50,7 +50,7 @@ try {
   const ring = await tipOf('What does Ring colour mean?');
   assert.match(ring, /ring shows its load/);
   const node = await tipOf('What does Team node mean?');
-  assert.match(node, /number inside is the weeks of work asked of that team/);
+  assert.match(node, /number inside is the weeks of work still asked of that team, counting only what is left of work in flight/);
   const nowAfter = await tipOf('What does ρ now and ρ after mean?');
   assert.match(nowAfter, /what-if levers/);
   assert.match(await tipOf('What does Load colours mean?'), /red at 1 or more/);

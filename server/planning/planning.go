@@ -42,6 +42,29 @@ func (w TeamWork) effortWeeks(it Initiative) float64 {
 	return rem
 }
 
+// loadWeeks is what this pod still has to do on the initiative for load and
+// the plan score: the entered weeks, less the share already done when the
+// initiative is in flight (specs/039-plan-score.md, Decision 8). Unlike
+// effortWeeks it does not look at Estimated, so work that is not in flight
+// counts exactly as it did before, whatever was entered for it.
+func (w TeamWork) loadWeeks(it Initiative) float64 {
+	if !it.InFlight {
+		return w.Weeks
+	}
+	if w.Weeks <= 0 {
+		return 0
+	}
+	return w.Weeks * (1 - clampFrac(it.ProgressPct))
+}
+
+// doneWeeks is the part of the entered weeks left out of loadWeeks.
+func (w TeamWork) doneWeeks(it Initiative) float64 {
+	if !it.InFlight || w.Weeks <= 0 {
+		return 0
+	}
+	return w.Weeks - w.loadWeeks(it)
+}
+
 // Initiative is one planned feature/project for the year.
 //
 // The sequencing attributes below are all optional, and a plan carrying none of

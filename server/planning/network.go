@@ -5,7 +5,8 @@ import "sort"
 // Node is a team in the dependency network.
 type Node struct {
 	Team        string  `json:"team"`
-	Weeks       float64 `json:"weeks"`       // total estimated weeks across all initiatives (load)
+	Weeks       float64 `json:"weeks"`       // weeks left to do across all initiatives (load)
+	DoneWeeks   float64 `json:"doneWeeks"`   // estimate already finished on work in flight; not part of Weeks
 	Initiatives int     `json:"initiatives"` // how many initiatives this team is in the path of
 	Blocks      int     `json:"blocks"`      // # of (initiative,team) it is a dependency for (out-degree)
 	WaitsOn     int     `json:"waitsOn"`     // # of dependencies it waits on (in-degree)
@@ -47,7 +48,8 @@ func BuildNetwork(p *Plan) *Network {
 				continue
 			}
 			n := node(team)
-			n.Weeks += w.Weeks
+			n.Weeks += w.loadWeeks(init)
+			n.DoneWeeks += w.doneWeeks(init)
 			n.Initiatives++
 			for _, dep := range w.DependsOn {
 				if dep == team {

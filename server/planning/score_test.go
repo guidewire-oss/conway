@@ -80,7 +80,7 @@ var _ = Describe("ComputeScore", func() {
 		Expect(s.Value).NotTo(BeNil())
 		Expect(*s.Value).To(Equal(100))
 		Expect(s.Word).To(Equal("On track"))
-		Expect(s.RuleVersion).To(Equal(1))
+		Expect(s.RuleVersion).To(Equal(ScoreRuleVersion))
 		keys, weights := []string{}, []int{}
 		for _, c := range s.Components {
 			keys = append(keys, c.Key)
