@@ -547,9 +547,9 @@ function paintPlanScore() {
   }
   const opened = [...el.querySelectorAll('details')].filter((d) => d.open).map((d) => Object.keys(d.dataset)[0]);
   const scored = score.value !== null && score.value !== undefined;
-  el.innerHTML = `${scoreBadgeHTML(score, { split: 'plan-score-split' })}
-    ${current.scoreIsPreview ? '<p class="hint mb-1">This score includes the changes you are trying, which are not saved.</p>' : ''}
-    <p id="plan-score-move" class="mb-1" role="status" aria-live="polite">${scoreMovementHTML(current.scoreMovement)}</p>
+  el.innerHTML = `${scoreBadgeHTML(score, { split: 'plan-score-split', align: 'end' })}
+    ${current.scoreIsPreview ? '<p class="hint mb-1 text-end">This score includes the changes you are trying, which are not saved.</p>' : ''}
+    <p id="plan-score-move" class="mb-1 text-end" role="status" aria-live="polite">${scoreMovementHTML(current.scoreMovement)}</p>
     <div id="plan-score-split" data-score-split ${scored && !current.scoreSplitOpen ? 'hidden' : ''}>
       ${scoreBreakdownHTML(score)}${scoreInitiativesHTML(score)}${scoreTeamsHTML(score)}
       <a class="small" href="docs.html#plan-score" target="_blank" rel="noopener">How the score works</a>

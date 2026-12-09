@@ -49,6 +49,7 @@ try {
   const circle = head.locator('[data-score-circle]');
   const size = await circle.boundingBox();
   assert.ok(size.width >= 56 && size.width <= 96 && Math.abs(size.width - size.height) < 1, `a circle that is easy to find and not dominant: ${size.width}x${size.height}`);
+  assert.ok(size.x + size.width / 2 > 1280 * 0.75, `the score sits at the right of the screen: x=${size.x}`);
   const word = await head.locator('[data-score-word]').boundingBox();
   assert.ok(word.y >= size.y + size.height, 'the word sits under the circle');
   assert.ok(await head.locator('[data-score-split]').isHidden(), 'the split starts closed');

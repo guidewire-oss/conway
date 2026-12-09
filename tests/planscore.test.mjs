@@ -148,3 +148,10 @@ test('a history point shows its scope beside its score', () => {
   assert.equal(scoreTrendHTML({ value: 62, word: 'Needs attention', scope: { counted: 3, excluded: 0, weeks: 53 } }),
     '62 · Needs attention <span class="hint">(3 initiatives, 53 weeks of work)</span>');
 });
+
+test('the plan head can place the score at the right edge, text beside it', () => {
+  const html = scoreBadgeHTML(score, { split: 'plan-score-split', align: 'end' });
+  assert.match(html, /class="d-flex flex-row-reverse align-items-center gap-3 mb-2" data-score-badge/);
+  assert.match(html, /<div class="text-end">/);
+  assert.doesNotMatch(scoreBadgeHTML(score), /flex-row-reverse/);
+});

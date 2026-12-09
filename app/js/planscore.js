@@ -58,10 +58,12 @@ export function scoreBadgeHTML(score, opts = {}) {
   const circle = opts.split
     ? `<button type="button" class="${look}" data-score-circle aria-controls="${esc(opts.split)}" aria-expanded="false" data-bs-toggle="tooltip" data-bs-title="${esc(split)}" title="${esc(split)}" aria-label="Plan score ${esc(score.value)} of 100, ${esc(score.word)}. Show what it is made of">${number}</button>`
     : `<div class="${look}">${number}</div>`;
-  return `<div class="d-flex align-items-center gap-3 mb-2" data-score-badge>
+  // align 'end' puts the circle at the right edge with its text to the left.
+  const end = opts.align === 'end';
+  return `<div class="d-flex${end ? ' flex-row-reverse' : ''} align-items-center gap-3 mb-2" data-score-badge>
     <div class="text-center flex-shrink-0">${circle}
       <div class="small fw-semibold mt-1" data-score-word>${esc(score.word)}</div></div>
-    <div><div><strong>Plan score</strong> <span class="hint">out of 100</span></div>
+    <div${end ? ' class="text-end"' : ''}><div><strong>Plan score</strong> <span class="hint">out of 100</span></div>
       <div class="hint" data-score-scope>${esc(scopeText(score.scope))}</div></div>
   </div>`;
 }
