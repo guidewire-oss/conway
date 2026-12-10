@@ -325,7 +325,7 @@ opened it, so that my save does not silently undo their work.
 | FR-010 | The edit role MUST add to comment the ability to change the plan's inputs and to save named versions, and MUST NOT allow sharing, deleting the plan, changing its owner, saving an agreement or choosing the active one | MUST |
 | FR-011 | Every refusal MUST state the person's role, what it allows and who can change it | MUST |
 | FR-012 | The plan list MUST show plans shared with the person apart from their own, with the owner and the role; the open plan MUST show the same | MUST |
-| FR-013 | A comment MUST belong to the plan or to one initiative, MUST carry its author and time, and MUST be resolvable and reopenable by its author while they hold the comment role or above, by an editor or by the owner | MUST |
+| FR-013 | A comment MUST belong to the plan or to one initiative, MUST carry its author and time, and MUST be resolvable and reopenable by its author while they hold the comment role or above, by an editor, or by the owner or an administrator | MUST |
 | FR-014 | Comments MUST NOT change the plan's inputs, schedule, score, history or versions | MUST |
 | FR-015 | Removing access or lowering a role MUST take effect on the person's next request | MUST |
 | FR-016 | A save made against an older state of the plan than the stored one MUST be refused with who changed it and when, without losing what the person entered | MUST |
@@ -403,7 +403,7 @@ opened it, so that my save does not silently undo their work.
 | PUT | /api/plan/{id}/access/link | Set general access: `{role}` of none, view or comment | owner, administrator |
 | GET | /api/plan/{id}/comments | Comments on the plan and its initiatives | view and above |
 | POST | /api/plan/{id}/comments | Add a comment: `{body, initiative?}` | comment and above |
-| PATCH | /api/plan/{id}/comments/{commentId} | Edit the body, or resolve or reopen | author for the body; author, editor or owner to resolve; an author needs the comment role or above for either |
+| PATCH | /api/plan/{id}/comments/{commentId} | Edit the body, or resolve or reopen | author for the body; author, editor, owner or administrator to resolve; an author needs the comment role or above for either |
 | DELETE | /api/plan/{id}/comments/{commentId} | Delete a comment | author, owner, administrator |
 | GET | /api/plan | Unchanged, and now includes shared plans with `access` and `sharedBy` | signed in |
 

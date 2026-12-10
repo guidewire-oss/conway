@@ -196,11 +196,13 @@ var _ = Describe("plan comments", Label("database"), func() {
 		refused(call("PATCH", at("/comments/not-a-number"), `{"resolved":true}`, owner), 404, "does not exist")
 	})
 
-	It("lets an administrator delete a comment as the owner could", func() {
+	It("lets an administrator resolve and delete a comment as the owner could", func() {
 		path := added(commenter, "Beacon looks short.", "")
 		admin := account("comment-admin", "admin")
 
 		Expect(comments(admin)[0]).To(And(HaveKeyWithValue("canDelete", true), HaveKeyWithValue("canResolve", true), HaveKeyWithValue("canEdit", false)))
+		Expect(call("PATCH", at(path), `{"resolved":true}`, admin).Code).To(Equal(200))
+		Expect(comments(owner)[0]).To(HaveKeyWithValue("resolvedBy", admin.Sub))
 		Expect(call("DELETE", at(path), "", admin).Code).To(Equal(204))
 		Expect(comments(owner)).To(BeEmpty())
 	})
