@@ -68,7 +68,8 @@ try {
   await said(editor, /Could not save/);
   const refusal = await status(editor);
   assert.match(refusal, new RegExp(`${env.CONWAY_TEST_USERNAME} changed this plan on \\d+ \\w+ \\d{4}, \\d\\d:\\d\\d UTC`), refusal);
-  assert.match(refusal, /your change was not saved\. Reload the plan, then make it again\. What you entered is still on screen\./, refusal);
+  assert.match(refusal, /Not saved: /, refusal);
+  assert.match(refusal, /Reload the plan and make your change again; your entry is still on screen\./, refusal);
   assert.equal(await editor.locator('#plan-save-status').getAttribute('role'), 'alert');
   const reload = editor.locator('#plan-reload');
   await reload.waitFor();
@@ -76,6 +77,12 @@ try {
   assert.equal(await editor.locator('#plan-horizon').inputValue(), '30');
   assert.equal(await editor.locator('#plan-loss').inputValue(), '10', 'the editor still sees the older state until they reload');
   assert.equal(await editor.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'the refusal does not widen the page');
+
+  // Typing in a setting does not take the refusal or the reload away.
+  await editor.locator('#plan-horizon').fill('31');
+  assert.match(await status(editor), /Not saved: /);
+  assert.equal(await reload.isVisible(), true);
+  await editor.locator('#plan-horizon').fill('30');
 
   // Saving again without reloading is refused again: nothing is overwritten.
   await editor.locator('#plan-save').click();

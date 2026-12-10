@@ -95,10 +95,14 @@ var _ = Describe("saving over a newer change", Label("database"), func() {
 
 		refused := send("PATCH", "", `{"name":"Atlas and Beacon, second"}`, seenBySecond, second)
 		Expect(refused.Code).To(Equal(409))
-		Expect(refused.Body.String()).To(ContainSubstring(first.Sub + " changed this plan on "))
+		Expect(refused.Body.String()).To(HavePrefix("Not saved: " + first.Sub + " changed this plan on "))
 		Expect(refused.Body.String()).To(ContainSubstring("Reload the plan"))
-		Expect(refused.Body.String()).To(ContainSubstring("still on screen"))
-		Expect(len(refused.Body.String())).To(BeNumerically("<", 200), "the page shows the first 200 characters")
+		Expect(refused.Body.String()).To(HaveSuffix("your entry is still on screen.\n"))
+		// The page shows the first 200 characters of a refusal: a 64-character
+		// name, such as a long email address, must leave the whole instruction readable.
+		long := planChangedMessage(strings.Repeat("n", 51)+"@example.test", 1796779000, "someone-else")
+		Expect(len(long)).To(BeNumerically("<=", 200), long)
+		Expect(long).To(HaveSuffix("still on screen."))
 		// The refusal does not hand over the newer revision: only reading the plan
 		// again does, so a save repeated without a reload is refused again.
 		Expect(refused.Header().Get(planRevisionHeader)).To(BeEmpty())
@@ -123,7 +127,7 @@ var _ = Describe("saving over a newer change", Label("database"), func() {
 		Expect(send("PATCH", "", `{"name":"From one window"}`, seen, first).Code).To(Equal(200))
 		refused := send("PATCH", "", `{"name":"From the other"}`, seen, first)
 		Expect(refused.Code).To(Equal(409))
-		Expect(refused.Body.String()).To(ContainSubstring("You changed this plan in another window on "))
+		Expect(refused.Body.String()).To(HavePrefix("Not saved: you changed this plan in another window on "))
 	})
 
 	It("gives every save a new revision the next save can be made against", func() {
@@ -212,6 +216,52 @@ var _ = Describe("saving over a newer change", Label("database"), func() {
 		Expect(json.Unmarshal(rec.Body.Bytes(), &history)).To(Succeed())
 		Expect(history.Points[0]["kind"]).To(Equal("working"))
 		Expect(history.Points[0]["changedBy"]).To(Equal(first.Sub))
+
+		// The comparison names the same person on the working plan.
+		Expect(send("POST", "/versions", `{"name":"Before"}`, "", second).Code).To(Equal(201))
+		Expect(send("PATCH", "", `{"capacityLoss":0.3}`, "", first).Code).To(Equal(200))
+		rec = send("GET", "/history", "", "", second)
+		Expect(json.Unmarshal(rec.Body.Bytes(), &history)).To(Succeed())
+		ref := ""
+		for _, point := range history.Points {
+			if point["kind"] == "version" {
+				ref = point["ref"].(string)
+			}
+		}
+		Expect(ref).NotTo(BeEmpty())
+		rec = send("GET", "/history/compare?from="+ref+"&to=working", "", "", second)
+		Expect(rec.Code).To(Equal(200), rec.Body.String())
+		Expect(rec.Body.String()).To(ContainSubstring(`"changedBy":"` + first.Sub + `"`))
+	})
+
+	It("does not count the site table Conway works out on a read as a change", func() {
+		_, seen := opened(first)
+		before := stored()
+		for range 2 {
+			Expect(send("GET", "/sites", "", "", second).Code).To(Equal(200))
+		}
+		after := stored()
+		Expect(after.Revision).To(Equal(before.Revision))
+		Expect(after.UpdatedAt).To(Equal(before.UpdatedAt), "reading the sites is not a change, so the time of the last change stays")
+		Expect(after.UpdatedBy).To(Equal(before.UpdatedBy))
+		Expect(send("PATCH", "", `{"name":"Still current"}`, seen, first).Code).To(Equal(200))
+	})
+
+	It("keeps the row in step when a proposed change is applied, and never over a newer one", func() {
+		a, b := stored(), stored()
+		a.Editor, b.Editor = first.Sub, second.Sub
+		ok, err := database.SavePlanProposalIfUnchanged(a, a.Teams, a.Initiatives, 60)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(ok).To(BeTrue())
+		row := stored()
+		Expect(a.Revision).To(Equal(row.Revision), "the answer must carry the revision the plan is now at")
+		Expect(row.Revision).To(Equal(b.Revision + 1))
+		Expect(row.UpdatedBy).To(Equal(first.Sub))
+		Expect(database.Writer(b).Meta("From b", 26, 0.1, 61)).To(MatchError(db.ErrPlanChanged))
+	})
+
+	It("names nobody when the change that got in the way cannot be read", func() {
+		Expect(planChangedMessage("", 1796779000, second.Sub)).To(HavePrefix("Not saved: this plan was changed on "))
 	})
 
 	It("refuses the later of two writes that loaded the same stored row", func() {

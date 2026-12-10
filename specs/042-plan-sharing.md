@@ -682,7 +682,7 @@ refused person gets to the newer state, and what History attributes.
 **Consequences:** A refused editor reloads and makes the change again; nothing
 is merged. A plan last changed before this decision shows no name in History
 until its next change. A linked sheet's applied change is named after the
-person who applied it.
+person who applied it, or after nobody when Conway applied it on its schedule.
 
 ---
 

@@ -215,7 +215,7 @@ func (s *server) historyInputs(p *db.PlanRow, ref string) (historyPoint, plannin
 	switch {
 	case ref == historyWorking:
 		inputs, err := s.planScheduleFor(p, scheduleRequest{})
-		return historyPoint{Ref: ref, Kind: historyWorking, At: p.UpdatedAt}, inputs, err
+		return historyPoint{Ref: ref, Kind: historyWorking, At: p.UpdatedAt, ChangedBy: p.UpdatedBy}, inputs, err
 	case kind == historyCheckpoint:
 		n, err := strconv.ParseInt(id, 10, 64)
 		if err != nil {

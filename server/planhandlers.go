@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -413,7 +414,11 @@ func (s *server) listPlanSites(w http.ResponseWriter, p *db.PlanRow, store bool)
 	}
 	// Sites worked out from the teams are not a person's change to the plan:
 	// storing them must not make an open page's next save look stale.
-	if err := s.db.StoreDerivedSites(p.ID, blob, time.Now().Unix()); err != nil {
+	if bytes.Equal(blob, p.Sites) {
+		writeJSON(w, map[string]any{"sites": sites})
+		return
+	}
+	if err := s.db.StoreDerivedSites(p, blob); err != nil {
 		s.logger().Error().Err(err).Msg("request failed")
 		http.Error(w, err.Error(), 500)
 		return

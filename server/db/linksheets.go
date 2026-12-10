@@ -228,7 +228,7 @@ func (d *DB) ApplySourceVersion(ctx context.Context, p *PlanRow, source PlanSour
 	tag, err = tx.Exec(ctx, `UPDATE plans SET teams=$2,initiatives=$3,updated_at=$4,updated_by=$11,revision=revision+1 WHERE id=$1
 	 AND teams IS NOT DISTINCT FROM $5::jsonb AND initiatives IS NOT DISTINCT FROM $6::jsonb
 	 AND scheduling IS NOT DISTINCT FROM $7::jsonb AND sites IS NOT DISTINCT FROM $8::jsonb
-	 AND horizon_weeks=$9 AND capacity_loss=$10`, p.ID, jsonbArg(teams), jsonbArg(inits), application.AppliedAt, jsonbArg(p.Teams), jsonbArg(p.Initiatives), jsonbArg(p.Scheduling), jsonbArg(p.Sites), p.HorizonWeeks, p.CapacityLoss, application.Actor)
+	 AND horizon_weeks=$9 AND capacity_loss=$10`, p.ID, jsonbArg(teams), jsonbArg(inits), application.AppliedAt, jsonbArg(p.Teams), jsonbArg(p.Initiatives), jsonbArg(p.Scheduling), jsonbArg(p.Sites), p.HorizonWeeks, p.CapacityLoss, sheetChangeAuthor(application))
 	if err != nil || tag.RowsAffected() != 1 {
 		return false, err
 	}
@@ -236,4 +236,14 @@ func (d *DB) ApplySourceVersion(ctx context.Context, p *PlanRow, source PlanSour
 		return false, err
 	}
 	return true, tx.Commit(ctx)
+}
+
+// sheetChangeAuthor is who a linked sheet's applied change is recorded
+// against on the plan: the person who applied it, or nobody when Conway
+// applied it on its own schedule (specs/042-plan-sharing.md:384).
+func sheetChangeAuthor(a SourceApplication) string {
+	if a.Automatic {
+		return ""
+	}
+	return a.Actor
 }

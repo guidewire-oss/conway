@@ -13,8 +13,9 @@ import (
 
 // A save carries the revision it was made against in planRevisionHeader, and
 // every answer to a change carries the plan's revision after it in the same
-// header (specs/042-plan-sharing.md:413). A refusal also says who changed the
-// plan and when, so the page can show the time in the reader's own zone.
+// header (specs/042-plan-sharing.md:413). A refusal carries who changed the
+// plan and when in headers too; planChangedAtHeader is how a caller tells this
+// refusal from any other 409.
 const (
 	planRevisionHeader  = "X-Plan-Revision"
 	planChangedByHeader = "X-Plan-Changed-By"
@@ -72,13 +73,18 @@ func (s *server) planWriteFailed(w http.ResponseWriter, r *http.Request, p *db.P
 	// The plan changed between this request loading it and saving to it: read
 	// who did that and when.
 	editor := p.Editor
-	if latest, readErr := s.db.GetPlan(p.ID); readErr == nil && latest != nil {
-		p = latest
-	} else if readErr == nil {
+	latest, readErr := s.db.GetPlan(p.ID)
+	switch {
+	case readErr != nil:
+		// Who changed it could not be read: say so without naming the person
+		// this request happened to load, who may not be the one.
+		s.logger().Error().Str("path", r.URL.Path).Err(readErr).Msg("request failed")
+		planChanged(w, &db.PlanRow{UpdatedAt: time.Now().Unix()}, editor)
+	case latest == nil:
 		http.Error(w, planNotFound, http.StatusNotFound)
-		return
+	default:
+		planChanged(w, latest, editor)
 	}
-	planChanged(w, p, editor)
 }
 
 // planChanged refuses a save made against an older state of p, which is the
@@ -93,17 +99,18 @@ func planChanged(w http.ResponseWriter, p *db.PlanRow, reader string) {
 }
 
 // planChangedMessage says who changed the plan and when, and what to do. It
-// is kept short: the page shows the first 200 characters of a refusal.
+// is kept short: the page shows the first 200 characters of a refusal, which
+// holds the whole message for a name of up to 64 characters.
 func planChangedMessage(by string, at int64, reader string) string {
 	when := time.Unix(at, 0).UTC().Format("2 Jan 2006, 15:04 UTC")
-	const then = "Reload the plan, then make it again. What you entered is still on screen."
+	const then = "Reload the plan and make your change again; your entry is still on screen."
 	switch by {
 	case "":
-		return fmt.Sprintf("This plan was changed on %s, so your change was not saved. %s", when, then)
+		return fmt.Sprintf("Not saved: this plan was changed on %s. %s", when, then)
 	case reader:
-		return fmt.Sprintf("You changed this plan in another window on %s, so this change was not saved. %s", when, then)
+		return fmt.Sprintf("Not saved: you changed this plan in another window on %s. %s", when, then)
 	}
-	return fmt.Sprintf("%s changed this plan on %s, so your change was not saved. %s", by, when, then)
+	return fmt.Sprintf("Not saved: %s changed this plan on %s. %s", by, when, then)
 }
 
 // planRevisionWriter adds the plan's revision to the answer to a change, as it
