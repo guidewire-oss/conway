@@ -1,5 +1,5 @@
 -- +goose Up
--- specs/042-plan-sharing.md:383 — a plan's revision.
+-- specs/042-plan-sharing.md:384 — a plan's revision.
 --
 -- revision changes with every stored change to the plan's own inputs, so a
 -- save can name the state it was made against and be refused when the plan

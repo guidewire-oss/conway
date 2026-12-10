@@ -4,6 +4,7 @@ import { openSaveVersion } from './planversions.js';
 import { openComments, commentsButtonHTML, openCommentCounts, initiativeCommentsHTML, readSequence } from './plancomments.js';
 import { openShare, canEditPlan, ownsPlan, splitPlans, sharedPlansHTML, sharedNoteHTML } from './planshare.js';
 import { mountPlanningAssistant } from './planning-assistant.js';
+import { saveOptions, revisionFrom, planChanged, reloadButtonHTML } from './plansave.js';
 // Plan pillar UI: a manager uploads a teams roster + an initiatives matrix, and
 // sees the directed cross-pod dependency network with per-pod utilization (ρ)
 // and the constraint pods. Levers/what-if come in a later phase.
@@ -212,10 +213,24 @@ export function initPlanUI() {
 
 const fmtDate = (ts) => ts ? new Date(ts * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '—';
 
-function planNotice(message, error = false) {
-  if (current) current.saveNotice = {message, error};
+// planNotice says what happened to the last save. reload offers the Reload
+// button: the save was refused because the plan changed (spec 042 AC 6.1).
+function planNotice(message, error = false, reload = false) {
+  if (current) current.saveNotice = {message, error, reload};
   const el = document.getElementById('plan-save-status');
   if (el) { el.textContent = message; el.classList.toggle('plan-warn', error); el.setAttribute('role', error ? 'alert' : 'status'); }
+  const button = document.getElementById('plan-reload');
+  if (button) button.hidden = !reload;
+}
+
+// reloadChangedPlan reads the plan again after a refused save. A dialog that
+// is open stays open with what was entered in it.
+async function reloadChangedPlan() {
+  if (!current) return;
+  const id = current.id;
+  current.saveNotice = null;
+  await openPlan(id);
+  if (current?.id === id) planNotice('Plan reloaded. Make your change again to save it.');
 }
 async function req(path, opts = {}) {
   const method = opts.method || 'GET';
@@ -227,10 +242,16 @@ async function req(path, opts = {}) {
   const planId = current?.id;
   if (write) planNotice('Saving…');
   try {
-    const response = await authFetch(path, opts);
+    // A change to the open plan names the state it was made against, and the
+    // answer carries the state the next one is made against.
+    const response = await authFetch(path, write ? saveOptions(current, path, opts) : opts);
+    // Only a save that was stored moves the page on. A refusal leaves it at the
+    // state it has on screen, so the save cannot go through until a reload.
+    const revision = write && response.ok ? revisionFrom(response) : null;
+    if (revision && current?.id === planId) current.revision = revision;
     if (write && current?.id === planId) {
       const why = response.ok ? '' : (await response.clone().text()).slice(0, 240);
-      if (current?.id === planId) planNotice(response.ok ? 'Changes saved.' : `Could not save: ${why || response.status}`, !response.ok);
+      if (current?.id === planId) planNotice(response.ok ? 'Changes saved.' : `Could not save: ${why || response.status}`, !response.ok, planChanged(response));
     }
     return response;
   } catch {
@@ -533,6 +554,7 @@ function renderPlan() {
       <button class="btn btn-secondary" type="button" id="plan-share" ${p.isDraft ? 'disabled' : ''} title="Choose who can open this plan and what they can do">Share</button>` : ''}
       ${p.isDraft ? '' : commentsButtonHTML(p.commentsOpen, p.commentsFailed)}
       <span id="plan-save-status" role="status" aria-live="polite" class="hint ${p.saveNotice?.error ? 'plan-warn' : ''}">${esc(p.saveNotice?.message || savedText)}</span>
+      ${reloadButtonHTML(!!p.saveNotice?.reload)}
     </div>
     ${sharedNoteHTML(p)}
     ${pendingDestinationHTML()}
@@ -615,6 +637,7 @@ function renderPlan() {
   document.getElementById('plan-scenario')?.addEventListener('click', createScenario);
   document.getElementById('plan-linked-sheets')?.addEventListener('click', showLinkedSheets);
   document.getElementById('plan-share')?.addEventListener('click', openShareDialog);
+  document.getElementById('plan-reload')?.addEventListener('click', reloadChangedPlan);
   document.getElementById('plan-comments')?.addEventListener('click', () => openCommentsDialog());
   root.querySelectorAll('#plan-horizon,#plan-loss').forEach(el=>el.addEventListener('input',()=>planNotice('Unsaved settings — choose Save settings to apply.')));
   // The missing-pod warning's fix (spec 009 AC 3.2): open setup at the roster.
