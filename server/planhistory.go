@@ -1,8 +1,9 @@
 package main
 
 // Plan history (specs/035-living-plan-history.md:285): one ordered list of the
-// working plan, automatic checkpoints and saved agreements, and a comparison
-// between any two of them. Read-only: nothing here writes (FR-014).
+// working plan, automatic checkpoints, saved agreements and named versions
+// (specs/041-named-plan-versions.md:250), and a comparison between any two of
+// them. Read-only: nothing here writes (FR-014).
 
 import (
 	"encoding/json"
@@ -21,6 +22,7 @@ const (
 	historyWorking    = "working"
 	historyCheckpoint = "checkpoint"
 	historyAgreement  = "agreement"
+	historyVersion    = "version"
 )
 
 // historyPoint is one entry in a plan's history.
@@ -30,6 +32,8 @@ type historyPoint struct {
 	At     int64  `json:"at"`
 	Name   string `json:"name,omitempty"`
 	Active bool   `json:"active,omitempty"`
+	// SavedBy is set on a version only: who chose to keep it.
+	SavedBy string `json:"savedBy,omitempty"`
 }
 
 var errHistoryRef = errors.New("unknown history point")
@@ -75,6 +79,13 @@ func (s *server) planHistoryPoints(p *db.PlanRow) ([]historyPoint, error) {
 	for _, b := range baselines {
 		points = append(points, historyPoint{Ref: historyAgreement + ":" + b.ID, Kind: historyAgreement,
 			At: b.CreatedAt, Name: b.Name, Active: b.Active})
+	}
+	versions, err := s.db.ListVersions(p.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range versions {
+		points = append(points, versionPoint(&v))
 	}
 	// The working plan is always first: it is the current state, whatever its
 	// last-saved time (saving an agreement does not move that time). The
@@ -214,9 +225,24 @@ func (s *server) historyInputs(p *db.PlanRow, ref string) (historyPoint, plannin
 		if c == nil {
 			return historyPoint{}, planning.BaselineInputs{}, errHistoryRef
 		}
-		inputs, err := checkpointInputs(c)
 		canonical := historyCheckpoint + ":" + strconv.FormatInt(c.ID, 10)
+		inputs, err := storedInputs(canonical, c.Teams, c.Initiatives, c.Scheduling, c.HorizonWeeks, c.CapacityLoss)
 		return historyPoint{Ref: canonical, Kind: historyCheckpoint, At: c.CapturedAt}, inputs, err
+	case kind == historyVersion:
+		n, err := strconv.ParseInt(id, 10, 64)
+		if err != nil {
+			return historyPoint{}, planning.BaselineInputs{}, errHistoryRef
+		}
+		v, err := s.db.GetVersion(p.ID, n)
+		if err != nil {
+			return historyPoint{}, planning.BaselineInputs{}, err
+		}
+		if v == nil {
+			return historyPoint{}, planning.BaselineInputs{}, errHistoryRef
+		}
+		point := versionPoint(v)
+		inputs, err := storedInputs(point.Ref, v.Teams, v.Initiatives, v.Scheduling, v.HorizonWeeks, v.CapacityLoss)
+		return point, inputs, err
 	case kind == historyAgreement && id != "":
 		b, err := s.db.GetBaseline(p.ID, id)
 		if err != nil {
@@ -234,23 +260,30 @@ func (s *server) historyInputs(p *db.PlanRow, ref string) (historyPoint, plannin
 	return historyPoint{}, planning.BaselineInputs{}, errHistoryRef
 }
 
-// checkpointInputs turns the stored plan columns into scheduler inputs, the
-// same way planScheduleFor reads the live plan row.
-func checkpointInputs(c *db.CheckpointRow) (planning.BaselineInputs, error) {
+// versionPoint is a version as history lists it, with its canonical ref.
+func versionPoint(v *db.VersionRow) historyPoint {
+	return historyPoint{Ref: historyVersion + ":" + strconv.FormatInt(v.ID, 10), Kind: historyVersion,
+		At: v.SavedAt, Name: v.Name, SavedBy: v.SavedBy}
+}
+
+// storedInputs turns the plan columns a checkpoint or a version stored into
+// scheduler inputs, the same way planScheduleFor reads the live plan row.
+// ref names the point in an error.
+func storedInputs(ref string, teamsRaw, initsRaw, schedulingRaw []byte, horizonWeeks, capacityLoss float64) (planning.BaselineInputs, error) {
 	var teams []planning.Team
 	var inits []planning.Initiative
 	var sp planning.SchedulingParams
-	if err := json.Unmarshal(c.Teams, &teams); err != nil {
-		return planning.BaselineInputs{}, fmt.Errorf("checkpoint %d teams: %w", c.ID, err)
+	if err := json.Unmarshal(teamsRaw, &teams); err != nil {
+		return planning.BaselineInputs{}, fmt.Errorf("%s teams: %w", ref, err)
 	}
-	if err := json.Unmarshal(c.Initiatives, &inits); err != nil {
-		return planning.BaselineInputs{}, fmt.Errorf("checkpoint %d initiatives: %w", c.ID, err)
+	if err := json.Unmarshal(initsRaw, &inits); err != nil {
+		return planning.BaselineInputs{}, fmt.Errorf("%s initiatives: %w", ref, err)
 	}
-	if len(c.Scheduling) > 0 {
-		if err := json.Unmarshal(c.Scheduling, &sp); err != nil {
-			return planning.BaselineInputs{}, fmt.Errorf("checkpoint %d scheduling: %w", c.ID, err)
+	if len(schedulingRaw) > 0 {
+		if err := json.Unmarshal(schedulingRaw, &sp); err != nil {
+			return planning.BaselineInputs{}, fmt.Errorf("%s scheduling: %w", ref, err)
 		}
 	}
 	return planning.NewBaselineInputs(teams, inits,
-		planning.Params{HorizonWeeks: c.HorizonWeeks, CapacityLoss: c.CapacityLoss}, sp), nil
+		planning.Params{HorizonWeeks: horizonWeeks, CapacityLoss: capacityLoss}, sp), nil
 }

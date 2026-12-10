@@ -1,5 +1,6 @@
 import { mountPortfolioForecast } from './portfolio-forecast.js';
 import { mountPlanHistory } from './planhistory.js';
+import { openSaveVersion } from './planversions.js';
 import { mountPlanningAssistant } from './planning-assistant.js';
 // Plan pillar UI: a manager uploads a teams roster + an initiatives matrix, and
 // sees the directed cross-pod dependency network with per-pod utilization (ρ)
@@ -188,7 +189,9 @@ function planNotice(message, error = false) {
 }
 async function req(path, opts = {}) {
   const method = opts.method || 'GET';
-  const write = method !== 'GET' && !/\/(schedule(?:\/remedies)?|simulate|compare(?:-to\/[^/]+)?|preview|impact|assistant|forecast)$/.test(path);
+  // Saving or deleting a version does not change the plan, so it must not
+  // report "Changes saved."; the version dialog and History say what happened.
+  const write = method !== 'GET' && !/\/(schedule(?:\/remedies)?|simulate|compare(?:-to\/[^/]+)?|preview|impact|assistant|forecast|versions(?:\/\d+)?)$/.test(path);
   const planId = current?.id;
   if (write) planNotice('Saving…');
   try {
@@ -434,7 +437,7 @@ function renderPlan() {
     ${nTeams > 0 ? '<section id="plan-score" class="mb-2" aria-label="Plan score"></section>' : ''}
     ${nTeams > 0 && nInit > 0 ? `<div class="plan-views"><div class="btn-group" role="group" aria-label="Plan workspace">
       <button class="btn-secondary btn ${view() === 'order' ? 'active' : ''}" id="view-order" aria-pressed="${view() === 'order'}">Plan commitments</button><button class="btn-secondary btn ${view() === 'network' ? 'active' : ''}" id="plan-view-network" aria-pressed="${view() === 'network'}">Dependencies</button><button class="btn-secondary btn ${view() === 'timeline' ? 'active' : ''}" id="view-timeline" aria-pressed="${view() === 'timeline'}">Timeline</button><button class="btn-secondary btn ${view() === 'ready' ? 'active' : ''}" id="view-ready" aria-pressed="${view() === 'ready'}">Next work</button><button class="btn-secondary btn ${view() === 'execution' ? 'active' : ''}" id="view-execution" aria-pressed="${view() === 'execution'}">Review execution</button><button class="btn btn-secondary ${view() === 'forecast' ? 'active' : ''}" id="view-forecast" aria-pressed="${view() === 'forecast'}">Forecasts</button><button class="btn btn-secondary ${view() === 'history' ? 'active' : ''}" id="view-history" aria-pressed="${view() === 'history'}">History</button><button class="btn btn-secondary ${view() === 'assistant' ? 'active' : ''}" id="view-assistant" aria-pressed="${view() === 'assistant'}">Planning assistant</button><button class="btn-secondary btn" id="view-report" title="one printable card: verdicts, capacity, conflicts, remedies (spec 013)">${icon('report')}Report</button>
-    </div>${baselineChipHTML(current.baselines)}</div>` : ''}
+    </div>${baselineChipHTML(current.baselines)}${current.isDraft ? '' : '<button type="button" class="btn btn-outline-secondary" id="plan-save-version" title="Keep the plan as it is saved now, under a name, to compare later">Save a version</button>'}</div>` : ''}
     ${nTeams === 0 ? `
       <div class="card p-3 panel-card plan-start">
         <h3>A plan is a roster + the initiatives you intend to run, sequenced by capacity.</h3>
@@ -515,6 +518,7 @@ function renderPlan() {
   document.getElementById('view-execution')?.addEventListener('click', () => setView('execution'));
   document.getElementById('view-forecast')?.addEventListener('click', () => setView('forecast'));
   document.getElementById('view-history')?.addEventListener('click', () => setView('history'));
+  document.getElementById('plan-save-version')?.addEventListener('click', saveVersionFromHead);
   document.getElementById('view-assistant')?.addEventListener('click', () => setView('assistant'));
   // The chip summarises a panel that only exists in the Order view, so it has to be
   // able to get there — otherwise it is a status message with no way through. The
@@ -744,6 +748,23 @@ function renderForecast() {
  window.dispatchEvent(new CustomEvent('conway:feature-opened',{detail:{action:'forecast'}}));
 }
 
+// specs/041-named-plan-versions.md:220: Save a version is reachable from the
+// plan head on every view. The version holds the saved plan, so the dialog
+// says when what-if levers on screen are not part of it.
+function saveVersionFromHead() {
+  const plan = current;
+  if (!plan || plan.isDraft) return;
+  openSaveVersion({
+    plan, request: req, trialChanges: (plan.levers || []).length > 0,
+    onSaved: (point) => {
+      if (current !== plan) return;
+      planNotice(`Version "${point.name}" saved. The plan is unchanged; compare it in History.`);
+      if (view() === 'history') renderHistory();
+    },
+    onFailed: (why) => { if (current === plan) planNotice(why, true); },
+  });
+}
+
 // specs/035-living-plan-history.md:133: history reads saved points, so an
 // unsaved upload preview has nothing to compare.
 function renderHistory() {
@@ -754,7 +775,8 @@ function renderHistory() {
   // Not tied to the Plan tab being in front: a reply that lands while the
   // manager is on another tab must still render, or returning would find
   // "Loading history…" with nothing left to replace it.
-  disposeHistory = mountPlanHistory(host, { plan, request: req, live: () => current === plan && view() === 'history' && !root.hidden });
+  disposeHistory = mountPlanHistory(host, { plan, request: req, live: () => current === plan && view() === 'history' && !root.hidden,
+    trialChanges: () => (plan.levers || []).length > 0 });
   window.dispatchEvent(new CustomEvent('conway:feature-opened', { detail: { action: 'history' } }));
 }
 

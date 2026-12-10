@@ -164,6 +164,11 @@ func (s *server) handlePlanItem(w http.ResponseWriter, r *http.Request, c auth.C
 		return
 	}
 	if p.Owner != c.Sub && !c.Has("admin") {
+		if sub == "versions" || strings.HasPrefix(sub, "versions/") {
+			// A refusal says why and what to do next (specs/041-named-plan-versions.md:214).
+			http.Error(w, "Only the plan's owner or an administrator can save or delete its versions. Ask the plan's owner to do it.", http.StatusForbidden)
+			return
+		}
 		http.Error(w, "forbidden", 403)
 		return
 	}
@@ -172,6 +177,8 @@ func (s *server) handlePlanItem(w http.ResponseWriter, r *http.Request, c auth.C
 		s.planSampleInitiatives(w, p)
 	case sub == "history" || sub == "history/compare" || sub == "history/scores":
 		s.handlePlanHistory(w, r, p, sub)
+	case sub == "versions" || strings.HasPrefix(sub, "versions/"):
+		s.handlePlanVersions(w, r, p, c, sub)
 	case sub == "forecast":
 		s.handleForecast(w, r, p, c)
 	case sub == "predictions" || strings.HasPrefix(sub, "predictions/"):

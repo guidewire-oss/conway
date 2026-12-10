@@ -1,7 +1,10 @@
 import { scoreMovementHTML, scoreTrendHTML } from './planscore.js';
+import { openSaveVersion, versionsListHTML, versionDeleteConfirmHTML } from './planversions.js';
 // Plan history (specs/035-living-plan-history.md:133): choose two points in a
 // plan's history and read what changed. Rendering is pure and exported for
-// tests; mountPlanHistory owns fetching. Nothing here writes.
+// tests; mountPlanHistory owns fetching. Comparing writes nothing; the only
+// writes are saving and deleting a named version
+// (specs/041-named-plan-versions.md:68), each asked for by name.
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -15,6 +18,7 @@ export function pointTime(at) {
 export function pointLabel(point) {
   if (point.kind === 'working') return `Working plan (now) · last saved ${pointTime(point.at)}`;
   if (point.kind === 'agreement') return `Agreement: ${point.name || 'unnamed'}${point.active ? ' (active)' : ''} · ${pointTime(point.at)}`;
+  if (point.kind === 'version') return `Version: ${point.name || 'unnamed'} · ${pointTime(point.at)}`;
   return `Checkpoint · ${pointTime(point.at)}`;
 }
 
@@ -145,7 +149,7 @@ const options = (points, selected) => points.map((p) => `<option value="${esc(p.
 
 export function historyFormHTML(points, selection) {
   if (!selection) {
-    return `<p data-history-empty>No earlier point yet. Conway keeps the previous state of this plan the first time its inputs change on a later day, and lists saved agreements here. Come back after the plan changes.</p>`;
+    return `<p data-history-empty>No earlier point yet. Conway keeps the previous state of this plan the first time its inputs change on a later day, and lists saved agreements and versions here. Save a version now to compare with it after your next change.</p>`;
   }
   return `<form data-history-form class="row g-3 align-items-end">
     <div class="col-12 col-md-5"><label class="form-label" for="history-from">From</label><select class="form-select" id="history-from">${options(points, selection.from)}</select></div>
@@ -163,22 +167,27 @@ export function historyScoresHTML(points, scores) {
   return `<h3 class="h6 mt-3">Plan score over time</h3>
     <ul class="list-unstyled mb-0" data-history-scores>${rows.map((p) =>
       `<li><strong>${scoreTrendHTML(scores[p.ref])}</strong> — ${esc(pointLabel(p))}</li>`).join('')}</ul>
-    <p class="hint">Each point is scored from what it recorded, by today's rule.</p>`;
+    <p class="hint">Each point is scored from what it recorded, by today's rule. The trend covers the working plan and the 30 most recent points.</p>`;
 }
 
 // mountPlanHistory renders into host and returns a dispose function. live()
 // guards every response: a reply for a plan the manager has left is dropped.
-export function mountPlanHistory(host, { plan, request, live }) {
-  let disposed = false, ticket = 0;
+// canEdit hides the save and delete controls from a person who may only read
+// (AC 3.7); trialChanges says whether unsaved what-if changes are on screen.
+export function mountPlanHistory(host, { plan, request, live, canEdit = true, trialChanges = () => false }) {
+  let disposed = false, ticket = 0, loads = 0;
   const section = document.createElement('section');
   section.className = 'card card-body';
   host.replaceChildren(section);
   const current = () => !disposed && section.isConnected && live();
   section.innerHTML = `<div class="d-flex flex-wrap justify-content-between gap-2 mb-3">
       <div><h2 class="h4">Plan history</h2><p class="mb-0">${esc(plan.name)} · what changed between two points</p></div>
-      <a class="btn btn-outline-secondary align-self-start" href="docs.html#plan-history" target="_blank" rel="noopener">History guide</a></div>
-    <p>Conway keeps this plan's previous state the first time its inputs change each day, alongside your saved agreements. Comparing changes nothing.</p>
+      <div class="d-flex flex-wrap gap-2 align-self-start">${canEdit ? '<button class="btn btn-primary" type="button" data-version-open>Save a version</button>' : ''}
+        <a class="btn btn-outline-secondary" href="docs.html#plan-history" target="_blank" rel="noopener">History guide</a></div></div>
+    <p>Conway keeps this plan's previous state the first time its inputs change each day, alongside your saved agreements and the versions you save by name. Comparing changes nothing.</p>
+    <p data-version-status role="status" aria-live="polite" class="mb-2"></p>
     <div data-history-controls><p role="status">Loading history…</p></div>
+    <div data-history-versions></div>
     <div data-history-trend></div>
     <p data-history-status role="status" aria-live="polite" class="mt-3 mb-2"></p>
     <div data-history-result></div>`;
@@ -191,6 +200,46 @@ export function mountPlanHistory(host, { plan, request, live }) {
     return r.json();
   }
   const base = `/api/plan/${encodeURIComponent(plan.id)}/history`;
+  const versionStatus = $('[data-version-status]'), versionHost = $('[data-history-versions]');
+  const sayVersion = (text, error = false) => { versionStatus.textContent = text; versionStatus.setAttribute('role', error ? 'alert' : 'status'); };
+  $('[data-version-open]')?.addEventListener('click', () => openSaveVersion({
+    plan, request, trialChanges: !!trialChanges(),
+    onSaved: (point) => { if (current()) { sayVersion(`Version "${point.name}" saved. The plan is unchanged.`); load(); } },
+    onFailed: (why) => { if (current()) sayVersion(why, true); },
+  }));
+  // One listener on the host, which outlives the list it holds.
+  versionHost.addEventListener('click', async (event) => {
+    const ask = event.target.closest('[data-version-delete]'), keep = event.target.closest('[data-version-keep]'), go = event.target.closest('[data-version-confirm]');
+    const pressed = ask || keep || go;
+    if (!pressed || !versionHost.contains(pressed)) return;
+    const actions = pressed.closest('[data-version-actions]'), name = pressed.dataset.versionName || '';
+    if (ask) {
+      actions.innerHTML = versionDeleteConfirmHTML(ask.dataset.versionDelete, name);
+      actions.querySelector('[data-version-keep]').focus();
+      return;
+    }
+    const ref = keep ? keep.dataset.versionKeep : go.dataset.versionConfirm;
+    const restore = () => {
+      actions.innerHTML = `<button type="button" class="btn btn-sm btn-outline-danger" data-version-delete="${esc(ref)}" data-version-name="${esc(name)}" aria-label="Delete version ${esc(name)}">Delete</button>`;
+      actions.querySelector('[data-version-delete]').focus();
+    };
+    if (keep) { restore(); return; }
+    go.disabled = true;
+    let why = '';
+    try {
+      const r = await request(`/api/plan/${encodeURIComponent(plan.id)}/versions/${encodeURIComponent(ref.replace(/^version:/, ''))}`, { method: 'DELETE' });
+      if (!r?.ok) why = (await r?.text())?.trim().slice(0, 300) || 'The connection failed.';
+    } catch { why = 'The connection failed.'; }
+    if (!current()) return;
+    if (why) {
+      if (versionHost.contains(actions)) restore();
+      sayVersion(`Version "${name}" was not deleted. ${why}`, true);
+      return;
+    }
+    sayVersion(`Version "${name}" deleted. The plan and its other history are unchanged.`);
+    // The pressed button is about to be replaced: put focus on the list again.
+    load({ focusVersions: true });
+  });
 
   async function compare() {
     const from = $('#history-from')?.value, to = $('#history-to')?.value, button = $('[data-history-run]');
@@ -212,18 +261,25 @@ export function mountPlanHistory(host, { plan, request, live }) {
     }
   }
 
-  async function load() {
-    const mine = ++ticket;
+  async function load({ focusVersions = false } = {}) {
+    const mine = ++ticket, thisLoad = ++loads;
     try {
       const { points } = await json(base);
       if (!current() || mine !== ticket) return;
       const selection = defaultSelection(points);
       controls.innerHTML = historyFormHTML(points, selection);
+      versionHost.innerHTML = versionsListHTML(points, { canEdit });
+      if (focusVersions) (versionHost.querySelector('[data-version-delete]') || versionHost.querySelector('[data-version-heading]'))?.focus();
+      result.replaceChildren();
+      // The trend belongs to the list just read: an earlier list's scores,
+      // or those of a point since deleted, must not stay on screen.
+      $('[data-history-trend]').replaceChildren();
       const form = $('[data-history-form]');
-      if (!form) return;
+      if (!form) { say(''); return; }
       // The trend is an addition: if it cannot be read, history still works.
+      // Only the latest load's reply is shown; comparing does not cancel it.
       json(`${base}/scores`).then(({ scores }) => {
-        if (current() && mine <= ticket) $('[data-history-trend]').innerHTML = historyScoresHTML(points, scores);
+        if (current() && thisLoad === loads) $('[data-history-trend]').innerHTML = historyScoresHTML(points, scores);
       }).catch(() => {});
       form.addEventListener('submit', (event) => { event.preventDefault(); compare(); });
       form.addEventListener('change', () => { ticket++; result.replaceChildren(); $('[data-history-run]').disabled = false; say('Selection changed. Compare to see these two points.'); });

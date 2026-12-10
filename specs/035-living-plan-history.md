@@ -431,6 +431,23 @@ neither has, and withhold it otherwise with a reason.
 **Consequences:** Some rows show no movement figure. The existing comparator is
 unchanged; replacing it is a later decision.
 
+### Decision 7: Named versions are specified separately
+
+**Context:** Checkpoints are automatic and at most one per day, so two
+arrangements tried on the same day cannot be compared, and a checkpoint has no
+name.
+
+**Decision:** We will add deliberate, named versions as a third kind of
+history point, specified in `specs/041-named-plan-versions.md`. This spec's
+checkpoints and their one-per-day bound (NFR-001) are unchanged.
+
+**Alternatives considered:**
+- Relax the one-per-day rule — rejected because it bounds automatic storage
+  and no automatic rule can tell which intermediate state a manager wants.
+
+**Consequences:** History lists three kinds of point. Storage per plan is
+bounded by this spec's NFR-001 plus the version limit in spec 041.
+
 ---
 
 ## 12. Success Metrics

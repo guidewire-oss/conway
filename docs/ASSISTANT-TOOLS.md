@@ -30,7 +30,7 @@ It offers fifteen tools. All read or compute; none saves. Ten answer about your 
 | `ask_plan` | Conway's guided answers: `schedule`, `changes` or `review` |
 | `get_plan_score` | The plan score from 0 to 100 with its word, components and scope, and the reason each initiative and team counted as it did |
 | `what_if` | Lead times and fit before and after levers such as added capacity or a deferral, and how they would move the plan score |
-| `list_history` | A plan's history points |
+| `list_history` | A plan's history points: the working plan, checkpoints, agreements and named versions |
 | `compare_history` | What changed between two history points |
 | `list_agreements` | Saved agreements |
 | `compare_to_agreement` | How today's schedule differs from an agreement |
