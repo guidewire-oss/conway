@@ -189,7 +189,7 @@ func newServer(c *conway, version string) *mcp.Server {
 			return c.call(ctx, http.MethodPost, p, nil, map[string]any{"levers": a.Levers})
 		})
 	add(s, "list_history", "List history points",
-		"The points in a plan's history that can be compared: the plan as it is now, automatic checkpoints and named agreements, each with a ref.",
+		"The points in a plan's history that can be compared: the plan as it is now, automatic checkpoints, named agreements and the named versions a person saved on purpose, each with its kind and a ref. A version is not a commitment; only an agreement is. Versions cannot be saved or deleted from here.",
 		func(ctx context.Context, a planArgs) ([]byte, error) {
 			p, err := planPath(a.Plan, "/history")
 			if err != nil {

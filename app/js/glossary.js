@@ -15,6 +15,13 @@ export default {
       "tip": "The share of total initiative weight (cost of delay, tier and priority) earned as credit for committing on time. On time means by the target date, or by the end of the period when there is none. A late initiative keeps part of its credit until it is a full period late.",
       "guide": "plan-score"
     },
+    "plan-version": {
+      "label": "Version",
+      "aliases": ["named version", "saved version", "save a version"],
+      "tip": "The plan as it was saved at one moment, kept on purpose under a name so it can be compared later. It is not a commitment: only an agreement is measured against in Review execution.",
+      "derived": "Saved with Save a version. It holds the same inputs an automatic checkpoint holds: teams, initiatives, scheduling settings, period length and capacity loss. A plan holds at most 50.",
+      "guide": "plan-versions"
+    },
     "score-capacity": {
       "label": "Capacity",
       "tip": "The share of all the work still asked for that falls on a team with room for it in this period. Work already done on an initiative in flight is not counted.",

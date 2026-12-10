@@ -258,6 +258,26 @@ var _ = Describe("the assistant tool server", func() {
 			Expect(fake.requests()).To(BeEmpty())
 		})
 
+		// specs/041-named-plan-versions.md:187
+		It("says that history includes named versions, which it cannot save or delete", func() {
+			list, err := session.ListTools(context.Background(), nil)
+			Expect(err).NotTo(HaveOccurred())
+			for _, t := range list.Tools {
+				Expect(t.Name).NotTo(ContainSubstring("version"), "no tool saves or deletes a version")
+				if t.Name == "list_history" {
+					Expect(t.Description).To(And(ContainSubstring("named versions"), ContainSubstring("cannot be saved or deleted from here")))
+				}
+			}
+			fake.json("GET /api/plan/p1/history", `{"points":[{"ref":"version:7","kind":"version","name":"Option A","at":5,"savedBy":"manager"}]}`)
+			fake.json("GET /api/plan/p1/history/compare", `{"changes":[]}`)
+			text, isErr := call(session, "list_history", map[string]any{"plan": "p1"})
+			Expect(isErr).To(BeFalse())
+			Expect(text).To(And(ContainSubstring(`"kind":"version"`), ContainSubstring("Option A"), ContainSubstring("version:7")))
+			_, isErr = call(session, "compare_history", map[string]any{"plan": "p1", "from": "version:7", "to": "working"})
+			Expect(isErr).To(BeFalse())
+			Expect(fake.requests()[1].Query).To(Equal("from=version%3A7&to=working"))
+		})
+
 		It("lists and compares history points", func() {
 			fake.json("GET /api/plan/p1/history", `{"points":[{"ref":"working"}]}`)
 			fake.json("GET /api/plan/p1/history/compare", `{"changes":[]}`)
