@@ -16,8 +16,10 @@ test('a name is trimmed, and an empty or over-long one is refused with what to d
   assert.match(versionNameProblem('   '), /Give the version a name/);
   assert.match(versionNameProblem('é'.repeat(VERSION_NAME_MAX + 1)), /at most 80 characters\. Shorten it/);
   assert.equal(versionNameProblem('é'.repeat(VERSION_NAME_MAX)), '', 'length is counted in characters');
+  assert.equal(versionNameProblem('\u{1F600}'.repeat(VERSION_NAME_MAX)), '', 'a character outside the basic plane counts once');
+  assert.match(versionNameProblem('\u{1F600}'.repeat(VERSION_NAME_MAX + 1)), /at most 80 characters/);
   assert.equal(versionNameProblem('Option A'), '');
-  for (const bad of ['a\u0000b', 'bell\u0007']) assert.match(versionNameProblem(bad), /letters, numbers, spaces and punctuation/);
+  for (const bad of ['a\u0000b', 'bell\u0007']) assert.match(versionNameProblem(bad), /cannot contain control characters\. Remove them/);
 });
 
 test('the page and the server agree on the limits', () => {

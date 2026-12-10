@@ -16,8 +16,8 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-// specs/041-named-plan-versions.md:68 — a manager keeps the saved plan under a
-// name, any number of times a day, and compares it like any history point.
+// specs/041-named-plan-versions.md:45 — Story 1: a manager saves the plan as
+// it stands under a name, to return to that point in a comparison later.
 var _ = Describe("named plan versions", Label("database"), func() {
 	day := func(n int64) int64 { return (21000 + n) * 86400 }
 
@@ -202,7 +202,7 @@ var _ = Describe("named plan versions", Label("database"), func() {
 			for _, name := range []string{"a\x00b", "bell\x07"} {
 				rec = save(name)
 				Expect(rec.Code).To(Equal(400), name)
-				Expect(rec.Body.String()).To(ContainSubstring("letters, numbers, spaces and punctuation"))
+				Expect(rec.Body.String()).To(ContainSubstring("cannot contain control characters. Remove them"))
 			}
 			rec = call("POST", "/api/plan/"+plan.ID+"/versions", "not json", owner)
 			Expect(rec.Code).To(Equal(400))

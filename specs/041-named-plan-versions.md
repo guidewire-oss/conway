@@ -1,6 +1,6 @@
 # Named plan versions
 
-**Status:** Implemented (first increment; restoring a version is a later increment)
+**Status:** Implemented (first increment; restoring a version is a later increment; two known gaps are listed in section 10)
 **Author(s):** Anoop Gopalakrishnan, Claude Code
 **Date:** 2026-12-09
 **Story/Ticket:** Maintainer request: let a manager keep a state of the plan on purpose, so two rounds of changes can be compared
@@ -295,6 +295,8 @@ that may not edit; 404 as for the plan or an unknown version.
 | Q1 | Is 50 versions per plan the right limit? | Maintainer | Before implementation | Resolved 2026-12-09: the maintainer accepted the proposed 50 (Decision 3) |
 | Q2 | Should a version be restorable into the working plan in this increment? `specs/035-living-plan-history.md:305` leaves restoring out. | Maintainer | Before implementation | Resolved 2026-12-09: later increment, as proposed (FR-017, Decision 5) |
 | Q3 | May anyone who can edit the plan delete any version, or only the person who saved it and the plan's owner? | Maintainer | Before implementation | Resolved 2026-12-09: anyone who may edit the plan, as proposed (Decision 5) |
+| G1 | Known gap in FR-005: names are unique without regard to case for ASCII letters everywhere; for other letters only where the database locale folds them. | Maintainer | Later increment | Open: accepted for this increment (Decision 5 notes) |
+| G2 | Known gap in AC 3.7: nobody can open a plan without being able to edit it yet, so the read-only view is met for access tokens only. | Maintainer | With plan sharing | Open: the page can hide the controls; plan sharing switches that on |
 
 ---
 
@@ -394,9 +396,12 @@ A version records who saved it, so the list shows whose it is.
 version's arrangement today, a manager compares it with the working plan and
 re-enters the differences.
 
-**Implementation notes (not requirements):** the check for a repeated name
-runs before the check for an unchanged plan, so a repeated name is always
-reported as that. The usage event for a comparison that includes a version
+**Implementation notes (not requirements):** a save is refused for the first
+of these that applies, so each case has one message: the name is not valid;
+the plan has no teams or no initiatives; the plan holds 50 versions; the name
+is already used; the plan equals its most recent version. A repeated name is
+therefore always reported as that, and a full plan is told to delete a version
+before it is told anything else it would also need to change. The usage event for a comparison that includes a version
 (section 12) is not recorded yet; saves and deletes are. Today everyone who
 may open a plan may edit it, so the read-only half of AC 3.7 is met for access
 tokens only; the page has the switch that hides the controls, and nothing

@@ -44,7 +44,7 @@ func versionName(raw string) (string, string) {
 	case strings.ContainsFunc(name, unicode.IsControl):
 		// Tabs and line breaks are already folded to spaces; what is left
 		// cannot be stored or read back as a name.
-		return "", "A version name can hold letters, numbers, spaces and punctuation only. Remove the control characters and save again."
+		return "", "A version name cannot contain control characters. Remove them and save again."
 	case name == "":
 		return "", "Give the version a name, so you can find it later."
 	case utf8.RuneCountInString(name) > planVersionMaxName:

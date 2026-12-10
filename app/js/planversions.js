@@ -15,7 +15,7 @@ export const cleanVersionName = (raw) => String(raw ?? '').trim().split(/\s+/).f
 // server decides; this only spares a round trip for the two obvious cases.
 export function versionNameProblem(raw) {
   const name = cleanVersionName(raw);
-  if (/\p{Cc}/u.test(name)) return 'A version name can hold letters, numbers, spaces and punctuation only. Remove the control characters and save again.';
+  if (/\p{Cc}/u.test(name)) return 'A version name cannot contain control characters. Remove them and save again.';
   if (!name) return 'Give the version a name, so you can find it later.';
   if ([...name].length > VERSION_NAME_MAX) return `A version name can be at most ${VERSION_NAME_MAX} characters. Shorten it and save again.`;
   return '';
@@ -100,6 +100,7 @@ export function openSaveVersion({ plan, request, trialChanges = false, onSaved, 
     button.disabled = true;
     button.textContent = 'Saving…';
     let retry = false;
+    let saved = null;
     try {
       const r = await request(`/api/plan/${encodeURIComponent(plan.id)}/versions`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: cleanVersionName(input.value) }),
@@ -107,19 +108,22 @@ export function openSaveVersion({ plan, request, trialChanges = false, onSaved, 
       if (r?.ok) {
         const { point } = await r.json();
         if (onScreen()) close();
-        onSaved?.(point);
-        return;
+        saved = point;
+      } else {
+        const why = (await r?.text())?.trim().slice(0, 300);
+        // A refusal names its own next step; anything else is worth another try.
+        retry = !r || r.status >= 500;
+        fail(why || 'The version was not saved: the connection failed. Try again.');
       }
-      const why = (await r?.text())?.trim().slice(0, 300);
-      // A refusal names its own next step; anything else is worth another try.
-      retry = !r || r.status >= 500;
-      fail(why || 'The version was not saved: the connection failed. Try again.');
     } catch {
       retry = true;
       fail('The version was not saved: the connection failed. Try again.');
     } finally {
       if (mine === opened && ov.contains(button)) { button.disabled = false; button.textContent = retry ? 'Try again' : 'Save version'; }
     }
+    // Outside the try: the version is stored, so a fault in the caller's
+    // follow-up must not be reported as a failed save.
+    if (saved) onSaved?.(saved);
   });
   openModal(ov);
   input.focus();

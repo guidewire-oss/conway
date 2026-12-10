@@ -166,6 +166,7 @@ try {
   await list.getByRole('button', { name: 'Delete version', exact: true }).click();
   await list.getByText('Saved versions (0 of 50)').waitFor();
   await page.locator('[data-history-empty]').waitFor();
+  assert.equal(await page.locator('#history-from').count(), 0, 'no comparison form is left');
   assert.equal((await page.locator('[data-history-trend]').textContent()).trim(), '', 'the deleted version is gone from the score trend');
   assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-version-heading')), true, 'focus rests on the list heading');
 

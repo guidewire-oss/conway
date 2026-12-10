@@ -258,7 +258,7 @@ var _ = Describe("the assistant tool server", func() {
 			Expect(fake.requests()).To(BeEmpty())
 		})
 
-		// specs/041-named-plan-versions.md:187
+		// specs/041-named-plan-versions.md:193
 		It("says that history includes named versions, which it cannot save or delete", func() {
 			list, err := session.ListTools(context.Background(), nil)
 			Expect(err).NotTo(HaveOccurred())

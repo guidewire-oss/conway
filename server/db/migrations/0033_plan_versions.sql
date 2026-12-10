@@ -7,7 +7,7 @@
 CREATE TABLE plan_versions (
  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
  plan_id text NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
- name text NOT NULL,
+ name text NOT NULL CHECK(char_length(btrim(name)) BETWEEN 1 AND 80),
  saved_at bigint NOT NULL,
  saved_by text NOT NULL,
  horizon_weeks double precision NOT NULL,
