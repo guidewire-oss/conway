@@ -246,6 +246,17 @@ var _ = Describe("plan sharing", Label("database"), func() {
 			Expect(after.Name).To(Equal("Atlas and Beacon, revised"))
 		})
 
+		// AC 1.4, AC 3.3: the edit role is enough on its own.
+		It("lets an editor with no other role in Conway change the plan", func() {
+			plain := account("share-plain-editor")
+			shared(plain.Sub, "edit")
+			Expect(call("PATCH", at(""), `{"capacityLoss":0.25}`, plain).Code).To(Equal(200))
+			Expect(call("POST", at("/versions"), `{"name":"Plain editor's option"}`, plain).Code).To(Equal(201))
+			rec := call("DELETE", at(""), "", plain)
+			Expect(rec.Code).To(Equal(403))
+			Expect(rec.Body.String()).To(ContainSubstring("Only the plan's owner"))
+		})
+
 		// AC 1.5, AC 3.3, FR-004
 		It("keeps sharing, deleting and agreements with the owner, and says so", func() {
 			other := account("share-other", "manager")

@@ -97,7 +97,7 @@ export function shareDialogHTML(access, { planName, link }) {
         <select class="form-select w-auto" id="share-new-role" aria-label="Role for the person you are adding">${SHARE_ROLES.map((r) => `<option value="${r}">${roleLabel(r)}</option>`).join('')}</select>
         <button class="btn btn-primary" type="submit" data-share-add>Share</button>
       </div>
-      <div class="form-text" id="share-person-hint">Enter the name the person signs in to Conway with${access?.sso ? ', or their email address if they have not signed in yet' : ''}. <strong>Can view</strong> reads the plan and tries changes without saving. <strong>Can edit</strong> also changes the plan and saves versions.</div>
+      <div class="form-text" id="share-person-hint">Enter the name the person signs in to Conway with${access?.sso ? ', or their email address if they have not signed in yet. They must be able to sign in to this Conway: a person your organisation has given no Conway role cannot' : ''}. <strong>Can view</strong> reads the plan and tries changes without saving. <strong>Can edit</strong> also changes the plan and saves versions.</div>
     </form>
     <h3 class="h6" tabindex="-1" data-share-heading>People with access (${count} of ${limit} named people)</h3>
     <ul class="list-group mb-3" data-share-list>
@@ -158,20 +158,28 @@ export function openShare({ plan, request, onChanged }) {
     ov.querySelectorAll('[data-share-remove]').forEach((el) => el.addEventListener('click', () => remove(el.dataset.shareRemove)));
     (focus && ov.querySelector(focus))?.focus();
   };
-  const load = async (message, focus) => {
+  const load = async (message, focus, problem) => {
     const r = await request(base);
     if (!live()) return;
     if (!r?.ok) { say(await reason(r, 'The access list could not be read: the connection failed. Close this dialog and open Share again.'), true); return; }
     paint(await r.json(), focus);
-    if (message) say(message);
+    if (problem) say(problem, true);
+    else if (message) say(message);
   };
   // change sends one change and reads the list again. On a refusal the dialog
-  // keeps what was typed and shows the server's reason.
-  const change = async (path, options, done, focus, fallback) => {
+  // keeps what was typed and shows the server's reason. A control that already
+  // shows the new value (a role, general access) passes revert: the list is
+  // read again so it shows what the server holds, with the reason kept and
+  // focus back on the control.
+  const change = async (path, options, done, focus, fallback, revert = false) => {
     let r = null;
     try { r = await request(base + path, { headers: { 'Content-Type': 'application/json' }, ...options }); } catch { r = null; }
     if (!live()) return false;
-    if (!r?.ok) { say(await reason(r, fallback), true); return false; }
+    if (!r?.ok) {
+      const why = await reason(r, fallback);
+      if (revert) await load(undefined, focus, why); else say(why, true);
+      return false;
+    }
     onChanged?.();
     await load(done, focus);
     return true;
@@ -187,15 +195,14 @@ export function openShare({ plan, request, onChanged }) {
     if (!ok && live()) { button.disabled = false; input.focus(); }
   }
   const setRole = (person, role) => change(`/people/${encodeURIComponent(person)}`, { method: 'PUT', body: JSON.stringify({ role }) },
-    `${person} is now: ${roleLabel(role).toLowerCase()}. It applies to their next action.`, `[data-share-role="${CSS.escape(person)}"]`, 'The role was not changed: the connection failed. Try again.')
-    .then((ok) => { if (!ok && live()) load(); });
+    `${person} is now: ${roleLabel(role).toLowerCase()}. It applies to their next action.`, `[data-share-role="${CSS.escape(person)}"]`, 'The role was not changed: the connection failed. Try again.', true);
   const remove = (person) => change(`/people/${encodeURIComponent(person)}`, { method: 'DELETE' },
     `${person} can no longer open this plan.`, '[data-share-heading]', 'Access was not removed: the connection failed. Try again.');
   function setLink(event) {
     const role = event.target.value;
     change('/link', { method: 'PUT', body: JSON.stringify({ role }) },
       role === 'none' ? 'General access is Restricted: only the people listed can open the plan.' : 'Anyone signed in to this Conway who has the link can now view the plan.',
-      '[data-share-link]', 'General access was not changed: the connection failed. Try again.').then((ok) => { if (!ok && live()) load(); });
+      '[data-share-link]', 'General access was not changed: the connection failed. Try again.', true);
   }
   async function copy() {
     const field = ov.querySelector('[data-share-link-url]');

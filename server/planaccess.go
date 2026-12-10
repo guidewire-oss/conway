@@ -67,13 +67,24 @@ func (s *server) planRole(c auth.Claims, p *db.PlanRow) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	named := ""
 	if share != nil && share.Via == db.ViaNamed {
-		return share.Role, nil
+		named = share.Role
 	}
-	if p.LinkRole != "" && p.LinkRole != db.LinkNone {
-		return p.LinkRole, nil
+	return effectiveRole(named, p.LinkRole), nil
+}
+
+// effectiveRole is the higher of the role a person was given by name and the
+// plan's general access, so turning the link on never takes anything away
+// from a person already listed (spec 042 AC 2.3).
+func effectiveRole(named, link string) string {
+	if link == db.LinkNone {
+		link = ""
 	}
-	return "", nil
+	if planRank(link) > planRank(named) {
+		return link
+	}
+	return named
 }
 
 // planViewPosts are the POST routes that calculate and save nothing: a viewer

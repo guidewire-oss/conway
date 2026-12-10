@@ -575,7 +575,7 @@ func (s *server) attachPlanRoster(w http.ResponseWriter, r *http.Request, p *db.
 		return
 	}
 	if row.Owner != c.Sub && !c.Has("admin") && !row.Public {
-		http.Error(w, "forbidden", http.StatusForbidden)
+		http.Error(w, "That roster belongs to someone else and is not public, so it cannot be attached to this plan. Ask its owner to make it public, or choose one of your own.", http.StatusForbidden)
 		return
 	}
 	var pods []NetPod

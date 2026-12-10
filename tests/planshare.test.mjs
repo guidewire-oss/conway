@@ -102,3 +102,12 @@ test('the page and the server agree on the limit, and the page reads the fields 
   const rows = readFileSync(new URL('../server/db/shares.go', import.meta.url), 'utf8');
   for (const field of ['json:"person"', 'json:"role"', 'json:"via"', 'json:"at"', 'json:"actor"', 'json:"action"']) assert.ok(rows.includes(field), field);
 });
+
+test('controls that change a plan are hidden from a person who can only view it', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const css = await readFile(new URL('../app/css/style.css', import.meta.url), 'utf8');
+  const rule = css.slice(css.indexOf('body.plan-readonly'), css.indexOf('display: none !important', css.indexOf('body.plan-readonly')));
+  for (const control of ['.ord-edit', '.ord-pin', '#sched-save', '.pod-edit', '#sites-fix', '#remedy-apply', '#unknown-fix']) {
+    assert.ok(rule.includes(`body.plan-readonly ${control}`), `${control} is hidden for the view role`);
+  }
+});

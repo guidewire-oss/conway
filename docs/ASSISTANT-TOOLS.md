@@ -24,7 +24,7 @@ It offers fifteen tools. All read or compute; none saves. Ten answer about your 
 | Tool | Answers |
 |------|---------|
 | `whoami` | Whose token this is. A quick connection check |
-| `list_plans` | The plans you can open, with ids. Each carries `access` (`owner`, `edit` or `view`), and a plan shared with you names its owner as `sharedBy` |
+| `list_plans` | The plans you can open, with ids. Each carries `access` (`owner`, `edit`, `comment` or `view`), and a plan shared with you names its owner as `sharedBy` |
 | `get_plan` | A plan's saved inputs: teams, initiatives, settings |
 | `get_schedule` | Computed start, finish and commit dates, fit, warnings and conflicts |
 | `ask_plan` | Conway's guided answers: `schedule`, `changes` or `review` |

@@ -81,6 +81,20 @@ try {
   await dialog.locator(`[data-share-person="${env.CONWAY_TEST_EDITOR}"]`).waitFor();
   assert.equal(await dialog.locator(`[data-share-role="${env.CONWAY_TEST_EDITOR}"]`).inputValue(), 'edit');
 
+  // A change the server does not accept keeps its reason on screen, puts the
+  // role back, and leaves focus on the control (AC 1.3).
+  const editorRole = dialog.locator(`[data-share-role="${env.CONWAY_TEST_EDITOR}"]`);
+  await owner.route('**/access/people/**', (route) => route.request().method() === 'PUT'
+    ? route.fulfill({ status: 500, contentType: 'text/plain', body: 'The role could not be stored. Try again in a moment.' }) : route.continue());
+  await editorRole.selectOption('view');
+  await owner.waitForFunction(() => /could not be stored/.test(document.querySelector('#share-error')?.textContent || ''));
+  await owner.unroute('**/access/people/**');
+  await owner.waitForFunction((who) => document.querySelector(`[data-share-role="${who}"]`)?.value === 'edit', env.CONWAY_TEST_EDITOR);
+  assert.match(await problem.textContent(), /The role could not be stored\. Try again in a moment\./, 'the reason survives the list being read again');
+  assert.equal(await problem.isVisible(), true);
+  assert.equal(await owner.evaluate(() => document.activeElement?.getAttribute('data-share-role')), env.CONWAY_TEST_EDITOR);
+  assert.doesNotMatch(await owner.locator('#plan-save-status').textContent(), /Saving|Changes saved|Could not save/, 'sharing is not reported as saving the plan');
+
   // The dialog fits a phone-width window (NFR-006).
   await owner.setViewportSize({ width: 360, height: 760 });
   assert.equal(await noSideScroll(owner), false, 'no sideways scrolling at 360px');

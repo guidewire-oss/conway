@@ -197,7 +197,8 @@ async function req(path, opts = {}) {
   const method = opts.method || 'GET';
   // Saving or deleting a version does not change the plan, so it must not
   // report "Changes saved."; the version dialog and History say what happened.
-  const write = method !== 'GET' && !/\/(schedule(?:\/remedies)?|simulate|compare(?:-to\/[^/]+)?|preview|impact|assistant|forecast|versions(?:\/\d+)?)$/.test(path);
+  // Sharing changes who can open the plan, not the plan: its dialog reports it.
+  const write = method !== 'GET' && !/\/(schedule(?:\/remedies)?|simulate|compare(?:-to\/[^/]+)?|preview|impact|assistant|forecast|versions(?:\/\d+)?|access(?:\/.+)?)$/.test(path);
   const planId = current?.id;
   if (write) planNotice('Saving…');
   try {
