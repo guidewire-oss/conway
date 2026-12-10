@@ -76,7 +76,7 @@ func (s *server) readPrediction(w http.ResponseWriter, r *http.Request, p *db.Pl
 		return nil, nil
 	}
 	if !canReadExecutionSnapshot(snap, c) {
-		http.Error(w, "The prediction's original capture is missing or inaccessible.", 404)
+		http.Error(w, "The prediction's original capture is missing, or it is private to the person who imported it. Ask them to make that capture public.", 404)
 		return nil, nil
 	}
 	var pred planning.ForecastPrediction
@@ -92,7 +92,7 @@ func (s *server) readPrediction(w http.ResponseWriter, r *http.Request, p *db.Pl
 func (s *server) handlePredictions(w http.ResponseWriter, r *http.Request, p *db.PlanRow, c auth.Claims, sub string) {
 	w.Header().Set("Cache-Control", "no-store")
 	var ok bool
-	c, ok = s.forecastAccess(w, r, p, c)
+	c, ok = s.forecastAccess(w, r, p, c, sub)
 	if !ok {
 		return
 	}

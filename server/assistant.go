@@ -197,19 +197,25 @@ func assistantChangeFacts(before, now *planning.Schedule, inputs, oldInputs plan
 // precedes every evidence read; the route intentionally exposes no mutations.
 func (s *server) handleAssistant(w http.ResponseWriter, r *http.Request, p *db.PlanRow, c auth.Claims) {
 	w.Header().Set("Cache-Control", "no-store")
-	if c.GameID != "" || (!c.Has("manager") && !c.Has("admin")) || (p.Owner != c.Sub && !c.Has("admin")) {
-		http.Error(w, "Manager access to this plan is required.", http.StatusForbidden)
-		return
-	}
-	roles, actorErr := s.db.EvidenceActor(r.Context(), c.Sub, time.Now().Unix())
-	if actorErr != nil {
-		http.Error(w, "Current manager access is required. Sign in again or contact an administrator.", http.StatusForbidden)
-		return
-	}
-	c.Roles = roles
-	if p.Owner != c.Sub && !c.Has("admin") {
-		http.Error(w, "Manager access to this plan is required.", http.StatusForbidden)
-		return
+	// A person the plan is shared with asks on the role the dispatcher already
+	// checked; the owner's current manager access is still confirmed here
+	// (specs/042-plan-sharing.md:182).
+	shared := sharedReader(p, c)
+	if !shared {
+		if c.GameID != "" || (!c.Has("manager") && !c.Has("admin")) {
+			http.Error(w, "Manager access to this plan is required.", http.StatusForbidden)
+			return
+		}
+		roles, actorErr := s.db.EvidenceActor(r.Context(), c.Sub, time.Now().Unix())
+		if actorErr != nil {
+			http.Error(w, "Current manager access is required. Sign in again or contact an administrator.", http.StatusForbidden)
+			return
+		}
+		c.Roles = roles
+		if p.Owner != c.Sub && !c.Has("admin") {
+			http.Error(w, "Manager access to this plan is required.", http.StatusForbidden)
+			return
+		}
 	}
 	inputs, err := s.planScheduleFor(p, scheduleRequest{})
 	if err != nil {
@@ -225,7 +231,7 @@ func (s *server) handleAssistant(w http.ResponseWriter, r *http.Request, p *db.P
 		for _, i := range inputs.Initiatives {
 			initiatives = append(initiatives, i.Name)
 		}
-		writeJSON(w, map[string]any{"planId": p.ID, "planName": p.Name, "fingerprint": inputs.Fingerprint(), "teams": teams, "initiatives": initiatives, "externalAvailable": s.assistantModel != nil, "externalDisclosure": "OpenAI receives your question and this plan’s initiative/team names to select a supported question. Schedule results, snapshots and review records stay within Conway. Guided questions use no external model."})
+		writeJSON(w, map[string]any{"planId": p.ID, "planName": p.Name, "fingerprint": inputs.Fingerprint(), "teams": teams, "initiatives": initiatives, "externalAvailable": s.assistantModel != nil && !shared, "externalDisclosure": "OpenAI receives your question and this plan’s initiative/team names to select a supported question. Schedule results, snapshots and review records stay within Conway. Guided questions use no external model."})
 		return
 	}
 	if r.Method != http.MethodPost {
@@ -245,6 +251,12 @@ func (s *server) handleAssistant(w http.ResponseWriter, r *http.Request, p *db.P
 		return
 	}
 	if req.Task == "question" {
+		// Free text is sent to an outside provider at the deployment's cost;
+		// a shared reader keeps the guided questions Conway answers itself.
+		if shared {
+			http.Error(w, fmt.Sprintf("A free-text question is sent to an outside provider, and only the plan's owner, %s, or an administrator can send one for this plan. Choose a guided question instead.", p.Owner), http.StatusForbidden)
+			return
+		}
 		if !req.AllowExternal {
 			http.Error(w, "Consent is required before sending your question to the configured provider.", http.StatusBadRequest)
 			return

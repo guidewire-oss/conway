@@ -18,7 +18,7 @@ func (s *server) handleForecast(w http.ResponseWriter, r *http.Request, p *db.Pl
 		methodNotAllowed(w, r)
 		return
 	}
-	if _, ok := s.forecastAccess(w, r, p, c); !ok {
+	if _, ok := s.forecastAccess(w, r, p, c, "forecast"); !ok {
 		return
 	}
 	var settings planning.ForecastSettings
@@ -43,7 +43,14 @@ func (s *server) handleForecast(w http.ResponseWriter, r *http.Request, p *db.Pl
 	writeJSON(w, result)
 }
 
-func (s *server) forecastAccess(w http.ResponseWriter, r *http.Request, p *db.PlanRow, c auth.Claims) (auth.Claims, bool) {
+func (s *server) forecastAccess(w http.ResponseWriter, r *http.Request, p *db.PlanRow, c auth.Claims, sub string) (auth.Claims, bool) {
+	// A person the plan is shared with reads forecasts on the role the
+	// dispatcher already checked; recording and assessing them stays with the
+	// owner, whose current manager access is checked below
+	// (specs/042-plan-sharing.md:182).
+	if sharedReader(p, c) && sharedRead(r, sub) {
+		return c, true
+	}
 	roles, err := s.db.EvidenceActor(r.Context(), c.Sub, time.Now().Unix())
 	if err != nil {
 		if errors.Is(err, db.ErrEvidenceOwner) {

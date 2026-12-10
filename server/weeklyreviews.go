@@ -38,7 +38,7 @@ func decodeReviewBody(w http.ResponseWriter, r *http.Request, body any) bool {
 }
 
 func (s *server) handleWeeklyReview(w http.ResponseWriter, r *http.Request, p *db.PlanRow, c auth.Claims, sub string) {
-	if (!c.Has("manager") && !c.Has("admin")) || c.GameID != "" || (p.Owner != c.Sub && !c.Has("admin")) {
+	if !sharedRead(r, sub) && !managesPlan(p, c) {
 		http.Error(w, "manager access to this plan is required", http.StatusForbidden)
 		return
 	}
