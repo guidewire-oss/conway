@@ -15,12 +15,12 @@ func (d *DB) ClonePlan(source, id, owner, name string, now int64) (bool, error) 
 // SavePlanProposalIfUnchanged prevents applying a preview over newer edits.
 // JSONB equality checks the complete stored inputs, including same-second edits.
 func (d *DB) SavePlanProposalIfUnchanged(p *PlanRow, teams, inits []byte, now int64) (bool, error) {
-	tag, err := d.pool.Exec(context.Background(), `UPDATE plans SET teams=$2,initiatives=$3,updated_at=$4
+	tag, err := d.pool.Exec(context.Background(), `UPDATE plans SET teams=$2,initiatives=$3,updated_at=$4,updated_by=$11,revision=revision+1
 		WHERE id=$1 AND teams IS NOT DISTINCT FROM $5::jsonb
 		AND initiatives IS NOT DISTINCT FROM $6::jsonb
 		AND scheduling IS NOT DISTINCT FROM $7::jsonb
 		AND sites IS NOT DISTINCT FROM $8::jsonb
 		AND horizon_weeks=$9 AND capacity_loss=$10`, p.ID, jsonbArg(teams), jsonbArg(inits), now,
-		jsonbArg(p.Teams), jsonbArg(p.Initiatives), jsonbArg(p.Scheduling), jsonbArg(p.Sites), p.HorizonWeeks, p.CapacityLoss)
+		jsonbArg(p.Teams), jsonbArg(p.Initiatives), jsonbArg(p.Scheduling), jsonbArg(p.Sites), p.HorizonWeeks, p.CapacityLoss, p.Editor)
 	return tag.RowsAffected() == 1, err
 }

@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -34,6 +35,15 @@ type PlanRow struct {
 	Access   string `json:"access,omitempty"`
 	SharedBy string `json:"sharedBy,omitempty"`
 	LinkRole string `json:"-"` // general access: none, view or comment
+	// Revision changes with every stored change to the plan's inputs, and
+	// UpdatedBy is who made the last one (specs/042-plan-sharing.md:383).
+	Revision  int64  `json:"revision"`
+	UpdatedBy string `json:"updatedBy,omitempty"`
+	// Editor is the person a request acts for; a write through Writer records
+	// them as UpdatedBy. Against is the revision that write must still find;
+	// zero means the revision the row was loaded at.
+	Editor  string `json:"-"`
+	Against int64  `json:"-"`
 }
 
 func (d *DB) CreatePlan(p PlanRow) error {
@@ -116,9 +126,9 @@ func (d *DB) ListSharedPlans(person string) ([]PlanRow, error) {
 func (d *DB) GetPlan(id string) (*PlanRow, error) {
 	var p PlanRow
 	err := d.pool.QueryRow(context.Background(),
-		`SELECT id,owner,name,horizon_weeks,capacity_loss,teams,initiatives,scheduling,sites,roster_id,created_at,updated_at,link_role
+		`SELECT id,owner,name,horizon_weeks,capacity_loss,teams,initiatives,scheduling,sites,roster_id,created_at,updated_at,link_role,revision,updated_by
 		 FROM plans WHERE id=$1`, id).
-		Scan(&p.ID, &p.Owner, &p.Name, &p.HorizonWeeks, &p.CapacityLoss, &p.Teams, &p.Initiatives, &p.Scheduling, &p.Sites, &p.RosterID, &p.CreatedAt, &p.UpdatedAt, &p.LinkRole)
+		Scan(&p.ID, &p.Owner, &p.Name, &p.HorizonWeeks, &p.CapacityLoss, &p.Teams, &p.Initiatives, &p.Scheduling, &p.Sites, &p.RosterID, &p.CreatedAt, &p.UpdatedAt, &p.LinkRole, &p.Revision, &p.UpdatedBy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -128,48 +138,114 @@ func (d *DB) GetPlan(id string) (*PlanRow, error) {
 	return &p, nil
 }
 
-func (d *DB) SavePlanTeams(id string, teams []byte, updated int64) error {
+// ErrPlanChanged reports that the plan was changed after the state a write was
+// made against, so the write was not applied (specs/042-plan-sharing.md:537).
+var ErrPlanChanged = errors.New("the plan has changed since")
+
+// setPlan applies one change to a plan's inputs and moves its revision on.
+// set is the column assignments, numbered from $2; $1 is the plan. With a
+// guard, the change is applied only if the plan is still at the revision the
+// guard names, and the guard is brought up to date when it is.
+func (d *DB) setPlan(id string, guard *PlanRow, updated int64, set string, args ...any) error {
+	n := len(args) + 1
+	by, against := "", int64(0)
+	if guard != nil {
+		by, against = guard.Editor, guard.Against
+		if against == 0 {
+			against = guard.Revision
+		}
+	}
+	q := fmt.Sprintf(`UPDATE plans SET %s, updated_at=$%d, updated_by=$%d, revision=revision+1
+		WHERE id=$1 AND ($%d=0 OR revision=$%d) RETURNING revision`, set, n+1, n+2, n+3, n+3)
+	var revision int64
+	err := d.pool.QueryRow(context.Background(), q, append(append([]any{id}, args...), updated, by, against)...).Scan(&revision)
+	if errors.Is(err, pgx.ErrNoRows) {
+		if guard == nil {
+			return nil // as before: changing a plan that is gone is not an error
+		}
+		return ErrPlanChanged
+	}
+	if err != nil || guard == nil {
+		return err
+	}
+	guard.Revision, guard.Against, guard.UpdatedAt, guard.UpdatedBy = revision, revision, updated, by
+	return nil
+}
+
+// PlanWriter changes a plan on behalf of the person in its row's Editor, and
+// only while the plan is still at the revision the row names. Every method
+// returns ErrPlanChanged, having changed nothing, when it is not.
+type PlanWriter struct {
+	d *DB
+	p *PlanRow
+}
+
+// Writer returns the guarded way to change p (specs/042-plan-sharing.md:537).
+func (d *DB) Writer(p *PlanRow) PlanWriter { return PlanWriter{d, p} }
+
+func (w PlanWriter) Teams(teams []byte, updated int64) error {
+	return w.d.setPlan(w.p.ID, w.p, updated, `teams=$2`, jsonbArg(teams))
+}
+
+// RosterTeams saves a frozen copy of a roster's pods as the plan's team
+// structure, and records which roster it came from (label only — not a live
+// join, so later edits to the roster don't silently change the plan).
+func (w PlanWriter) RosterTeams(rosterID string, teams []byte, updated int64) error {
+	return w.d.setPlan(w.p.ID, w.p, updated, `teams=$2, roster_id=$3`, jsonbArg(teams), rosterID)
+}
+
+func (w PlanWriter) Initiatives(inits []byte, updated int64) error {
+	return w.d.setPlan(w.p.ID, w.p, updated, `initiatives=$2`, jsonbArg(inits))
+}
+
+// Sites persists the plan's site table (spec 003) — read whole into the
+// overlap consumers, written whole by the sites editor.
+func (w PlanWriter) Sites(sites []byte, updated int64) error {
+	return w.d.setPlan(w.p.ID, w.p, updated, `sites=$2`, sites)
+}
+
+// Scheduling stores the plan-level scheduling policy (§8's PATCH
+// /api/plan/{id}/scheduling). Written whole, like teams and initiatives.
+func (w PlanWriter) Scheduling(params []byte, updated int64) error {
+	return w.d.setPlan(w.p.ID, w.p, updated, `scheduling=$2`, jsonbArg(params))
+}
+
+func (w PlanWriter) Meta(name string, horizon, loss float64, updated int64) error {
+	return w.d.setPlan(w.p.ID, w.p, updated, `name=$2, horizon_weeks=$3, capacity_loss=$4`, name, horizon, loss)
+}
+
+// StoreDerivedSites keeps the site table worked out from a plan's teams. It is
+// not a change a person made, so the revision stays where it is.
+func (d *DB) StoreDerivedSites(id string, sites []byte, updated int64) error {
 	_, err := d.pool.Exec(context.Background(),
-		`UPDATE plans SET teams=$2, updated_at=$3 WHERE id=$1`, id, jsonbArg(teams), updated)
+		`UPDATE plans SET sites=$2, updated_at=$3 WHERE id=$1`, id, sites, updated)
 	return err
 }
 
-// SetPlanRosterTeams saves a frozen copy of a roster's pods as the plan's team
-// structure, and records which roster it came from (label only — not a live
-// join, so later edits to the roster don't silently change the plan).
-func (d *DB) SetPlanRosterTeams(id, rosterID string, teams []byte, updated int64) error {
-	_, err := d.pool.Exec(context.Background(),
-		`UPDATE plans SET teams=$2, roster_id=$3, updated_at=$4 WHERE id=$1`, id, jsonbArg(teams), rosterID, updated)
-	return err
+// The functions below write a plan's inputs with no guard and no person: they
+// seed plans. A request that changes a plan uses Writer.
+func (d *DB) SavePlanTeams(id string, teams []byte, updated int64) error {
+	return d.setPlan(id, nil, updated, `teams=$2`, jsonbArg(teams))
 }
 
 func (d *DB) SavePlanInitiatives(id string, inits []byte, updated int64) error {
-	_, err := d.pool.Exec(context.Background(),
-		`UPDATE plans SET initiatives=$2, updated_at=$3 WHERE id=$1`, id, jsonbArg(inits), updated)
-	return err
+	return d.setPlan(id, nil, updated, `initiatives=$2`, jsonbArg(inits))
 }
 
-// SavePlanScheduling stores the plan-level scheduling policy (§8's PATCH
-// /api/plan/{id}/scheduling). Written whole, like teams and initiatives.
-// SavePlanSites persists the plan's site table (spec 003) — read whole into
-// the overlap consumers, written whole by the sites editor.
+func (d *DB) SetPlanRosterTeams(id, rosterID string, teams []byte, updated int64) error {
+	return d.setPlan(id, nil, updated, `teams=$2, roster_id=$3`, jsonbArg(teams), rosterID)
+}
+
 func (d *DB) SavePlanSites(id string, sites []byte, updated int64) error {
-	_, err := d.pool.Exec(context.Background(),
-		`UPDATE plans SET sites=$1, updated_at=$2 WHERE id=$3`, sites, updated, id)
-	return err
+	return d.setPlan(id, nil, updated, `sites=$2`, sites)
 }
 
 func (d *DB) SavePlanScheduling(id string, params []byte, updated int64) error {
-	_, err := d.pool.Exec(context.Background(),
-		`UPDATE plans SET scheduling=$2, updated_at=$3 WHERE id=$1`, id, jsonbArg(params), updated)
-	return err
+	return d.setPlan(id, nil, updated, `scheduling=$2`, jsonbArg(params))
 }
 
 func (d *DB) UpdatePlanMeta(id, name string, horizon, loss float64, updated int64) error {
-	_, err := d.pool.Exec(context.Background(),
-		`UPDATE plans SET name=$2, horizon_weeks=$3, capacity_loss=$4, updated_at=$5 WHERE id=$1`,
-		id, name, horizon, loss, updated)
-	return err
+	return d.setPlan(id, nil, updated, `name=$2, horizon_weeks=$3, capacity_loss=$4`, name, horizon, loss)
 }
 
 func (d *DB) DeletePlan(id string) error {

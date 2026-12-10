@@ -34,6 +34,9 @@ type historyPoint struct {
 	Active bool   `json:"active,omitempty"`
 	// SavedBy is set on a version only: who chose to keep it.
 	SavedBy string `json:"savedBy,omitempty"`
+	// ChangedBy is set on the working plan only: who last changed it
+	// (specs/042-plan-sharing.md:303). It is empty when no person did.
+	ChangedBy string `json:"changedBy,omitempty"`
 }
 
 var errHistoryRef = errors.New("unknown history point")
@@ -63,7 +66,7 @@ func (s *server) handlePlanHistory(w http.ResponseWriter, r *http.Request, p *db
 
 // planHistoryPoints lists metadata only; no stored inputs are read (NFR-002).
 func (s *server) planHistoryPoints(p *db.PlanRow) ([]historyPoint, error) {
-	points := []historyPoint{{Ref: historyWorking, Kind: historyWorking, At: p.UpdatedAt}}
+	points := []historyPoint{{Ref: historyWorking, Kind: historyWorking, At: p.UpdatedAt, ChangedBy: p.UpdatedBy}}
 	checkpoints, err := s.db.ListCheckpoints(p.ID)
 	if err != nil {
 		return nil, err

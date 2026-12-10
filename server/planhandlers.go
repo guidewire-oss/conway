@@ -130,7 +130,7 @@ func (s *server) handlePlanDemo(w http.ResponseWriter, r *http.Request, c auth.C
 	teams, inits := planning.Demo()
 	now := time.Now().Unix()
 	p := db.PlanRow{ID: newID(), Owner: c.Sub, Name: "Demo — Platform plan",
-		HorizonWeeks: 26, CapacityLoss: 0.10, CreatedAt: now, UpdatedAt: now}
+		HorizonWeeks: 26, CapacityLoss: 0.10, CreatedAt: now, UpdatedAt: now, Editor: c.Sub}
 	if err := s.db.CreatePlan(p); err != nil {
 		s.logger().Error().Str("path", r.URL.Path).Err(err).Msg("request failed")
 		http.Error(w, err.Error(), 500)
@@ -138,23 +138,20 @@ func (s *server) handlePlanDemo(w http.ResponseWriter, r *http.Request, c auth.C
 	}
 	tb, _ := json.Marshal(teams)
 	ib, _ := json.Marshal(inits)
-	if err := s.db.SavePlanTeams(p.ID, tb, now); err != nil {
-		s.logger().Error().Str("path", r.URL.Path).Err(err).Msg("request failed")
-		http.Error(w, err.Error(), 500)
+	if err := s.db.Writer(&p).Teams(tb, now); err != nil {
+		s.planWriteFailed(w, r, &p, err)
 		return
 	}
-	if err := s.db.SavePlanInitiatives(p.ID, ib, now); err != nil {
-		s.logger().Error().Str("path", r.URL.Path).Err(err).Msg("request failed")
-		http.Error(w, err.Error(), 500)
+	if err := s.db.Writer(&p).Initiatives(ib, now); err != nil {
+		s.planWriteFailed(w, r, &p, err)
 		return
 	}
 	// The demo's dates are meaningless without a period to measure them against, so
 	// the sample plan ships with the scheduling policy that makes its execution
 	// order readable the first time anyone opens it.
 	sb, _ := json.Marshal(planning.DemoScheduling())
-	if err := s.db.SavePlanScheduling(p.ID, sb, now); err != nil {
-		s.logger().Error().Str("path", r.URL.Path).Err(err).Msg("request failed")
-		http.Error(w, err.Error(), 500)
+	if err := s.db.Writer(&p).Scheduling(sb, now); err != nil {
+		s.planWriteFailed(w, r, &p, err)
 		return
 	}
 	writeJSON(w, map[string]any{"id": p.ID})
@@ -206,6 +203,15 @@ func (s *server) handlePlanItem(w http.ResponseWriter, r *http.Request, c auth.C
 	role := s.authorizePlan(w, r, p, c, sub)
 	if role == "" {
 		return
+	}
+	// A save names the state it was made against, and is refused when the plan
+	// has changed since (specs/042-plan-sharing.md:537).
+	p.Editor = c.Sub
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		if !s.planSaveIsCurrent(w, r, p, c) {
+			return
+		}
+		w = &planRevisionWriter{ResponseWriter: w, plan: p}
 	}
 	switch {
 	case sub == "access" || strings.HasPrefix(sub, "access/"):
@@ -344,9 +350,8 @@ func (s *server) uploadPlanTeams(w http.ResponseWriter, r *http.Request, p *db.P
 		http.Error(w, "could not store the roster: "+err.Error(), 400)
 		return
 	}
-	if err := s.db.SavePlanTeams(p.ID, b, time.Now().Unix()); err != nil {
-		s.logger().Error().Str("path", r.URL.Path).Err(err).Msg("request failed")
-		http.Error(w, err.Error(), 500)
+	if err := s.db.Writer(p).Teams(b, time.Now().Unix()); err != nil {
+		s.planWriteFailed(w, r, p, err)
 		return
 	}
 	// Spec 003: the roster carries its sites' timezones when it can (the
@@ -366,9 +371,8 @@ func (s *server) uploadPlanTeams(w http.ResponseWriter, r *http.Request, p *db.P
 		}
 	}
 	if sb, err := json.Marshal(sites); err == nil {
-		if err := s.db.SavePlanSites(p.ID, sb, time.Now().Unix()); err != nil {
-			s.logger().Error().Str("path", r.URL.Path).Err(err).Msg("request failed")
-			http.Error(w, err.Error(), 500)
+		if err := s.db.Writer(p).Sites(sb, time.Now().Unix()); err != nil {
+			s.planWriteFailed(w, r, p, err)
 			return
 		}
 	}
@@ -407,7 +411,9 @@ func (s *server) listPlanSites(w http.ResponseWriter, p *db.PlanRow, store bool)
 		writeJSON(w, map[string]any{"sites": sites})
 		return
 	}
-	if err := s.db.SavePlanSites(p.ID, blob, time.Now().Unix()); err != nil {
+	// Sites worked out from the teams are not a person's change to the plan:
+	// storing them must not make an open page's next save look stale.
+	if err := s.db.StoreDerivedSites(p.ID, blob, time.Now().Unix()); err != nil {
 		s.logger().Error().Err(err).Msg("request failed")
 		http.Error(w, err.Error(), 500)
 		return
@@ -475,9 +481,8 @@ func (s *server) patchPlanSites(w http.ResponseWriter, r *http.Request, p *db.Pl
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	if err := s.db.SavePlanSites(p.ID, blob, time.Now().Unix()); err != nil {
-		s.logger().Error().Str("path", r.URL.Path).Err(err).Msg("request failed")
-		http.Error(w, err.Error(), 500)
+	if err := s.db.Writer(p).Sites(blob, time.Now().Unix()); err != nil {
+		s.planWriteFailed(w, r, p, err)
 		return
 	}
 	log.Info().Str("plan", p.ID).Str("site", name).Str("timezone", body.Timezone).Msg("site timezone set")
@@ -514,7 +519,7 @@ func (s *server) writeBackRosterTZ(p *db.PlanRow, siteName, timezone string) {
 		return
 	}
 	if b, err := json.Marshal(teams); err == nil {
-		_ = s.db.SavePlanTeams(p.ID, b, time.Now().Unix())
+		_ = s.db.Writer(p).Teams(b, time.Now().Unix())
 	}
 	// Tie the answer to the ROSTER too, so every plan seeding from the same
 	// roster inherits it ("set by anybody, used as long as it is the same
@@ -594,9 +599,8 @@ func (s *server) attachPlanRoster(w http.ResponseWriter, r *http.Request, p *db.
 	}
 	teams := netPodsToTeams(pods)
 	b, _ := json.Marshal(teams)
-	if err := s.db.SetPlanRosterTeams(p.ID, rosterID, b, time.Now().Unix()); err != nil {
-		s.logger().Error().Str("path", r.URL.Path).Err(err).Msg("request failed")
-		http.Error(w, err.Error(), 500)
+	if err := s.db.Writer(p).RosterTeams(rosterID, b, time.Now().Unix()); err != nil {
+		s.planWriteFailed(w, r, p, err)
 		return
 	}
 	writeJSON(w, map[string]any{"teams": len(teams)})
@@ -639,9 +643,8 @@ func (s *server) editPlanTeam(w http.ResponseWriter, r *http.Request, p *db.Plan
 		return
 	}
 	b, _ := json.Marshal(teams)
-	if err := s.db.SavePlanTeams(p.ID, b, time.Now().Unix()); err != nil {
-		s.logger().Error().Str("path", r.URL.Path).Err(err).Msg("request failed")
-		http.Error(w, err.Error(), 500)
+	if err := s.db.Writer(p).Teams(b, time.Now().Unix()); err != nil {
+		s.planWriteFailed(w, r, p, err)
 		return
 	}
 	writeJSON(w, map[string]any{"ok": true})
@@ -693,9 +696,8 @@ func (s *server) uploadPlanInitiatives(w http.ResponseWriter, r *http.Request, p
 		return
 	}
 	b, _ := json.Marshal(plan.Initiatives)
-	if err := s.db.SavePlanInitiatives(p.ID, b, time.Now().Unix()); err != nil {
-		s.logger().Error().Str("path", r.URL.Path).Err(err).Msg("request failed")
-		http.Error(w, err.Error(), 500)
+	if err := s.db.Writer(p).Initiatives(b, time.Now().Unix()); err != nil {
+		s.planWriteFailed(w, r, p, err)
 		return
 	}
 	s.metrics.Inc("initiatives_uploads")
@@ -939,9 +941,8 @@ func (s *server) savePlanScheduling(w http.ResponseWriter, r *http.Request, p *d
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	if err := s.db.SavePlanScheduling(p.ID, b, time.Now().Unix()); err != nil {
-		s.logger().Error().Str("path", r.URL.Path).Err(err).Msg("request failed")
-		http.Error(w, err.Error(), 500)
+	if err := s.db.Writer(p).Scheduling(b, time.Now().Unix()); err != nil {
+		s.planWriteFailed(w, r, p, err)
 		return
 	}
 	s.metrics.Inc("scheduling_saved")
@@ -1053,9 +1054,8 @@ func (s *server) applyPlanInitiativeEdits(w http.ResponseWriter, r *http.Request
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	if err := s.db.SavePlanInitiatives(p.ID, b, time.Now().Unix()); err != nil {
-		s.logger().Error().Str("path", r.URL.Path).Err(err).Msg("request failed")
-		http.Error(w, err.Error(), 500)
+	if err := s.db.Writer(p).Initiatives(b, time.Now().Unix()); err != nil {
+		s.planWriteFailed(w, r, p, err)
 		return
 	}
 	writeJSON(w, map[string]any{"initiatives": edited, "impact": impact})
@@ -1579,9 +1579,8 @@ func (s *server) patchPlan(w http.ResponseWriter, r *http.Request, p *db.PlanRow
 	if body.CapacityLoss != nil && *body.CapacityLoss >= 0 && *body.CapacityLoss < 1 {
 		loss = *body.CapacityLoss // pointer lets a manager set exactly 0% loss
 	}
-	if err := s.db.UpdatePlanMeta(p.ID, name, hz, loss, time.Now().Unix()); err != nil {
-		s.logger().Error().Str("path", r.URL.Path).Err(err).Msg("request failed")
-		http.Error(w, err.Error(), 500)
+	if err := s.db.Writer(p).Meta(name, hz, loss, time.Now().Unix()); err != nil {
+		s.planWriteFailed(w, r, p, err)
 		return
 	}
 	writeJSON(w, map[string]any{"ok": true})
@@ -1608,6 +1607,7 @@ func (s *server) assemblePlan(p *db.PlanRow) map[string]any {
 		"teams":      teams, "initiatives": inits, "rosterId": p.RosterID,
 		"network": net, "loads": loads, "unknownTeams": unknowns,
 		"createdAt": p.CreatedAt, "updatedAt": p.UpdatedAt,
+		"revision": p.Revision, "updatedBy": p.UpdatedBy,
 	}
 }
 

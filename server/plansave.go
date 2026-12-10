@@ -1,0 +1,119 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+	"time"
+
+	"conway/server/auth"
+	"conway/server/db"
+)
+
+// A save carries the revision it was made against in planRevisionHeader, and
+// every answer to a change carries the plan's revision after it in the same
+// header (specs/042-plan-sharing.md:412). A refusal also says who changed the
+// plan and when, so the page can show the time in the reader's own zone.
+const (
+	planRevisionHeader  = "X-Plan-Revision"
+	planChangedByHeader = "X-Plan-Changed-By"
+	planChangedAtHeader = "X-Plan-Changed-At"
+)
+
+// planSaveIsCurrent checks the revision a change names against the plan's. It
+// returns false after writing the refusal. A change that names no revision is
+// let through: it is still applied only if the plan has not changed since
+// this request loaded it.
+func (s *server) planSaveIsCurrent(w http.ResponseWriter, r *http.Request, p *db.PlanRow, c auth.Claims) bool {
+	sent := r.Header.Get(planRevisionHeader)
+	if sent == "" {
+		return true
+	}
+	against, err := strconv.ParseInt(sent, 10, 64)
+	if err != nil || against < 1 {
+		http.Error(w, "This save did not say which state of the plan it was made against. Reload the plan and make the change again.", http.StatusBadRequest)
+		return false
+	}
+	if against != p.Revision {
+		planChanged(w, p, c.Sub)
+		return false
+	}
+	p.Against = against
+	return true
+}
+
+// planWriteFailed answers a change the store did not apply.
+func (s *server) planWriteFailed(w http.ResponseWriter, r *http.Request, p *db.PlanRow, err error) {
+	if !errors.Is(err, db.ErrPlanChanged) {
+		s.logger().Error().Str("path", r.URL.Path).Err(err).Msg("request failed")
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	// The plan changed between this request loading it and saving to it: read
+	// who did that and when.
+	editor := p.Editor
+	if latest, readErr := s.db.GetPlan(p.ID); readErr == nil && latest != nil {
+		p = latest
+	} else if readErr == nil {
+		http.Error(w, planNotFound, http.StatusNotFound)
+		return
+	}
+	planChanged(w, p, editor)
+}
+
+// planChanged refuses a save made against an older state of p, which is the
+// plan as it now stands (specs/042-plan-sharing.md:296).
+func planChanged(w http.ResponseWriter, p *db.PlanRow, reader string) {
+	w.Header().Set(planRevisionHeader, strconv.FormatInt(p.Revision, 10))
+	w.Header().Set(planChangedByHeader, p.UpdatedBy)
+	w.Header().Set(planChangedAtHeader, strconv.FormatInt(p.UpdatedAt, 10))
+	http.Error(w, planChangedMessage(p.UpdatedBy, p.UpdatedAt, reader), http.StatusConflict)
+}
+
+// planChangedMessage says who changed the plan and when, and what to do.
+func planChangedMessage(by string, at int64, reader string) string {
+	when := time.Unix(at, 0).UTC().Format("2 January 2006 at 15:04 UTC")
+	if by == reader && by != "" {
+		return fmt.Sprintf("You changed this plan on %s, in another window, after this one opened it. Your change here was not saved. Reload the plan to see the other change, then make this one again. What you entered is still on screen.", when)
+	}
+	if by == "" {
+		return fmt.Sprintf("This plan was changed on %s, after you opened it. Your change was not saved. Reload the plan to see what changed, then make yours again. What you entered is still on screen.", when)
+	}
+	return fmt.Sprintf("%s changed this plan on %s, after you opened it. Your change was not saved. Reload the plan to see their change, then make yours again. What you entered is still on screen.", by, when)
+}
+
+// planRevisionWriter adds the plan's revision to the answer to a change, as it
+// stands when the answer is written: after the change, when one was stored.
+type planRevisionWriter struct {
+	http.ResponseWriter
+	plan  *db.PlanRow
+	wrote bool
+}
+
+func (w *planRevisionWriter) stamp() {
+	if w.wrote {
+		return
+	}
+	w.wrote = true
+	if w.Header().Get(planRevisionHeader) == "" {
+		w.Header().Set(planRevisionHeader, strconv.FormatInt(w.plan.Revision, 10))
+	}
+}
+
+func (w *planRevisionWriter) WriteHeader(code int) { w.stamp(); w.ResponseWriter.WriteHeader(code) }
+
+func (w *planRevisionWriter) Write(b []byte) (int, error) {
+	w.stamp()
+	return w.ResponseWriter.Write(b)
+}
+
+// Flush and Unwrap keep streaming answers working through the wrapper.
+func (w *planRevisionWriter) Flush() {
+	w.stamp()
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+func (w *planRevisionWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
