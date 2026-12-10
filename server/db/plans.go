@@ -30,7 +30,7 @@ type PlanRow struct {
 	EstimateModel   string  `json:"estimateModel,omitempty"`
 	// Access is the reader's own role on the plan: owner, edit, comment or
 	// view. SharedBy is the owner, set when the reader is not the owner
-	// (specs/042-plan-sharing.md:380). Both are filled in for the reader.
+	// (specs/042-plan-sharing.md:381). Both are filled in for the reader.
 	Access   string `json:"access,omitempty"`
 	SharedBy string `json:"sharedBy,omitempty"`
 	LinkRole string `json:"-"` // general access: none, view or comment

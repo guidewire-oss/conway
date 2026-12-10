@@ -1,7 +1,7 @@
 import { mountPortfolioForecast } from './portfolio-forecast.js';
 import { mountPlanHistory } from './planhistory.js';
 import { openSaveVersion } from './planversions.js';
-import { openComments, commentsButtonHTML, openCommentCounts, initiativeCommentsHTML } from './plancomments.js';
+import { openComments, commentsButtonHTML, openCommentCounts, initiativeCommentsHTML, readSequence } from './plancomments.js';
 import { openShare, canEditPlan, ownsPlan, splitPlans, sharedPlansHTML, sharedNoteHTML } from './planshare.js';
 import { mountPlanningAssistant } from './planning-assistant.js';
 // Plan pillar UI: a manager uploads a teams roster + an initiatives matrix, and
@@ -222,7 +222,8 @@ async function req(path, opts = {}) {
   // Saving or deleting a version does not change the plan, so it must not
   // report "Changes saved."; the version dialog and History say what happened.
   // Sharing changes who can open the plan, not the plan: its dialog reports it.
-  const write = method !== 'GET' && !/\/(schedule(?:\/remedies)?|simulate|compare(?:-to\/[^/]+)?|preview|impact|assistant|forecast|versions(?:\/\d+)?|access(?:\/.+)?)$/.test(path);
+  // A comment does not change the plan either (spec 042 AC 4.5).
+  const write = method !== 'GET' && !/\/(schedule(?:\/remedies)?|simulate|compare(?:-to\/[^/]+)?|preview|impact|assistant|forecast|versions(?:\/\d+)?|access(?:\/.+)?|comments(?:\/\d+)?)$/.test(path);
   const planId = current?.id;
   if (write) planNotice('Saving…');
   try {
@@ -383,10 +384,14 @@ function openShareDialog() {
 function openCommentsDialog(on = '', only = false) {
   const plan = current;
   if (!plan || plan.isDraft) return false;
-  openComments({ plan, request: req, on, only, onChanged: (data) => applyCommentData(plan, data) });
+  // A list the dialog read is newer than any read still in flight from the
+  // plan opening, so that one is dropped when it arrives.
+  openComments({ plan, request: req, on, only, onChanged: (data) => { commentReads.next(plan.id); applyCommentData(plan, data); } });
   window.dispatchEvent(new CustomEvent('conway:feature-opened', { detail: { action: 'comments' } }));
   return true;
 }
+
+const commentReads = readSequence();
 
 // applyCommentData keeps what the page shows about comments in step with the
 // last list read: the count on the Comments button and each initiative's mark.
@@ -416,11 +421,14 @@ function paintCommentMarks(plan) {
 // means no open comments; opening Comments says what went wrong.
 async function loadCommentCounts(plan) {
   if (!plan || plan.isDraft) return;
+  const read = commentReads.next(plan.id);
   let data = null;
   try {
     const r = await req(`/api/plan/${encodeURIComponent(plan.id)}/comments`);
     if (r?.ok) data = await r.json();
   } catch { data = null; }
+  // The Comments dialog may have read a newer list while this was in flight.
+  if (!commentReads.isLatest(plan.id, read)) return;
   if (data) { applyCommentData(plan, data); return; }
   plan.commentsFailed = true;
   paintCommentMarks(plan);

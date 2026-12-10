@@ -12,6 +12,7 @@ import (
 	"conway/server/auth"
 	"conway/server/db"
 	"conway/server/planning"
+	"github.com/jackc/pgx/v5/pgxpool"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
@@ -289,7 +290,45 @@ var _ = Describe("plan comments", Label("database"), func() {
 		path := added(commenter, "Beacon looks short.", "")
 
 		for _, req := range [][3]string{{"GET", "/comments", ""}, {"POST", "/comments", `{"body":"hello"}`}, {"PATCH", path, `{"resolved":true}`}, {"DELETE", path, ""}} {
-			refused(call(req[0], at(req[1]), req[2], stranger), 404, planNotFound)
+			unshared := call(req[0], at(req[1]), req[2], stranger)
+			refused(unshared, 404, planNotFound)
+			// The same request for a plan that does not exist answers identically.
+			absent := call(req[0], "/api/plan/"+newID()+req[1], req[2], stranger)
+			Expect(absent.Code).To(Equal(unshared.Code), req[0]+" "+req[1])
+			Expect(absent.Body.String()).To(Equal(unshared.Body.String()), req[0]+" "+req[1])
+			Expect(absent.Header()).To(Equal(unshared.Header()), req[0]+" "+req[1])
+		}
+	})
+
+	// A rename or removal that lands between the request loading the plan and
+	// the comment being stored must not leave a comment on a stale name.
+	It("checks the initiative again against the stored plan when the comment is stored", func() {
+		_, err := database.AddComment(plan.ID, "Renamed meanwhile", commenter.Sub, "Is this staffed?", 10, 500)
+		Expect(err).To(MatchError(db.ErrCommentInitiativeGone))
+		rows, err := database.ListComments(plan.ID)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(rows).To(BeEmpty())
+		_, err = database.AddComment(plan.ID, "", commenter.Sub, "On the plan.", 11, 500)
+		Expect(err).NotTo(HaveOccurred())
+	})
+
+	// NFR-005: a request too large to read is a comment that is too long.
+	It("says a very large comment is too long", func() {
+		rec := add(commenter, strings.Repeat("x", 40<<10), "")
+		refused(rec, 400, "at most 2,000 characters", "Shorten it and add it again.")
+	})
+
+	It("cannot store a comment that is half resolved", func() {
+		path := added(commenter, "Beacon looks short.", "")
+		var id int64
+		_, err := fmt.Sscanf(path, "/comments/%d", &id)
+		Expect(err).NotTo(HaveOccurred())
+		pool, err := pgxpool.New(context.Background(), os.Getenv("CONWAY_TEST_DATABASE_URL"))
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(pool.Close)
+		for _, half := range []string{`resolved_by='someone'`, `resolved_at=5`} {
+			_, err = pool.Exec(context.Background(), `UPDATE plan_comments SET `+half+` WHERE id=$1`, id)
+			Expect(err).To(MatchError(ContainSubstring("plan_comments_resolved_pair")), half)
 		}
 	})
 

@@ -13,12 +13,26 @@ const grouped = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 export const COMMENT_MAX = 2000;
 
 // commentsButtonHTML is the plan head's Comments button. It carries the number
-// of open comments once that is known (AC 4.3), and says so when the count
-// could not be read, so no badge always means none are open.
+// of open comments once that is known (AC 4.3). While the count is still being
+// read, and when it could not be read, it says so: no badge always means none
+// are open.
 export function commentsButtonHTML(open, failed = false) {
   const badge = failed ? ' <span class="badge text-bg-secondary" data-comments-unknown>count unavailable</span>'
+    : open == null ? ' <span class="badge text-bg-secondary" data-comments-loading>counting…</span>'
     : open > 0 ? ` <span class="badge text-bg-warning" data-comments-open>${open} open</span>` : '';
   return `<button class="btn btn-secondary" type="button" id="plan-comments" title="Read and add comments on this plan and its initiatives">Comments${badge}</button>`;
+}
+
+// readSequence orders the reads of one plan's comment list, so an answer that
+// arrives after a newer read began is not applied over it. next(id) starts a
+// read and returns its number; isLatest(id, n) says whether no read of that
+// plan began after it.
+export function readSequence() {
+  const latest = new Map();
+  return {
+    next(id) { const n = (latest.get(id) || 0) + 1; latest.set(id, n); return n; },
+    isLatest: (id, n) => latest.get(id) === n,
+  };
 }
 
 // openCommentCounts counts open comments per initiative, by the name each
@@ -41,8 +55,13 @@ export function initiativeCommentsHTML(name, counts) {
 
 // commentBodyProblem says why a comment cannot be sent, or '' when it can.
 // Length is counted in characters, as the server counts it.
+// commentBodyText is a comment as it is sent and stored: without the space
+// around it. The check, the running count and the request all use it, so they
+// never disagree near the limit.
+export const commentBodyText = (raw) => String(raw ?? '').trim();
+
 export function commentBodyProblem(raw) {
-  const body = String(raw ?? '').trim();
+  const body = commentBodyText(raw);
   if (!body) return 'Write the comment before adding it.';
   const n = [...body].length;
   if (n > COMMENT_MAX) return `A comment can be at most ${grouped(COMMENT_MAX)} characters; this one has ${grouped(n)}. Shorten it and add it again.`;
@@ -60,7 +79,7 @@ const placeHTML = (c) => (c.initiative
 // countText is the running count under a text box. Past the limit it says so
 // in words, before the comment is sent.
 export function countText(text) {
-  const n = [...String(text ?? '')].length;
+  const n = [...commentBodyText(text)].length;
   return `${grouped(n)} of ${grouped(COMMENT_MAX)} characters${n > COMMENT_MAX ? `: ${grouped(n - COMMENT_MAX)} over the limit` : ''}`;
 }
 
@@ -263,7 +282,7 @@ export function openComments({ plan, request, on = '', only = false, onChanged }
     if (problem) { say(problem, true); box.focus(); return; }
     const initiative = ov.querySelector('#comment-on').value;
     button.disabled = true;
-    const ok = await send('', { method: 'POST', body: JSON.stringify({ body: box.value, initiative }) }, 'The comment was not added: the connection failed. Your text is kept; try again.');
+    const ok = await send('', { method: 'POST', body: JSON.stringify({ body: commentBodyText(box.value), initiative }) }, 'The comment was not added: the connection failed. Your text is kept; try again.');
     if (!live()) return;
     if (!ok) { button.disabled = false; box.focus(); return; }
     // The comment is stored: the box is emptied now, so a failed list read
@@ -280,7 +299,7 @@ export function openComments({ plan, request, on = '', only = false, onChanged }
     const box = ov.querySelector(`#comment-edit-${CSS.escape(id)}`);
     const problem = commentBodyProblem(box.value);
     if (problem) { say(problem, true); box.focus(); return; }
-    if (!await send(`/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ body: box.value }) }, 'The comment was not changed: the connection failed. Your text is kept; try again.')) { if (live()) box.focus(); return; }
+    if (!await send(`/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ body: commentBodyText(box.value) }) }, 'The comment was not changed: the connection failed. Your text is kept; try again.')) { if (live()) box.focus(); return; }
     delete state.modes[id]; delete state.edits[id];
     ov.querySelector(`[data-comment-edit-body="${CSS.escape(id)}"]`)?.removeAttribute('data-comment-edit-body');
     await load('Comment changed.', `[data-comment-edit="${CSS.escape(id)}"]`, { saved: 'Your change was saved' });

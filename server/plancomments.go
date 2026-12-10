@@ -94,6 +94,23 @@ func commentBody(raw string) (string, string) {
 	return body, ""
 }
 
+// commentInitiativeGone refuses a comment on an initiative the plan does not
+// have, whether the request or the store found that out.
+func commentInitiativeGone(initiative string) string {
+	return fmt.Sprintf("No initiative named %q is in this plan, so the comment was not added. It may have been renamed or removed; reload the plan, or comment on the plan as a whole.", initiative)
+}
+
+// commentUnreadable says why a comment request could not be read. A request
+// past the size the server reads is a comment far past the length limit, and
+// is told so (NFR-005); verb is "add" or "save".
+func commentUnreadable(err error, otherwise, verb string) string {
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		return fmt.Sprintf("A comment can be at most 2,000 characters; this one is far longer. Shorten it and %s it again.", verb)
+	}
+	return otherwise
+}
+
 // thousands writes a count with a comma, as the limit itself is written.
 func thousands(n int) string {
 	if n < 1000 {
@@ -147,7 +164,7 @@ func (s *server) addPlanComment(w http.ResponseWriter, r *http.Request, p *db.Pl
 		Initiative string `json:"initiative"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10)).Decode(&in); err != nil {
-		http.Error(w, "The comment was not added: the request could not be read. Write the comment and add it again.", http.StatusBadRequest)
+		http.Error(w, commentUnreadable(err, "The comment was not added: the request could not be read. Write the comment and add it again.", "add"), http.StatusBadRequest)
 		return
 	}
 	body, problem := commentBody(in.Body)
@@ -158,7 +175,7 @@ func (s *server) addPlanComment(w http.ResponseWriter, r *http.Request, p *db.Pl
 	names := planInitiativeNames(p)
 	initiative := strings.TrimSpace(in.Initiative)
 	if initiative != "" && !names[initiative] {
-		http.Error(w, fmt.Sprintf("No initiative named %q is in this plan, so the comment was not added. It may have been renamed or removed; reload the plan, or comment on the plan as a whole.", initiative), http.StatusBadRequest)
+		http.Error(w, commentInitiativeGone(initiative), http.StatusBadRequest)
 		return
 	}
 	row, err := s.db.AddComment(p.ID, initiative, c.Sub, body, time.Now().Unix(), planCommentLimit)
@@ -166,6 +183,9 @@ func (s *server) addPlanComment(w http.ResponseWriter, r *http.Request, p *db.Pl
 	case err == nil:
 	case errors.Is(err, db.ErrCommentLimit):
 		http.Error(w, fmt.Sprintf("This plan holds %d comments, the most a plan can have, so yours was not added. Delete comments that are no longer needed, then add it again.", planCommentLimit), http.StatusConflict)
+		return
+	case errors.Is(err, db.ErrCommentInitiativeGone):
+		http.Error(w, commentInitiativeGone(initiative), http.StatusBadRequest)
 		return
 	case errors.Is(err, db.ErrCommentPlanGone):
 		http.Error(w, "The comment was not added: this plan no longer exists. Reload the page to see your plans.", http.StatusNotFound)
@@ -211,7 +231,7 @@ func (s *server) changePlanComment(w http.ResponseWriter, r *http.Request, p *db
 		Resolved *bool   `json:"resolved"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10)).Decode(&in); err != nil {
-		http.Error(w, "The comment was not changed: the request could not be read. Try again.", http.StatusBadRequest)
+		http.Error(w, commentUnreadable(err, "The comment was not changed: the request could not be read. Try again.", "save"), http.StatusBadRequest)
 		return
 	}
 	row := s.loadComment(w, r, p, raw, failed)

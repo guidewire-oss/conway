@@ -202,7 +202,7 @@ func (s *server) handlePlanItem(w http.ResponseWriter, r *http.Request, c auth.C
 		http.Error(w, planNotFound, http.StatusNotFound)
 		return
 	}
-	// The reader's role decides every plan request (specs/042-plan-sharing.md:409).
+	// The reader's role decides every plan request (specs/042-plan-sharing.md:410).
 	role := s.authorizePlan(w, r, p, c, sub)
 	if role == "" {
 		return

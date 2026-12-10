@@ -57,7 +57,7 @@ var _ = Describe("what a plan route needs", func() {
 		Entry("a write to a read route", "PUT", "history", needOwner),
 	)
 
-	// specs/042-plan-sharing.md:119: a person with no manager role must reach
+	// specs/042-plan-sharing.md:105: a person with no manager role must reach
 	// the plan routes at all; each plan then decides what they may do.
 	It("registers the plan routes for every signed-in person", func() {
 		src, err := os.ReadFile("main.go")

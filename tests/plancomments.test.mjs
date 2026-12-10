@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   COMMENT_MAX, commentsButtonHTML, openCommentCounts, initiativeCommentsHTML, commentBodyProblem,
-  commentItemHTML, commentsDialogHTML, commentsBodyHTML, commentBodyHTML, countText,
+  commentItemHTML, commentsDialogHTML, commentsBodyHTML, commentBodyHTML, countText, commentBodyText, readSequence,
 } from '../app/js/plancomments.js';
 import { SHARE_ROLES, shareDialogHTML, sharedNoteHTML, canCommentOnPlan } from '../app/js/planshare.js';
 import { orderTableHTML } from '../app/js/order.js';
@@ -24,7 +24,8 @@ const data = (extra = {}) => ({
 const dialog = (d, opts = {}) => commentsDialogHTML(d, { planName: 'Atlas & Beacon', initiatives: ['Checkout redesign', 'Search relevance'], ...opts });
 
 test('the plan head button says how many comments are open', () => {
-  assert.match(commentsButtonHTML(null), /id="plan-comments"[^>]*>Comments<\/button>/, 'before the count is known it says nothing about it');
+  assert.match(commentsButtonHTML(null), /Comments <span class="badge text-bg-secondary" data-comments-loading>counting…<\/span>/, 'before the count is known it says so, so no badge always means none are open');
+  assert.doesNotMatch(commentsButtonHTML(0), /data-comments-loading|data-comments-open/);
   assert.match(commentsButtonHTML(0), />Comments<\/button>/);
   assert.match(commentsButtonHTML(1), /Comments <span class="badge text-bg-warning" data-comments-open>1 open<\/span>/);
   assert.match(commentsButtonHTML(12), /data-comments-open>12 open</);
@@ -104,6 +105,12 @@ test('the running count says when the text is over the limit, in words', () => {
   assert.equal(countText('x'.repeat(2000)), '2,000 of 2,000 characters');
   assert.equal(countText('x'.repeat(2003)), '2,003 of 2,000 characters: 3 over the limit');
   assert.equal(countText('😀'.repeat(2)), '2 of 2,000 characters', 'an emoji is one character, as the server counts it');
+  // The counter, the check and the request all measure the text as it is sent.
+  const padded = '  ' + 'x'.repeat(1999) + '\n\n';
+  assert.equal(countText(padded), '1,999 of 2,000 characters');
+  assert.equal(commentBodyProblem(padded), '');
+  assert.equal(commentBodyText(padded), 'x'.repeat(1999));
+  assert.equal(countText('   '), '0 of 2,000 characters');
 });
 
 test('the status lines sit outside the part that is drawn again', () => {
@@ -197,4 +204,15 @@ test('the comment role is offered by name and by link, and says what it allows',
 test('a comment’s text keeps its line breaks and wraps long words', () => {
   const css = readFileSync(new URL('../app/css/style.css', import.meta.url), 'utf8');
   assert.match(css, /\.comment-body\s*\{[^}]*white-space:\s*pre-wrap[^}]*overflow-wrap:\s*anywhere/);
+});
+
+test('a comment list read that a newer read overtook is not applied', () => {
+  const reads = readSequence();
+  const opening = reads.next('plan-a');
+  assert.ok(reads.isLatest('plan-a', opening));
+  const dialog = reads.next('plan-a');
+  assert.ok(!reads.isLatest('plan-a', opening), 'the read begun when the plan opened is dropped once the dialog has read');
+  assert.ok(reads.isLatest('plan-a', dialog));
+  assert.ok(reads.isLatest('plan-b', reads.next('plan-b')), 'each plan is ordered on its own');
+  assert.ok(reads.isLatest('plan-a', dialog));
 });

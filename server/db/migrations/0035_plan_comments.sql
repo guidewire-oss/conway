@@ -1,5 +1,5 @@
 -- +goose Up
--- specs/042-plan-sharing.md:372 — comments on a plan.
+-- specs/042-plan-sharing.md:373 — comments on a plan.
 --
 -- A comment is one message on the plan or on one of its initiatives. It holds
 -- the initiative's name as it was when the comment was written, not a link to

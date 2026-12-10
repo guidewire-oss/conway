@@ -7,7 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Plan comments (specs/042-plan-sharing.md:372). A comment is one message on
+// Plan comments (specs/042-plan-sharing.md:373). A comment is one message on
 // a plan or on one of its initiatives. Writing one never touches the plan's
 // own row, so the plan's inputs, history and versions stay as they were.
 
@@ -30,6 +30,10 @@ var ErrCommentLimit = errors.New("the plan holds the most comments it can")
 
 // ErrCommentPlanGone means the plan was deleted while a comment was written.
 var ErrCommentPlanGone = errors.New("the plan no longer exists")
+
+// ErrCommentInitiativeGone reports that the plan, as stored when the comment
+// was about to be added, has no initiative of the name the comment is on.
+var ErrCommentInitiativeGone = errors.New("the plan has no initiative of that name")
 
 const commentColumns = `id, initiative, author, created_at, edited_at, body, resolved_by, resolved_at`
 
@@ -81,12 +85,20 @@ func (d *DB) AddComment(planID, initiative, author, body string, at int64, limit
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	var id string
-	if err := tx.QueryRow(ctx, `SELECT id FROM plans WHERE id=$1 FOR UPDATE`, planID).Scan(&id); err != nil {
+	// The plan's row is locked, so the initiative is checked against the plan
+	// as it is stored now, not as the request first read it: a rename or
+	// removal that landed in between is seen here.
+	var named bool
+	if err := tx.QueryRow(ctx, `SELECT $2='' OR EXISTS(
+		SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(initiatives)='array' THEN initiatives ELSE '[]'::jsonb END) AS i
+		WHERE i->>'name'=$2) FROM plans WHERE id=$1 FOR UPDATE`, planID, initiative).Scan(&named); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrCommentPlanGone
 		}
 		return nil, err
+	}
+	if !named {
+		return nil, ErrCommentInitiativeGone
 	}
 	var held int
 	if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM plan_comments WHERE plan_id=$1`, planID).Scan(&held); err != nil {

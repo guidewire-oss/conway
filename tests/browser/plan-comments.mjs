@@ -69,6 +69,8 @@ try {
   // On the plan as a whole (AC 4.1).
   await writer.locator('[data-comment-add]').click();
   await said(writer, 'comments-status', /Comment added on the plan\./);
+  // A comment does not change the plan, so the plan head must not report a save (AC 4.5).
+  assert.doesNotMatch(await writer.locator('#plan-save-status').textContent(), /Saving|Changes saved|Could not save/, 'adding a comment is not reported as saving the plan');
   assert.equal(await box.inputValue(), '', 'the box is ready for the next comment');
   // On one initiative.
   await box.fill('Beacon looks short for this.');
