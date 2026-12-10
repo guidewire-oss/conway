@@ -86,7 +86,8 @@ const planListColumns = `SELECT plans.id,plans.owner,plans.name,plans.horizon_we
 // (specs/042-plan-sharing.md:205). Plans they own are not among them.
 func (d *DB) ListSharedPlans(person string) ([]PlanRow, error) {
 	rows, err := d.pool.Query(context.Background(), planListColumns+`,
-	             CASE WHEN s.via='link' THEN plans.link_role ELSE s.role END
+	             CASE WHEN s.via='named' THEN s.role ELSE '' END,
+	             CASE WHEN plans.link_role='none' THEN '' ELSE plans.link_role END
 	        FROM plans JOIN plan_shares s ON s.plan_id = plans.id
 	       WHERE lower(s.person)=lower($1) AND plans.owner<>$1
 	         AND (s.via='named' OR plans.link_role<>'none')
@@ -98,11 +99,14 @@ func (d *DB) ListSharedPlans(person string) ([]PlanRow, error) {
 	out := []PlanRow{}
 	for rows.Next() {
 		var p PlanRow
+		var named, link string
 		if err := rows.Scan(&p.ID, &p.Owner, &p.Name, &p.HorizonWeeks, &p.CapacityLoss,
 			&p.TeamCount, &p.InitiativeCount, &p.RosterID, &p.CreatedAt, &p.UpdatedAt,
-			&p.PeriodStart, &p.BaselineCount, &p.EstimateModel, &p.Access); err != nil {
+			&p.PeriodStart, &p.BaselineCount, &p.EstimateModel, &named, &link); err != nil {
 			return nil, err
 		}
+		// The same rule an opened plan uses, so the list never shows less.
+		p.Access = HigherRole(named, link)
 		p.SharedBy = p.Owner
 		out = append(out, p)
 	}

@@ -21,6 +21,29 @@ const (
 	ViaLink     = "link"
 )
 
+// roleRank orders share roles: a higher rank includes every lower one.
+func roleRank(role string) int {
+	switch role {
+	case RoleEdit:
+		return 3
+	case RoleComment:
+		return 2
+	case RoleView:
+		return 1
+	}
+	return 0
+}
+
+// HigherRole is the higher of a role given by name and a plan's general
+// access, which is what a person has (specs/042-plan-sharing.md:387). The
+// plan list and an opened plan both use it, so they agree.
+func HigherRole(named, link string) string {
+	if roleRank(link) > roleRank(named) {
+		return link
+	}
+	return named
+}
+
 // ShareRow is one person's access to one plan.
 type ShareRow struct {
 	Person    string `json:"person"`
@@ -161,6 +184,15 @@ func (d *DB) DeleteShare(planID, person, by string, at int64) (bool, error) {
 		return false, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	// The plan's row is locked first, as every other change to its access
+	// does, so a removal and a role change for the same person take turns.
+	var id string
+	if err := tx.QueryRow(ctx, `SELECT id FROM plans WHERE id=$1 FOR UPDATE`, planID).Scan(&id); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		return false, err
+	}
 	var stored string
 	err = tx.QueryRow(ctx, `DELETE FROM plan_shares WHERE plan_id=$1 AND lower(person)=lower($2) RETURNING person`, planID, person).Scan(&stored)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -211,12 +243,33 @@ func (d *DB) SetPlanLinkRole(planID, role, by string, at int64) error {
 // NoteLinkVisit remembers a person who opened a plan through general access,
 // so the plan stays in their shared list. A person already listed is left as
 // they are.
+//
+// The plan's row is locked while general access is read, so a visit cannot
+// be recorded after general access was turned off and its visitors forgotten.
+// The lock is shared: visits do not wait for each other.
 func (d *DB) NoteLinkVisit(planID, person string, at int64) error {
-	_, err := d.pool.Exec(context.Background(),
-		`INSERT INTO plan_shares(plan_id,person,role,via,granted_by,granted_at)
-		 SELECT id,$2,'view','link','',$3 FROM plans WHERE id=$1 AND link_role<>'none'
-		 ON CONFLICT DO NOTHING`, planID, person, at)
-	return err
+	ctx := context.Background()
+	tx, err := d.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var link string
+	if err := tx.QueryRow(ctx, `SELECT link_role FROM plans WHERE id=$1 FOR SHARE`, planID).Scan(&link); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		return err
+	}
+	if link == LinkNone || link == "" {
+		return nil
+	}
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO plan_shares(plan_id,person,role,via,granted_by,granted_at) VALUES($1,$2,'view','link','',$3)
+		 ON CONFLICT DO NOTHING`, planID, person, at); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // ListAccessEvents returns a plan's access changes, newest first.

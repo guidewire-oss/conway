@@ -435,6 +435,16 @@ var _ = Describe("plan sharing", Label("database"), func() {
 		})
 	})
 
+	// FR-008: the list and the open plan agree on the role.
+	It("gives a named viewer the link's higher role, in the list as in the open plan", func() {
+		reader := account("share-reader", "manager")
+		shared(reader.Sub, "view")
+		Expect(call("PUT", at("/access/link"), `{"role":"comment"}`, owner).Code).To(Equal(200))
+
+		Expect(object(call("GET", at(""), "", reader))).To(HaveKeyWithValue("access", "comment"))
+		Expect(mine(reader)).To(HaveKeyWithValue("access", "comment"))
+	})
+
 	Describe("the plan's own life", func() {
 		// AC 5.5, FR-018
 		It("deletes shares and the access record with the plan", func() {

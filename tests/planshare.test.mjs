@@ -8,6 +8,8 @@ import {
   shareDialogHTML, accessEventText,
 } from '../app/js/planshare.js';
 
+const readFileSyncText = async (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
+
 const access = (extra = {}) => ({
   owner: 'morgan', role: 'owner', canShare: true, linkRole: 'none', named: 2, limit: 200, sso: false, events: [],
   people: [
@@ -107,7 +109,29 @@ test('controls that change a plan are hidden from a person who can only view it'
   const { readFile } = await import('node:fs/promises');
   const css = await readFile(new URL('../app/css/style.css', import.meta.url), 'utf8');
   const rule = css.slice(css.indexOf('body.plan-readonly'), css.indexOf('display: none !important', css.indexOf('body.plan-readonly')));
-  for (const control of ['.ord-edit', '.ord-pin', '#sched-save', '.pod-edit', '#sites-fix', '#remedy-apply', '#unknown-fix']) {
-    assert.ok(rule.includes(`body.plan-readonly ${control}`), `${control} is hidden for the view role`);
-  }
+  const hidden = (scope) => rule.split(',').map((s) => s.replace(/[{\s]+$/, '').trim()).filter((s) => s.startsWith(`body.${scope} `)).map((s) => s.slice(`body.${scope} `.length)).sort();
+  // Every control the rule hides is named here, so one that stops being
+  // hidden, or a new one, fails this test.
+  assert.deepEqual(hidden('plan-readonly'), ['#cal-add', '#ord-accept', '#ord-unoptimize', '#remedy-apply', '#sched-save', '#sites-fix', '#unknown-fix',
+    '.cal-del', '.ord-edit', '.ord-pin', '.pod-edit', '.setup-apply', '.setup-dismiss', '.setup-keep'].sort());
+  assert.deepEqual(hidden('plan-not-owner'), ['.bl-activate', '.bl-delete', '.bl-save']);
+  assert.ok(!rule.includes('#ord-optimize,'), 'the optimized-order preview saves nothing, so a viewer may open it');
+});
+
+test('a dialog that repaints keeps the wrapper the modal controller made', async () => {
+  const modal = await readFileSyncText('../app/js/modal.js');
+  assert.match(modal, /export function setModalContent\(ov, html\)/);
+  const share = await readFileSyncText('../app/js/planshare.js');
+  assert.match(share, /setModalContent\(ov, shareDialogHTML\(/, 'the Share dialog repaints through the controller');
+  assert.doesNotMatch(share.slice(share.indexOf('const paint')), /ov\.innerHTML = shareDialogHTML/);
+});
+
+test('the hint for single sign-on is a whole sentence', () => {
+  const html = shareDialogHTML(access({ sso: true }), { planName: 'Atlas', link: 'x' });
+  assert.match(html, /a person your organisation has given no Conway role cannot sign in, so cannot open the plan\./);
+});
+
+test('a person with no manager role keeps the Plans menu button', async () => {
+  const main = await readFileSyncText('../app/js/main.js');
+  assert.match(main, /group\?\.querySelectorAll\('\.dropdown-menu \.tab'\)/, 'only the menu entries are narrowed, never the button that opens the menu');
 });

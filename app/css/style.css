@@ -816,7 +816,7 @@ button.plan-score-circle:focus-visible { outline: 3px solid var(--accent); outli
    plan is not offered the controls that do. The server refuses them anyway.
    Gap for docs/COMPONENTS.md: Bootstrap has no role-scoped visibility utility. */
 body.plan-readonly .ord-edit, body.plan-readonly .ord-pin, body.plan-readonly #sched-save, body.plan-readonly #cal-add,
-body.plan-readonly .cal-del, body.plan-readonly #ord-optimize, body.plan-readonly #ord-unoptimize,
+body.plan-readonly .cal-del, body.plan-readonly #ord-accept, body.plan-readonly #ord-unoptimize,
 body.plan-readonly .pod-edit, body.plan-readonly #sites-fix, body.plan-readonly #remedy-apply, body.plan-readonly #unknown-fix,
 body.plan-readonly .setup-apply, body.plan-readonly .setup-keep, body.plan-readonly .setup-dismiss,
 body.plan-not-owner .bl-save, body.plan-not-owner .bl-activate, body.plan-not-owner .bl-delete { display: none !important; }

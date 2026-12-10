@@ -1,7 +1,7 @@
 // Plan sharing (specs/042-plan-sharing.md:76): who can open a plan and with
 // which role. Rendering is pure and exported for tests; openShare owns the
 // dialog and its requests.
-import { openModal, closeModal } from './modal.js';
+import { openModal, closeModal, setModalContent } from './modal.js';
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const when = (at) => (Number.isFinite(at) && at > 0 ? new Date(at * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : 'time unknown');
@@ -97,7 +97,7 @@ export function shareDialogHTML(access, { planName, link }) {
         <select class="form-select w-auto" id="share-new-role" aria-label="Role for the person you are adding">${SHARE_ROLES.map((r) => `<option value="${r}">${roleLabel(r)}</option>`).join('')}</select>
         <button class="btn btn-primary" type="submit" data-share-add>Share</button>
       </div>
-      <div class="form-text" id="share-person-hint">Enter the name the person signs in to Conway with${access?.sso ? ', or their email address if they have not signed in yet. They must be able to sign in to this Conway: a person your organisation has given no Conway role cannot' : ''}. <strong>Can view</strong> reads the plan and tries changes without saving. <strong>Can edit</strong> also changes the plan and saves versions.</div>
+      <div class="form-text" id="share-person-hint">Enter the name the person signs in to Conway with${access?.sso ? ', or their email address if they have not signed in yet. They must be able to sign in to this Conway: a person your organisation has given no Conway role cannot sign in, so cannot open the plan' : ''}. <strong>Can view</strong> reads the plan and tries changes without saving. <strong>Can edit</strong> also changes the plan and saves versions.</div>
     </form>
     <h3 class="h6" tabindex="-1" data-share-heading>People with access (${count} of ${limit} named people)</h3>
     <ul class="list-group mb-3" data-share-list>
@@ -148,7 +148,7 @@ export function openShare({ plan, request, onChanged }) {
   };
   const reason = async (r, fallback) => ((await r?.text().catch(() => ''))?.trim().slice(0, 400)) || fallback;
   const paint = (access, focus) => {
-    ov.innerHTML = shareDialogHTML(access, { planName: plan.name, link: planLink(location.href, plan.id) });
+    setModalContent(ov, shareDialogHTML(access, { planName: plan.name, link: planLink(location.href, plan.id) }));
     ov.querySelector('[data-share-close]').addEventListener('click', close);
     ov.querySelector('[data-share-done]').addEventListener('click', close);
     ov.querySelector('[data-share-form]').addEventListener('submit', add);

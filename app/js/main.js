@@ -178,7 +178,8 @@ async function offerSharedPlans() {
   }
   if (!sharedPlans) return;
   const group = document.getElementById('plan-group');
-  group?.querySelectorAll('.tab').forEach((tab) => { if (tab.dataset.view !== 'plan') tab.hidden = true; });
+  // Only the menu's entries are narrowed: the button that opens the menu stays.
+  group?.querySelectorAll('.dropdown-menu .tab').forEach((tab) => { if (tab.dataset.view !== 'plan') tab.hidden = true; });
   const plans = group?.querySelector('.tab[data-view="plan"]');
   if (plans) plans.textContent = 'Plans shared with me';
   group?.removeAttribute('hidden');

@@ -47,7 +47,7 @@ var _ = Describe("what a plan route needs", func() {
 		Entry("ask the assistant", "POST", "assistant", needOwner),
 		Entry("record a decision", "POST", "decisions", needOwner),
 		Entry("read the weekly review", "GET", "reviews", needOwner),
-		Entry("read the ready queue", "GET", "ready", needOwner),
+		Entry("read the ready queue", "GET", "ready-queue", needOwner),
 		Entry("read linked sheets", "GET", "sources", needOwner),
 		Entry("a route nobody listed", "POST", "something-new", needOwner),
 		Entry("a write to a read route", "PUT", "history", needOwner),

@@ -54,6 +54,7 @@ try {
   await owner.waitForFunction(() => document.activeElement?.id === 'share-person');
   assert.match(await dialog.textContent(), /People with access \(0 of 200 named people\)/);
   assert.equal(await dialog.locator('#share-link-role').inputValue(), 'none', 'a plan starts Restricted (AC 2.4)');
+  assert.equal(await owner.locator('#share-overlay > .modal-dialog > .modal-box.modal-content').count(), 1, 'the loaded dialog keeps the modal wrapper');
   assert.equal(await dialog.locator('#share-link-role option[value=edit]').count(), 0, 'the link never offers edit');
 
   // A missing name and an unknown name are refused in place, by keyboard (AC 1.3).
@@ -137,6 +138,17 @@ try {
   assert.equal(await guest.locator('.plan-setup').isVisible(), false, 'plan setup is not offered to a viewer');
   await guest.locator('.ord-edit').first().waitFor({ state: 'attached' });
   assert.equal(await guest.locator('.ord-edit').first().isVisible(), false, 'editing an initiative is not offered to a viewer');
+  assert.equal(await guest.locator('#plan-btn').isVisible(), true, 'the Plans menu stays reachable for a person with no manager role');
+  // Assumptions can be read, and say why they cannot be changed here.
+  await guest.locator('#sched-open').click();
+  await guest.locator('[data-sched-readonly]').waitFor();
+  assert.match(await guest.locator('[data-sched-readonly]').textContent(), /You have the view role on this plan, so these assumptions are shown for reading/);
+  assert.equal(await guest.locator('#sched-dialog input:not([disabled]), #sched-dialog select:not([disabled])').count(), 0);
+  await guest.locator('#sched-cancel').click();
+  // The timeline reads without its editing controls.
+  await guest.locator('#view-timeline').click();
+  await guest.locator('[data-timeline-readonly]').waitFor();
+  assert.equal(await guest.locator('#tl-undo').count(), 0, 'Undo is not offered to a viewer');
   // The other views read normally, and History offers no saving.
   await guest.locator('#plan-view-network').click();
   await guest.locator('#plan-view-network[aria-pressed=true]').waitFor();

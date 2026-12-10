@@ -81,10 +81,7 @@ func effectiveRole(named, link string) string {
 	if link == db.LinkNone {
 		link = ""
 	}
-	if planRank(link) > planRank(named) {
-		return link
-	}
-	return named
+	return db.HigherRole(named, link)
 }
 
 // planViewPosts are the POST routes that calculate and save nothing: a viewer

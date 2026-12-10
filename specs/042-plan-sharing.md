@@ -80,8 +80,9 @@ opened it, so that my save does not silently undo their work.
 **AC 1.1: Share with a person who has signed in before**
 
 > Given a plan I own and a person with a Conway account
-> When I open Share, enter their sign-in name or email address, choose
-> "Can comment" and confirm
+> When I open Share, enter their sign-in name or email address, choose a role
+> ("Can view" or "Can edit" in increment 1; "Can comment" arrives with
+> comments in increment 2, Decision 7) and confirm
 > Then they are listed under the plan's access with that role, and the plan
 > appears in their list of plans as shared with them
 
@@ -132,7 +133,8 @@ opened it, so that my save does not silently undo their work.
 
 > Given a plan I own
 > When I change general access from "Restricted" to "Anyone signed in to this
-> Conway with the link" and choose "Can view" or "Can comment"
+> Conway with the link" and choose "Can view" (or "Can comment" from
+> increment 2, Decision 7)
 > Then any signed-in person who opens the link gets that role, and the plan is
 > added to their shared list from then on
 
@@ -384,7 +386,9 @@ opened it, so that my save does not silently undo their work.
 
 - Plan has many PlanShare and many PlanComment; deleting the plan deletes them
 - (planId, person) is unique: one role per person per plan
-- A named share outranks link access for the same person
+- A person has the higher of the role given to them by name and the plan's
+  general access, so turning general access on never takes anything away from
+  a person already listed
 
 ---
 

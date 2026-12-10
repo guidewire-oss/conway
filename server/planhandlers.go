@@ -19,7 +19,6 @@ import (
 
 const maxUpload = 20 << 20 // 20 MB
 
-// handlePlans: GET lists the caller's plans (admins: all); POST creates one.
 // listPlansFor returns the plans a person can open: their own, then the ones
 // shared with them, each marked with their role (specs/042-plan-sharing.md:205).
 func (s *server) listPlansFor(c auth.Claims) ([]db.PlanRow, error) {
@@ -48,6 +47,8 @@ func (s *server) listPlansFor(c auth.Claims) ([]db.PlanRow, error) {
 	return append(rows, shared...), nil
 }
 
+// handlePlans: GET lists the plans the caller can open (admins: all); POST
+// creates one.
 func (s *server) handlePlans(w http.ResponseWriter, r *http.Request, c auth.Claims) {
 	if s.db == nil {
 		http.Error(w, "planning requires the database", 503)
@@ -378,9 +379,9 @@ func (s *server) uploadPlanTeams(w http.ResponseWriter, r *http.Request, p *db.P
 // listPlanSites returns the plan's site table (spec 003 FR-006): every site
 // the roster references, configured or not, flagged so the UI can ask for the
 // missing timezones. The table is seeded from the roster on first read
-// (FR-010) and persisted immediately, so the sites editor owns one state.
-// listPlanSites reads the plan's sites, seeded from its roster. The seeded
-// table is stored only for a reader who may change the plan.
+// (FR-010). With store, the seeded table is saved at once, so the sites editor
+// owns one state; without it nothing is saved, because the reader may not
+// change the plan (specs/042-plan-sharing.md:157).
 func (s *server) listPlanSites(w http.ResponseWriter, p *db.PlanRow, store bool) {
 	var sites []planning.Site
 	if len(p.Sites) > 0 {

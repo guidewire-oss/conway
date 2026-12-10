@@ -170,7 +170,19 @@ export function initPlanUI() {
     const open = ev.target.closest?.('#sched-open');
     if (!open) return;
     const d = document.getElementById('sched-dialog');
-    if (d && !d.hidden) d.querySelector('input, select')?.focus();
+    if (!d || d.hidden) return;
+    if (current && !canEditPlan(current)) {
+      // A reader may read the assumptions; nothing here can be changed or
+      // saved (specs/042-plan-sharing.md:157), and the dialog says so.
+      d.querySelectorAll('input, select, textarea, button:not(#sched-cancel)').forEach((el) => { el.disabled = true; });
+      if (!d.querySelector('[data-sched-readonly]')) {
+        d.querySelector('#sched-cancel')?.insertAdjacentHTML('beforebegin', `<p class="alert alert-secondary py-2" data-sched-readonly>You have the ${esc(current.access)} role on this plan, so these assumptions are shown for reading. Only a person with the edit role or the owner, ${esc(current.sharedBy || 'the owner')}, can change them.</p>`);
+      }
+      const cancel = d.querySelector('#sched-cancel');
+      if (cancel) { cancel.textContent = 'Close'; cancel.focus(); }
+      return;
+    }
+    d.querySelector('input, select')?.focus();
   });
   wireBaselineDelegation();
   root = document.getElementById('plan-root');
@@ -385,9 +397,13 @@ async function openPlan(id, route = null) {
     // this person (specs/042-plan-sharing.md:124). Nothing of the plan is shown.
     const why = ((await r?.text().catch(() => '')) || '').trim().slice(0, 400);
     if (ticket !== planLoadTicket) return;
+    // Nothing of an earlier plan stays behind a plan that did not open.
+    disposeAssistant?.(); disposeAssistant = null; disposeForecast?.(); disposeForecast = null; disposeHistory?.(); disposeHistory = null; disposeTimeline?.(); disposeTimeline = null;
+    current = null;
     setPlanAccessClasses(null);
+    const failed = r ? 'The plan could not be loaded because of a server problem. Reload the page to try again.' : 'The plan could not be loaded: the connection failed. Reload the page to try again.';
     root.innerHTML = `<div class="plan-head"><h2>Plan not available</h2></div>
-      <p class="alert alert-warning" role="alert" data-plan-unavailable>${esc(why || 'The plan could not be loaded: the connection failed. Reload the page to try again.')}</p>
+      <p class="alert alert-warning" role="alert" data-plan-unavailable>${esc(why || failed)}</p>
       <button type="button" class="btn btn-secondary plan-back">See your plans</button>`;
     root.querySelector('.plan-back').addEventListener('click', renderList);
     return;
@@ -1418,7 +1434,9 @@ async function renderTimeline() {
   const spanWeeks = (spans.find((sp) => sp.id === spanSel) || spans[0]).weeks;
   host.innerHTML = `
     ${timelineControlsHTML({ lens, horizon, spans, spanSel, initiativeFilter: current.tlInitiativeFilter, teamFilter: current.tlTeamFilter, hideEmpty: current.tlHideEmpty, ghost: current.tlGhost })}
-    <p class="hint">${current.isDraft ? '' : 'Click a bar, then drag its middle to move it or an edge to change its estimate. '}Edits autosave to the working plan. <button class="btn btn-secondary" type="button" id="tl-undo" ${!dragHistory.length || current.isDraft ? 'disabled' : ''}>${icon('undo')} Undo last edit${dragHistory.length ? ` (${dragHistory.length} available)` : ''}</button></p>
+    ${canEditPlan(current)
+    ? `<p class="hint">${current.isDraft ? '' : 'Click a bar, then drag its middle to move it or an edge to change its estimate. '}Edits autosave to the working plan. <button class="btn btn-secondary" type="button" id="tl-undo" ${!dragHistory.length || current.isDraft ? 'disabled' : ''}>${icon('undo')} Undo last edit${dragHistory.length ? ` (${dragHistory.length} available)` : ''}</button></p>`
+    : `<p class="hint" data-timeline-readonly>You have the ${esc(current.access)} role on this plan, so the timeline is shown for reading. Select a bar to see its dates and dependencies.</p>`}
     <p id="tl-drag-note" role="status" hidden></p>
     <div id="tl-main"></div>
     <div id="tl-inspector"></div>
@@ -1532,11 +1550,18 @@ async function renderTimeline() {
     if (current.isDraft) {
       form?.querySelectorAll('input,button').forEach((el) => { el.disabled = true; });
       if (form) form.insertAdjacentHTML('beforebegin', '<p class="hint">Save the imported inputs before editing the timeline.</p>');
+    } else if (!canEditPlan(current)) {
+      // A reader sees the precise dates, not controls the server would refuse
+      // (specs/042-plan-sharing.md:157).
+      holder.querySelectorAll('.tl-precise-edit input, .tl-precise-edit button, [data-release-pod]').forEach((el) => { el.disabled = true; });
+      form?.querySelector('button[type="submit"]')?.remove();
+      holder.querySelectorAll('[data-release-pod]').forEach((el) => el.remove());
+      if (form) form.insertAdjacentHTML('beforebegin', `<p class="hint" data-timeline-inspector-readonly>You have the ${esc(current.access)} role on this plan, so these dates are shown for reading.</p>`);
     }
     holder.querySelectorAll('[data-release-pod]').forEach((button) => button.addEventListener('click', () => releasePlacement(si?.name, button.dataset.releasePod)));
     form?.addEventListener('submit', async (ev) => {
       ev.preventDefault();
-      if (timelineMutationPending || current.isDraft) return;
+      if (timelineMutationPending || current.isDraft || !canEditPlan(current)) return;
       const it = (current.initiatives || []).find((i) => i.name === form.dataset.init);
       if (!it || !form.reportValidity()) return;
       try {
