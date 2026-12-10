@@ -225,10 +225,10 @@ func (d *DB) ApplySourceVersion(ctx context.Context, p *PlanRow, source PlanSour
 	if err != nil || tag.RowsAffected() != 1 {
 		return false, err
 	}
-	tag, err = tx.Exec(ctx, `UPDATE plans SET teams=$2,initiatives=$3,updated_at=$4 WHERE id=$1
+	tag, err = tx.Exec(ctx, `UPDATE plans SET teams=$2,initiatives=$3,updated_at=$4,updated_by=$11,revision=revision+1 WHERE id=$1
 	 AND teams IS NOT DISTINCT FROM $5::jsonb AND initiatives IS NOT DISTINCT FROM $6::jsonb
 	 AND scheduling IS NOT DISTINCT FROM $7::jsonb AND sites IS NOT DISTINCT FROM $8::jsonb
-	 AND horizon_weeks=$9 AND capacity_loss=$10`, p.ID, jsonbArg(teams), jsonbArg(inits), application.AppliedAt, jsonbArg(p.Teams), jsonbArg(p.Initiatives), jsonbArg(p.Scheduling), jsonbArg(p.Sites), p.HorizonWeeks, p.CapacityLoss)
+	 AND horizon_weeks=$9 AND capacity_loss=$10`, p.ID, jsonbArg(teams), jsonbArg(inits), application.AppliedAt, jsonbArg(p.Teams), jsonbArg(p.Initiatives), jsonbArg(p.Scheduling), jsonbArg(p.Sites), p.HorizonWeeks, p.CapacityLoss, application.Actor)
 	if err != nil || tag.RowsAffected() != 1 {
 		return false, err
 	}
