@@ -1,4 +1,4 @@
-// Real-browser journey for specs/042-plan-sharing.md:211, launched by
+// Real-browser journey for specs/042-plan-sharing.md:213, launched by
 // server/plancomments_browser_test.go against an isolated database. A person
 // with the comment role writes on the plan and on one initiative; a viewer
 // reads; the owner resolves, reopens and deletes; the plan is not changed.
@@ -88,10 +88,54 @@ try {
   await editBox.waitFor();
   await writer.waitForFunction(() => document.activeElement?.hasAttribute('data-comment-edit-body'));
   await editBox.fill('Beacon looks two weeks short for this.');
+  // Something else redraws the list: what was typed is still there.
+  await items.nth(0).locator('[data-comment-delete]').click();
+  await dialog.locator('[data-comment-keep]').click();
+  assert.equal(await editBox.inputValue(), 'Beacon looks two weeks short for this.', 'a redraw keeps an edit in progress');
   await dialog.locator('[data-comment-save]').click();
   await said(writer, 'comments-status', /Comment changed\./);
   assert.match(await items.nth(1).textContent(), /Beacon looks two weeks short for this\./);
   assert.match(await items.nth(1).textContent(), /edited \d{4}-\d\d-\d\d/);
+
+  // Resolving while the resolved group is closed opens it and keeps the
+  // keyboard on that comment.
+  await items.nth(0).locator('[data-comment-resolve]').click();
+  await said(writer, 'comments-status', /Comment resolved/);
+  const group = dialog.locator('[data-comments-resolved]');
+  await group.locator('summary').click();
+  assert.equal(await group.evaluate((el) => el.open), false);
+  await items.nth(0).locator('[data-comment-resolve]').click();
+  await writer.waitForFunction(() => document.querySelectorAll('#comments-overlay [data-comments-resolved] [data-comment]').length === 2);
+  assert.equal(await group.evaluate((el) => el.open), true, 'the group opens to show what was just resolved');
+  assert.equal(await writer.evaluate(() => document.activeElement?.dataset.resolved), '0', 'focus is on that comment’s Reopen button');
+  assert.equal(await writer.evaluate(() => Boolean(document.activeElement?.closest('[data-comments-resolved]'))), true);
+  for (let left = 2; left > 0; left--) {
+    await group.locator('[data-comment-resolve]').first().click();
+    await said(writer, 'comments-status', /Comment reopened\./);
+    await writer.waitForFunction((n) => document.querySelectorAll('#comments-overlay [data-comments-resolved] [data-comment]').length === n, left - 1);
+  }
+  assert.equal(await items.count(), 2);
+
+  // A comment that was stored while the list could not be read again is
+  // reported as stored, and the box is emptied so it is not added twice.
+  let failNextRead = false;
+  const flaky = (route) => (failNextRead && route.request().method() === 'GET' ? (failNextRead = false, route.abort()) : route.continue());
+  await writer.route('**/api/plan/*/comments', flaky);
+  await box.fill('A third thought.');
+  failNextRead = true;
+  await writer.locator('[data-comment-add]').click();
+  await said(writer, 'comments-error', /Your comment was added, but the list could not be read again\. Close this dialog and open Comments again to see it\./);
+  assert.equal(await box.inputValue(), '');
+  await writer.unroute('**/api/plan/*/comments', flaky);
+  await writer.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+  await writer.locator('#plan-comments').click();
+  await writer.waitForFunction(() => document.querySelectorAll('#comments-overlay [data-comments-list] [data-comment]').length === 3);
+  // Its author deletes it again.
+  await items.nth(2).locator('[data-comment-delete]').click();
+  await dialog.locator('[data-comment-confirm]').click();
+  await said(writer, 'comments-status', /Comment deleted\./);
+  assert.equal(await items.count(), 2);
 
   // The dialog fits a phone-width window (NFR-006).
   await writer.setViewportSize({ width: 360, height: 760 });
@@ -114,6 +158,17 @@ try {
   assert.equal(await writer.locator('#comment-on').inputValue(), 'Checkout redesign', 'a new comment goes to the initiative being read');
   await dialog.locator('[data-comments-all]').click();
   assert.equal(await dialog.locator('[data-comments-list] [data-comment]').count(), 2);
+  assert.equal(await writer.locator('#comment-on').inputValue(), 'Checkout redesign', 'showing all keeps what the next comment is about');
+  await writer.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+  // Choosing another initiative to comment on leaves the one-initiative view,
+  // so a comment added there would be in the list.
+  await mark.click();
+  await dialog.locator('[data-comments-filter]').waitFor();
+  await writer.locator('#comment-on').selectOption('Search relevance');
+  await dialog.locator('[data-comments-filter]').waitFor({ state: 'detached' });
+  assert.equal(await dialog.locator('[data-comments-list] [data-comment]').count(), 2);
+  assert.equal(await writer.locator('#comment-on').inputValue(), 'Search relevance');
   await writer.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });
   await writer.close();

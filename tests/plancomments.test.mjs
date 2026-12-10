@@ -1,11 +1,11 @@
-// specs/042-plan-sharing.md:211 — the page side of plan comments: the count in
+// specs/042-plan-sharing.md:213 — the page side of plan comments: the count in
 // the plan head, the mark on an initiative, and the Comments dialog.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   COMMENT_MAX, commentsButtonHTML, openCommentCounts, initiativeCommentsHTML, commentBodyProblem,
-  commentItemHTML, commentsDialogHTML, commentBodyHTML,
+  commentItemHTML, commentsDialogHTML, commentsBodyHTML, commentBodyHTML, countText,
 } from '../app/js/plancomments.js';
 import { SHARE_ROLES, shareDialogHTML, sharedNoteHTML, canCommentOnPlan } from '../app/js/planshare.js';
 import { orderTableHTML } from '../app/js/order.js';
@@ -78,8 +78,47 @@ test('a resolved comment says who resolved it and offers reopening to those who 
   assert.match(resolved, /data-comment-resolve="2" data-resolved="0"[^>]*>Reopen</);
   const open = commentItemHTML(comment({ canEdit: true, canResolve: true, canDelete: true }));
   assert.match(open, /data-comment-resolve="7" data-resolved="1"[^>]*>Resolve</);
-  assert.match(open, /data-comment-edit="7"[^>]*aria-label="Edit your comment"/);
-  assert.match(open, /data-comment-delete="7"[^>]*aria-label="Delete the comment by riley"/);
+  // Two comments by one person are told apart by their time.
+  assert.match(open, /data-comment-resolve="7"[^>]*aria-label="Resolve the comment by riley from 2026-12-09 00:00 UTC"/);
+  assert.match(open, /data-comment-edit="7"[^>]*aria-label="Edit your comment from 2026-12-09 00:00 UTC"/);
+  assert.match(open, /data-comment-delete="7"[^>]*aria-label="Delete the comment by riley from 2026-12-09 00:00 UTC"/);
+});
+
+test('the question before a delete is tied to both of its answers', () => {
+  const html = commentItemHTML(comment({ canDelete: true }), 'delete');
+  assert.match(html, /id="comment-delete-q-7">Delete this comment\? It cannot be brought back\.</);
+  assert.match(html, /data-comment-confirm="7" aria-describedby="comment-delete-q-7">Delete comment</);
+  assert.match(html, /data-comment-keep="7" aria-describedby="comment-delete-q-7">Keep it</);
+});
+
+test('a comment being rewritten keeps what was typed when the list is drawn again', () => {
+  const c = comment({ canEdit: true });
+  assert.match(commentItemHTML(c, 'edit'), /data-comment-edit-body="7"[^>]*>Beacon looks short\.<\/textarea>/, 'it starts from the stored text');
+  assert.match(commentItemHTML(c, 'edit', 'Beacon <is> short'), /data-comment-edit-body="7"[^>]*>Beacon &lt;is&gt; short<\/textarea>/);
+  const body = commentsBodyHTML(data({ comments: [c] }), { modes: { 7: 'edit' }, edits: { 7: 'half a thought' } });
+  assert.match(body, />half a thought<\/textarea>/);
+});
+
+test('the running count says when the text is over the limit, in words', () => {
+  assert.equal(countText(''), '0 of 2,000 characters');
+  assert.equal(countText('x'.repeat(2000)), '2,000 of 2,000 characters');
+  assert.equal(countText('x'.repeat(2003)), '2,003 of 2,000 characters: 3 over the limit');
+  assert.equal(countText('😀'.repeat(2)), '2 of 2,000 characters', 'an emoji is one character, as the server counts it');
+});
+
+test('the status lines sit outside the part that is drawn again', () => {
+  const html = dialog(data());
+  const at = html.indexOf('data-comments-body');
+  assert.ok(at > 0);
+  assert.ok(html.indexOf('id="comments-status"') < at && html.indexOf('id="comments-error"') < at, 'a repaint of the body leaves the live regions in place');
+  const body = commentsBodyHTML(data());
+  assert.doesNotMatch(body, /comments-status"|id="comments-error"/);
+  assert.match(dialog(null), /id="comments-status"[^>]*>Loading comments…</);
+});
+
+test('the resolved group stays open when it is asked to', () => {
+  assert.match(commentsBodyHTML(data(), { resolvedOpen: true }), /<details class="mb-3" data-comments-resolved open>/);
+  assert.match(commentsBodyHTML(data()), /<details class="mb-3" data-comments-resolved>/);
 });
 
 test('the dialog lists open comments first and keeps resolved ones apart', () => {
@@ -119,11 +158,26 @@ test('an empty list says so, and a full plan says how to make room', () => {
 });
 
 test('the dialog can show one initiative’s comments and says how to see the rest', () => {
-  const html = dialog(data(), { on: 'Checkout redesign', only: true });
+  const html = dialog(data(), { on: 'Checkout redesign', filter: 'Checkout redesign' });
   assert.match(html, /data-comment="1"/);
   assert.doesNotMatch(html, /data-comment="3"/);
   assert.match(html, /Showing comments on <strong>Checkout redesign<\/strong>\./);
   assert.match(html, /<button type="button" class="btn btn-link p-0 align-baseline" data-comments-all>Show all comments<\/button>/);
+});
+
+test('what a new comment is about is kept apart from which comments are shown', () => {
+  const d = data({ canComment: true, role: 'comment' });
+  // All comments shown, with an initiative already chosen for the next one.
+  const all = commentsBodyHTML(d, { initiatives: ['Checkout redesign', 'Search relevance'], on: 'Search relevance' });
+  assert.match(all, /<option value="Search relevance" selected>/);
+  assert.match(all, /data-comment="1"/);
+  assert.match(all, /data-comment="3"/);
+  assert.doesNotMatch(all, /data-comments-filter/);
+});
+
+test('the plan head button says when the count could not be read', () => {
+  assert.match(commentsButtonHTML(null, true), /Comments <span class="badge text-bg-secondary" data-comments-unknown>count unavailable<\/span>/);
+  assert.doesNotMatch(commentsButtonHTML(3), /data-comments-unknown/);
 });
 
 test('the comment role is offered by name and by link, and says what it allows', () => {

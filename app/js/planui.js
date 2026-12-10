@@ -179,7 +179,7 @@ export function initPlanUI() {
     if (!d || d.hidden) return;
     if (current && !canEditPlan(current)) {
       // A reader may read the assumptions; nothing here can be changed or
-      // saved (specs/042-plan-sharing.md:157), and the dialog says so.
+      // saved (specs/042-plan-sharing.md:159), and the dialog says so.
       d.querySelectorAll('input, select, textarea, button:not(#sched-cancel)').forEach((el) => { el.disabled = true; });
       if (!d.querySelector('[data-sched-readonly]')) {
         d.querySelector('#sched-cancel')?.insertAdjacentHTML('beforebegin', `<p class="alert alert-secondary py-2" data-sched-readonly>You have the ${esc(current.access)} role on this plan, so these assumptions are shown for reading. Only a person with the edit role or the owner, ${esc(current.sharedBy || 'the owner')}, can change them.</p>`);
@@ -329,7 +329,7 @@ async function renderList() {
   if (ticket !== planLoadTicket) return;
   setPlanAccessClasses(null);
   // Creating a plan needs the manager role; a person with none sees only the
-  // plans shared with them (specs/042-plan-sharing.md:102).
+  // plans shared with them (specs/042-plan-sharing.md:103).
   if (!canCreatePlans()) {
     root.innerHTML = `<div class="plan-head"><h2>Plans</h2></div>${pendingDestinationHTML()}
       ${sharedPlansHTML(shared) || '<p class="hint" data-plans-none>No plan has been shared with you. Ask a plan\'s owner to share it with the name you sign in with.</p>'}`;
@@ -377,7 +377,7 @@ function openShareDialog() {
   return true;
 }
 
-// Comments (specs/042-plan-sharing.md:211). Every role reads them; the dialog
+// Comments (specs/042-plan-sharing.md:213). Every role reads them; the dialog
 // offers writing to the roles that may. A comment never changes the plan, so
 // only the open count in the head and the marks on initiatives are updated.
 function openCommentsDialog(on = '', only = false) {
@@ -393,11 +393,17 @@ function openCommentsDialog(on = '', only = false) {
 function applyCommentData(plan, data) {
   plan.commentsOpen = Number.isFinite(data?.open) ? data.open : null;
   plan.commentCounts = openCommentCounts(data?.comments);
+  plan.commentsFailed = false;
+  paintCommentMarks(plan);
+}
+
+// paintCommentMarks redraws the Comments button and the initiative marks.
+function paintCommentMarks(plan) {
   if (current !== plan || !root) return;
   const button = document.getElementById('plan-comments');
   if (button) {
     const focused = document.activeElement === button;
-    button.outerHTML = commentsButtonHTML(plan.commentsOpen);
+    button.outerHTML = commentsButtonHTML(plan.commentsOpen, plan.commentsFailed);
     const fresh = document.getElementById('plan-comments');
     fresh?.addEventListener('click', () => openCommentsDialog());
     if (focused) fresh?.focus();
@@ -405,14 +411,19 @@ function applyCommentData(plan, data) {
   root.querySelectorAll('[data-comments-slot]').forEach((slot) => { slot.innerHTML = initiativeCommentsHTML(slot.dataset.commentsSlot, plan.commentCounts); });
 }
 
-// loadCommentCounts reads the comments once a plan is open. A failure leaves
-// the button without a count; opening Comments says what went wrong.
+// loadCommentCounts reads the comments once a plan is open. When they cannot
+// be read the button says the count is unavailable, so a missing badge always
+// means no open comments; opening Comments says what went wrong.
 async function loadCommentCounts(plan) {
   if (!plan || plan.isDraft) return;
+  let data = null;
   try {
     const r = await req(`/api/plan/${encodeURIComponent(plan.id)}/comments`);
-    if (r?.ok) applyCommentData(plan, await r.json());
-  } catch { /* the Comments dialog reports a failure when it is opened */ }
+    if (r?.ok) data = await r.json();
+  } catch { data = null; }
+  if (data) { applyCommentData(plan, data); return; }
+  plan.commentsFailed = true;
+  paintCommentMarks(plan);
 }
 
 // canCreatePlans: creating a plan, a copy or the demo needs the manager role.
@@ -420,7 +431,7 @@ const canCreatePlans = () => authMode() !== 'auth' || hasRole('manager');
 
 // setPlanAccessClasses marks the page with what the reader may do in the open
 // plan, so controls that change it are not offered to a reader who cannot use
-// them (specs/042-plan-sharing.md:157). The server refuses them regardless.
+// them (specs/042-plan-sharing.md:159). The server refuses them regardless.
 function setPlanAccessClasses(plan) {
   document.body.classList.toggle('plan-readonly', !!plan && !canEditPlan(plan));
   document.body.classList.toggle('plan-not-owner', !!plan && !ownsPlan(plan));
@@ -444,7 +455,7 @@ async function openPlan(id, route = null) {
   if (ticket !== planLoadTicket) return;
   if (!r || !r.ok) {
     // The server says why: the plan is gone, or it has not been shared with
-    // this person (specs/042-plan-sharing.md:124). Nothing of the plan is shown.
+    // this person (specs/042-plan-sharing.md:125). Nothing of the plan is shown.
     const why = ((await r?.text().catch(() => '')) || '').trim().slice(0, 400);
     if (ticket !== planLoadTicket) return;
     // Nothing of an earlier plan stays behind a plan that did not open.
@@ -512,7 +523,7 @@ function renderPlan() {
       ${canCreatePlans() ? `<button class="btn btn-secondary" type="button" id="plan-scenario" ${p.isDraft ? 'disabled' : ''}>${icon('copy')}Create scenario copy</button>` : ''}
       ${owns ? `<button class="btn btn-secondary" type="button" id="plan-linked-sheets" ${p.isDraft ? 'disabled' : ''}>Linked Google Sheets</button>
       <button class="btn btn-secondary" type="button" id="plan-share" ${p.isDraft ? 'disabled' : ''} title="Choose who can open this plan and what they can do">Share</button>` : ''}
-      ${p.isDraft ? '' : commentsButtonHTML(p.commentsOpen)}
+      ${p.isDraft ? '' : commentsButtonHTML(p.commentsOpen, p.commentsFailed)}
       <span id="plan-save-status" role="status" aria-live="polite" class="hint ${p.saveNotice?.error ? 'plan-warn' : ''}">${esc(p.saveNotice?.message || savedText)}</span>
     </div>
     ${sharedNoteHTML(p)}
@@ -1607,7 +1618,7 @@ async function renderTimeline() {
       if (form) form.insertAdjacentHTML('beforebegin', '<p class="hint">Save the imported inputs before editing the timeline.</p>');
     } else if (!canEditPlan(current)) {
       // A reader sees the precise dates, not controls the server would refuse
-      // (specs/042-plan-sharing.md:157).
+      // (specs/042-plan-sharing.md:159).
       holder.querySelectorAll('.tl-precise-edit input, .tl-precise-edit button, [data-release-pod]').forEach((el) => { el.disabled = true; });
       form?.querySelector('button[type="submit"]')?.remove();
       holder.querySelectorAll('[data-release-pod]').forEach((el) => el.remove());

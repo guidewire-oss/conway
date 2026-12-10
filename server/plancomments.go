@@ -1,6 +1,6 @@
 package main
 
-// Plan comments (specs/042-plan-sharing.md:211): a person with the comment
+// Plan comments (specs/042-plan-sharing.md:213): a person with the comment
 // role or above writes on the plan or on one initiative. The access rules in
 // planaccess.go decide who may comment at all; this file decides which comment
 // a person may change, and never touches the plan itself.

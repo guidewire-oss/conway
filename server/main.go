@@ -529,7 +529,7 @@ func main() {
 	mux.HandleFunc("/api/sample/roster.csv", s.handleSampleRoster)            // team-structure roster example
 	mux.HandleFunc("/api/plan/demo", s.withAuth(s.handlePlanDemo, "manager")) // exact match wins over /api/plan/
 	// Plans are open to any signed-in account: a plan can be shared with a
-	// person who has no other role (specs/042-plan-sharing.md:102). The
+	// person who has no other role (specs/042-plan-sharing.md:103). The
 	// handlers decide by ownership and share.
 	mux.HandleFunc("/api/plan", s.withAuth(s.handlePlans, ""))
 	mux.HandleFunc("/api/admin/metrics", s.withAuth(s.handleAdminMetrics, "admin"))

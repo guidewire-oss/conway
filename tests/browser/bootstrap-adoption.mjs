@@ -424,6 +424,7 @@ try {
   });
   await page.route('**/api/plan/atlas-plan/baseline',route=>route.fulfill({json:{baselines:[]}}));
   await page.route('**/api/plan/atlas-plan/schedule',route=>route.fulfill({json:{initiatives:[]}}));
+  await page.route('**/api/plan/atlas-plan/comments',route=>route.fulfill({json:{comments:[],open:0,limit:500,maxLength:2000,role:'owner',owner:'admin',canComment:true}}));
   await page.route('**/api/rosters',route=>route.fulfill({json:[]}));
   await page.evaluate(async()=>{const {restorePlanLocation}=await import('/js/planui.js');await restorePlanLocation({view:'plan',plan:'atlas-plan'});});
   for(const theme of ['light','dark']) {
@@ -458,7 +459,7 @@ try {
     }
   }
   await page.unroute('**/api/plan/atlas-plan/simulate');await page.unroute('**/api/plan/atlas-plan/sites');
-  await page.unroute('**/api/plan/atlas-plan');await page.unroute('**/api/plan/atlas-plan/baseline');await page.unroute('**/api/plan/atlas-plan/schedule');await page.unroute('**/api/rosters');
+  await page.unroute('**/api/plan/atlas-plan');await page.unroute('**/api/plan/atlas-plan/baseline');await page.unroute('**/api/plan/atlas-plan/schedule');await page.unroute('**/api/plan/atlas-plan/comments');await page.unroute('**/api/rosters');
   await page.unroute('**/api/plan');
   const {checkMeasureBootstrap}=await import('./measure-bootstrap.mjs');
   await checkMeasureBootstrap(page);

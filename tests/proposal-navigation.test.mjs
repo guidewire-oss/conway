@@ -54,7 +54,7 @@ test('workspace restoration opens the selected plan and preserves role-based nav
   scope.hasRole = () => false;
   await scope.restoreWorkspace();
   assert.match(clicked.at(-1), /data-view="home"/);
-  // specs/042-plan-sharing.md:102: a person with no manager role, and even
+  // specs/042-plan-sharing.md:103: a person with no manager role, and even
   // no staff role, reaches a plan that is shared with them.
   for (const staff of [true, false]) {
     scope.sharedPlans = true; scope.isStaff = () => staff; restored.length = 0;

@@ -9,7 +9,7 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-// specs/042-plan-sharing.md:155: what each role may ask of a plan is decided
+// specs/042-plan-sharing.md:157: what each role may ask of a plan is decided
 // in one place, and a route nobody listed is closed to shared roles.
 var _ = Describe("what a plan route needs", func() {
 	DescribeTable("by method and route",
@@ -57,7 +57,7 @@ var _ = Describe("what a plan route needs", func() {
 		Entry("a write to a read route", "PUT", "history", needOwner),
 	)
 
-	// specs/042-plan-sharing.md:118: a person with no manager role must reach
+	// specs/042-plan-sharing.md:119: a person with no manager role must reach
 	// the plan routes at all; each plan then decides what they may do.
 	It("registers the plan routes for every signed-in person", func() {
 		src, err := os.ReadFile("main.go")

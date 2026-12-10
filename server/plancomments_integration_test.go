@@ -16,7 +16,7 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-// specs/042-plan-sharing.md:211 — Story 4: a reviewer comments on a plan or on
+// specs/042-plan-sharing.md:213 — Story 4: a reviewer comments on a plan or on
 // one initiative, and the plan itself is left as it was.
 var _ = Describe("plan comments", Label("database"), func() {
 	var database *db.DB
@@ -129,6 +129,13 @@ var _ = Describe("plan comments", Label("database"), func() {
 		refused(call("POST", at("/comments"), `{"body":`, commenter), 400, "could not be read")
 	})
 
+	It("keeps a comment's line breaks and tabs", func() {
+		Expect(add(commenter, "First line\n\tindented\r\nthird", "").Code).To(Equal(201))
+
+		// A Windows line ending is stored as one line break.
+		Expect(comments(viewer)[0]).To(HaveKeyWithValue("body", "First line\n\tindented\nthird"))
+	})
+
 	It("stops at the most comments a plan holds and says how to make room", func() {
 		for i := 0; i < planCommentLimit; i++ {
 			_, err := database.AddComment(plan.ID, "", owner.Sub, fmt.Sprintf("note %d", i), int64(10+i), planCommentLimit)
@@ -146,6 +153,8 @@ var _ = Describe("plan comments", Label("database"), func() {
 		refused(call("PATCH", at(path), `{"body":"Rewritten by an editor"}`, editor), 403, "Only its author")
 		refused(call("PATCH", at(path), `{"body":""}`, commenter), 400, "Write the comment")
 		refused(call("PATCH", at(path), `{}`, commenter), 400, "nothing to change")
+		refused(call("PATCH", at(path), `{"body":"Both at once","resolved":true}`, commenter), 400, "one at a time", "Nothing was changed")
+		Expect(comments(viewer)[0]).To(And(HaveKeyWithValue("body", "Beacon looks short."), Not(HaveKey("resolvedBy"))), "a refused double change alters neither")
 		changed := object(call("PATCH", at(path), `{"body":"Beacon looks two weeks short."}`, commenter), 200)["comment"].(map[string]any)
 
 		Expect(changed).To(And(HaveKeyWithValue("body", "Beacon looks two weeks short."), HaveKey("editedAt"), HaveKeyWithValue("author", commenter.Sub)))
@@ -186,13 +195,38 @@ var _ = Describe("plan comments", Label("database"), func() {
 		refused(call("PATCH", at("/comments/not-a-number"), `{"resolved":true}`, owner), 404, "does not exist")
 	})
 
+	It("lets an administrator delete a comment as the owner could", func() {
+		path := added(commenter, "Beacon looks short.", "")
+		admin := account("comment-admin", "admin")
+
+		Expect(comments(admin)[0]).To(And(HaveKeyWithValue("canDelete", true), HaveKeyWithValue("canResolve", true), HaveKeyWithValue("canEdit", false)))
+		Expect(call("DELETE", at(path), "", admin).Code).To(Equal(204))
+		Expect(comments(owner)).To(BeEmpty())
+	})
+
+	// A comment's number is only good on its own plan.
+	It("does not reach another plan's comment by its number", func() {
+		path := added(commenter, "Beacon looks short.", "")
+		other := db.PlanRow{ID: newID(), Owner: owner.Sub, Name: "Atlas next half-year", HorizonWeeks: 26, CapacityLoss: 0.1, CreatedAt: 1, UpdatedAt: 1}
+		Expect(database.CreatePlan(other)).To(Succeed())
+		DeferCleanup(func() { _ = database.DeletePlan(other.ID) })
+		elsewhere := "/api/plan/" + other.ID + path
+
+		refused(call("PATCH", elsewhere, `{"resolved":true}`, owner), 404, "may already have been deleted")
+		refused(call("PATCH", elsewhere, `{"body":"Rewritten from another plan"}`, commenter), 404)
+		refused(call("DELETE", elsewhere, "", owner), 404, "may already have been deleted")
+
+		Expect(comments(owner)).To(ConsistOf(And(HaveKeyWithValue("body", "Beacon looks short."), Not(HaveKey("resolvedBy")))))
+	})
+
 	It("stops an author who now only has the view role from changing their comment", func() {
 		path := added(commenter, "Beacon looks short.", "")
 		Expect(call("PUT", at("/access/people/"+url.PathEscape(commenter.Sub)), `{"role":"view"}`, owner).Code).To(Equal(200))
 
 		refused(call("PATCH", at(path), `{"body":"Changed"}`, commenter), 403, "You have the view role")
+		refused(call("PATCH", at(path), `{"resolved":true}`, commenter), 403, "You have the view role")
 		refused(call("DELETE", at(path), "", commenter), 403, "You have the view role")
-		Expect(comments(commenter)[0]).To(And(HaveKeyWithValue("canEdit", false), HaveKeyWithValue("canDelete", false)))
+		Expect(comments(commenter)[0]).To(And(HaveKeyWithValue("canEdit", false), HaveKeyWithValue("canResolve", false), HaveKeyWithValue("canDelete", false), Not(HaveKey("resolvedBy"))))
 	})
 
 	// AC 4.4
@@ -219,6 +253,7 @@ var _ = Describe("plan comments", Label("database"), func() {
 		after := object(call("GET", at(""), "", owner), 200)
 		Expect(after["updatedAt"]).To(Equal(before["updatedAt"]))
 		Expect(after["initiatives"]).To(Equal(before["initiatives"]))
+		// History lists the plan's checkpoints and its named versions.
 		Expect(call("GET", at("/history"), "", owner).Body.String()).To(Equal(history))
 	})
 

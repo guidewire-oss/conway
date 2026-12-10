@@ -17,4 +17,4 @@ function.
 Provenance: observed 2026-12-10 by running `tests/browser/plan-sharing.mjs`
 through `server/planaccess_browser_test.go`; the guest's page reported
 `?view=game&plan=<id>` and the game's notice. Cause in `applyRoleGating` in
-`app/js/main.js`; the spec line it broke is `specs/042-plan-sharing.md:118`.
+`app/js/main.js`; the spec line it broke is `specs/042-plan-sharing.md:119`.

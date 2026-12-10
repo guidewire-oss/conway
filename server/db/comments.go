@@ -7,7 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Plan comments (specs/042-plan-sharing.md:370). A comment is one message on
+// Plan comments (specs/042-plan-sharing.md:372). A comment is one message on
 // a plan or on one of its initiatives. Writing one never touches the plan's
 // own row, so the plan's inputs, history and versions stay as they were.
 

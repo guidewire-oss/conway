@@ -17,7 +17,7 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-// Opt-in real-browser acceptance for specs/042-plan-sharing.md:211: a person
+// Opt-in real-browser acceptance for specs/042-plan-sharing.md:213: a person
 // with the comment role writes on a plan and on one initiative, a viewer
 // reads, the owner resolves and deletes, and the plan is left as it was.
 var _ = Describe("plan comments browser", Label("database", "browser"), func() {

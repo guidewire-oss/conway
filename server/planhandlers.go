@@ -20,7 +20,7 @@ import (
 const maxUpload = 20 << 20 // 20 MB
 
 // listPlansFor returns the plans a person can open: their own, then the ones
-// shared with them, each marked with their role (specs/042-plan-sharing.md:205).
+// shared with them, each marked with their role (specs/042-plan-sharing.md:207).
 func (s *server) listPlansFor(c auth.Claims) ([]db.PlanRow, error) {
 	rows := []db.PlanRow{}
 	if c.GameID != "" || c.Sub == "" {
@@ -202,7 +202,7 @@ func (s *server) handlePlanItem(w http.ResponseWriter, r *http.Request, c auth.C
 		http.Error(w, planNotFound, http.StatusNotFound)
 		return
 	}
-	// The reader's role decides every plan request (specs/042-plan-sharing.md:405).
+	// The reader's role decides every plan request (specs/042-plan-sharing.md:409).
 	role := s.authorizePlan(w, r, p, c, sub)
 	if role == "" {
 		return
@@ -383,7 +383,7 @@ func (s *server) uploadPlanTeams(w http.ResponseWriter, r *http.Request, p *db.P
 // missing timezones. The table is seeded from the roster on first read
 // (FR-010). With store, the seeded table is saved at once, so the sites editor
 // owns one state; without it nothing is saved, because the reader may not
-// change the plan (specs/042-plan-sharing.md:157).
+// change the plan (specs/042-plan-sharing.md:159).
 func (s *server) listPlanSites(w http.ResponseWriter, p *db.PlanRow, store bool) {
 	var sites []planning.Site
 	if len(p.Sites) > 0 {

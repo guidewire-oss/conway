@@ -1,6 +1,6 @@
 package main
 
-// Plan sharing (specs/042-plan-sharing.md:391): who may open a plan, with
+// Plan sharing (specs/042-plan-sharing.md:395): who may open a plan, with
 // which role, and the routes its owner uses to share it. Every plan request
 // is decided here before any plan handler runs.
 
