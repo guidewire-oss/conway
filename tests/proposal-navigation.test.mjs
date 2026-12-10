@@ -158,6 +158,8 @@ test('save feedback does not claim baselines unchanged and delayed errors stay o
   scope.authFetch = async () => ({ ok: true, status: 200 });
   await scope.req('/api/plan/one/baseline/first/compare-to/second', { method: 'POST' });
   assert.equal(notices.length, 0, 'comparing saved baselines never shows saving or saved feedback');
+  await scope.req('/api/plan/one/score/movement', { method: 'POST' });
+  assert.equal(notices.length, 0, 'working out how the score moved is a computation, not a save');
   scope.authFetch = async () => ({ ok: false, clone: () => ({ text: () => new Promise((r) => { textDone = r; }) }) });
   const pending = scope.req('/api/plan/one/initiatives', { method: 'PATCH' });
   await new Promise(setImmediate);
