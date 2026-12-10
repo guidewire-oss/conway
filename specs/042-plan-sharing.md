@@ -571,6 +571,32 @@ listed there are absent for people a plan is shared with, and a direct request
 says they are for the owner. Until increment 3 the last save wins between two
 editors, as it does today between two administrators.
 
+### Decision 8: Sharing does not widen who can sign in
+
+**Context:** Under single sign-on, Conway refuses a person whose groups map
+to no Conway role. A plan can be shared with such a person's email address,
+and they then wait for a first sign-in that never succeeds. AC 1.4 says a
+share needs no other role; it did not say whether a share is itself a reason
+to let someone in.
+
+**Decision:** We will keep sign-in as it is. A share gives a person who can
+already sign in to Conway access to one plan. It does not admit anyone:
+people who use single sign-on are expected to be mapped to a Conway role by
+group, and that mapping remains the only way in. AC 1.4 reads as "needs no
+manager role", for a person who can sign in. Confirmed by the maintainer on
+2026-12-10.
+
+**Alternatives considered:**
+- Admit a person with no role when a plan is shared with their address,
+  limited to the plans shared with them — rejected because any plan owner
+  could then grant entry to the deployment, which is the administrator's
+  decision through group mapping.
+
+**Consequences:** A share with an address that maps to no role stays marked
+"Waiting for first sign-in". The Share dialog, the guide and the announcement
+say that the person must be able to sign in, and that an administrator adds
+them to a group with a Conway role.
+
 ---
 
 ## 12. Success Metrics
