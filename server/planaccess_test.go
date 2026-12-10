@@ -25,6 +25,10 @@ var _ = Describe("what a plan route needs", func() {
 		Entry("compare an agreement", "POST", "baseline/12/compare", needView),
 		Entry("copy as a scenario", "POST", "scenario", needView),
 
+		Entry("read comments", "GET", "comments", needView),
+		Entry("add a comment", "POST", "comments", needComment),
+		Entry("change or resolve a comment", "PATCH", "comments/7", needComment),
+		Entry("delete a comment", "DELETE", "comments/7", needComment),
 		Entry("change settings or the name", "PATCH", "", needEdit),
 		Entry("save a version", "POST", "versions", needEdit),
 		Entry("delete a version", "DELETE", "versions/7", needEdit),

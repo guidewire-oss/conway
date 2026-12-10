@@ -1,6 +1,6 @@
 # Plan sharing
 
-**Status:** In progress (increment 1 of Decision 7 implemented)
+**Status:** In progress (increments 1 and 2 of Decision 7 implemented)
 **Author(s):** Anoop Gopalakrishnan, Claude Code
 **Date:** 2026-12-09
 **Story/Ticket:** Maintainer request: share a plan with other people as view, comment or edit, and by link
@@ -600,6 +600,48 @@ manager role", for a person who can sign in. Confirmed by the maintainer on
 "Waiting for first sign-in". The Share dialog, the guide and the announcement
 say that the person must be able to sign in, and that an administrator adds
 them to a group with a Conway role.
+
+### Decision 9: What a comment is, who may change one, and how many a plan holds
+
+**Context:** Story 4 says who comments and who resolves. It leaves open how
+many comments a plan may hold, what an author may still do after their role
+drops to view, how a resolved comment is treated when it is resolved again,
+and how the page learns what each reader may do with each comment.
+
+**Decision:** We will:
+- hold at most 500 comments per plan, resolved ones included, and refuse the
+  next one with the limit and the instruction to delete comments that are no
+  longer needed. The count is taken with the plan's row locked, and the lock
+  changes nothing on the plan;
+- let only a person who has the comment role or above act on comments at all.
+  An author whose role has dropped to view can read their comment and cannot
+  edit, resolve or delete it;
+- keep who first resolved a comment when it is resolved again, and clear it on
+  reopening;
+- accept a text change or a resolve in one request, not both, so each refusal
+  has one reason;
+- refuse a comment on an initiative name the plan does not have now, and keep
+  a comment whose initiative is later renamed or removed, marked as no longer
+  in the plan (AC 4.4);
+- send with every comment what its reader may do with it (edit, resolve,
+  delete), so the page offers exactly what the server will accept;
+- count length in characters, keep line breaks, refuse other control
+  characters, and never cut a long comment short: the page shows a running
+  count and says the limit.
+
+**Alternatives considered:**
+- No limit on comments — rejected because every other per-plan store is
+  bounded, and an unbounded one is the kind a review has to ask about later.
+- Let an author always manage their own comment, whatever their role now —
+  rejected because AC 3.1 offers a viewer no control that adds or changes a
+  comment, and a role change must take effect on the next request (NFR-003).
+- A `maxlength` on the text box — rejected because a pasted comment would be
+  cut without a word, which the product rule on refusals forbids.
+
+**Consequences:** A busy plan can reach 500 comments and must tidy up before
+the next one. Replies under a comment, mentions and notification of a new
+comment stay out of scope (section 9, FR-023). Access tokens read comments
+and cannot write them.
 
 ---
 

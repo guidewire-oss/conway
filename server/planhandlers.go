@@ -214,6 +214,8 @@ func (s *server) handlePlanItem(w http.ResponseWriter, r *http.Request, c auth.C
 		s.planSampleInitiatives(w, p)
 	case sub == "history" || sub == "history/compare" || sub == "history/scores":
 		s.handlePlanHistory(w, r, p, sub)
+	case sub == "comments" || strings.HasPrefix(sub, "comments/"):
+		s.handlePlanComments(w, r, p, c, role, sub)
 	case sub == "versions" || strings.HasPrefix(sub, "versions/"):
 		s.handlePlanVersions(w, r, p, c, sub)
 	case sub == "forecast":

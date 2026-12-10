@@ -34,6 +34,7 @@ const (
 // What a plan route needs from the reader.
 const (
 	needView = iota + 1
+	needComment
 	needEdit
 	needOwner
 )
@@ -85,11 +86,15 @@ var planViewPosts = regexp.MustCompile(`^(schedule|schedule/remedies|schedule/re
 // planViewGets are the reads open to every role. The weekly review, ready
 // queue, linked sheets, evidence, forecast and assistant are not among them
 // until their own increment (spec 042 Decision 7).
-var planViewGets = regexp.MustCompile(`^(|access|sample/initiatives\.xlsx|history|history/compare|history/scores|sites|baseline|baseline/[^/]+)$`)
+var planViewGets = regexp.MustCompile(`^(|access|comments|sample/initiatives\.xlsx|history|history/compare|history/scores|sites|baseline|baseline/[^/]+)$`)
 
 // planEditRoutes change the plan's inputs or its versions.
 var planEditRoutes = regexp.MustCompile(`^(PATCH |POST versions|DELETE versions/[^/]+|POST teams|PATCH teams|POST roster|` +
 	`POST initiatives|PATCH initiatives|PATCH scheduling|PATCH sites|POST schedule/remedies/apply)$`)
+
+// planCommentRoutes add or change a comment. Which comment a person may
+// change is decided by the comment handler (spec 042 FR-013).
+var planCommentRoutes = regexp.MustCompile(`^(POST comments|PATCH comments/[^/]+|DELETE comments/[^/]+)$`)
 
 // planRouteNeeds says what a request needs. Anything not listed needs the
 // owner, so a new route is closed to shared roles until someone lists it.
@@ -99,6 +104,8 @@ func planRouteNeeds(method, sub string) int {
 		return needView
 	case method == http.MethodPost && (planViewPosts.MatchString(sub) || sub == "scenario"):
 		return needView
+	case planCommentRoutes.MatchString(method + " " + sub):
+		return needComment
 	case planEditRoutes.MatchString(method + " " + sub):
 		return needEdit
 	}
@@ -111,7 +118,7 @@ func roleAllows(role string) string {
 	case db.RoleEdit:
 		return "which lets you change the plan and save versions"
 	case db.RoleComment:
-		return "which lets you read the plan and try changes without saving them"
+		return "which lets you read the plan, try changes without saving them, and comment"
 	default:
 		return "which lets you read the plan and try changes without saving them"
 	}
@@ -135,6 +142,11 @@ func ownerOnlyWhat(method, sub string) string {
 // refusePlanRole writes the refusal for a request the reader's role does not
 // allow: their role, what it allows, and who can change it (spec 042 FR-011).
 func refusePlanRole(w http.ResponseWriter, r *http.Request, p *db.PlanRow, role string, need int, sub string) {
+	if need == needComment {
+		http.Error(w, fmt.Sprintf("You have the %s role on this plan, %s. Commenting needs the comment role. Ask the plan's owner, %s, to change your role.",
+			role, roleAllows(role), p.Owner), http.StatusForbidden)
+		return
+	}
 	if need == needEdit {
 		http.Error(w, fmt.Sprintf("You have the %s role on this plan, %s. Changing the plan or its versions needs the edit role. Ask the plan's owner, %s, to change your role.",
 			role, roleAllows(role), p.Owner), http.StatusForbidden)
@@ -164,7 +176,8 @@ func (s *server) authorizePlan(w http.ResponseWriter, r *http.Request, p *db.Pla
 		return ""
 	}
 	need := planRouteNeeds(r.Method, sub)
-	if role == roleOwner || (need == needView) || (need == needEdit && planRank(role) >= planRank(db.RoleEdit)) {
+	if role == roleOwner || need == needView || (need == needComment && planRank(role) >= planRank(db.RoleComment)) ||
+		(need == needEdit && planRank(role) >= planRank(db.RoleEdit)) {
 		if sub == "scenario" && !c.Has("manager") && !c.Has("admin") {
 			http.Error(w, "Making a copy of a plan needs the manager role, because the copy becomes your own plan. Ask an administrator for the manager role.", http.StatusForbidden)
 			return ""
@@ -290,7 +303,7 @@ func (s *server) putPlanShare(w http.ResponseWriter, r *http.Request, p *db.Plan
 		return
 	}
 	if body.Role != db.RoleView && body.Role != db.RoleComment && body.Role != db.RoleEdit {
-		http.Error(w, "The plan was not shared: choose the role the person gets, view or edit.", http.StatusBadRequest)
+		http.Error(w, "The plan was not shared: choose the role the person gets: view, comment or edit.", http.StatusBadRequest)
 		return
 	}
 	name, problem := sharePerson(typed)
@@ -384,7 +397,7 @@ func (s *server) setPlanLink(w http.ResponseWriter, r *http.Request, p *db.PlanR
 		http.Error(w, "General access cannot give the edit role, so that everyone who can change this plan is listed by name. Add editors by name instead.", http.StatusBadRequest)
 		return
 	default:
-		http.Error(w, "General access was not changed: choose Restricted, or anyone signed in with the link can view.", http.StatusBadRequest)
+		http.Error(w, "General access was not changed: choose Restricted, or anyone signed in with the link can view or comment.", http.StatusBadRequest)
 		return
 	}
 	if err := s.db.SetPlanLinkRole(p.ID, body.Role, c.Sub, time.Now().Unix()); err != nil {
