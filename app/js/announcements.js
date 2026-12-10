@@ -122,7 +122,8 @@ export function safeAnnouncementAction(action) {
     (action.target === 'view-execution' && action.route === '?view=plan&planView=execution') ||
     (action.target === 'plan-view-network' && action.route === '?view=plan&planView=network') ||
     (action.target === 'plan-linked-sheets' && action.route === '?view=plan') ||
-    (action.target === 'plan-share' && action.route === '?view=plan');
+    (action.target === 'plan-share' && action.route === '?view=plan') ||
+    (action.target === 'plan-comments' && action.route === '?view=plan');
 }
 
 export function announcementIndicators(features) {

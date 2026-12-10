@@ -1,0 +1,237 @@
+// Plan comments (specs/042-plan-sharing.md:211): a person with the comment
+// role or above writes on the plan or on one initiative. Rendering is pure and
+// exported for tests; openComments owns the dialog and its requests. A comment
+// never changes the plan, so nothing here touches the plan on screen except
+// the open count and the marks that say where comments are.
+import { openModal, closeModal, setModalContent } from './modal.js';
+
+const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const when = (at) => (Number.isFinite(at) && at > 0 ? new Date(at * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : 'time unknown');
+const grouped = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+// The server holds the same limit (plancomments.go, spec 042 NFR-005).
+export const COMMENT_MAX = 2000;
+const LABELS = { owner: 'owner', edit: 'edit', comment: 'comment', view: 'view' };
+
+// commentsButtonHTML is the plan head's Comments button. It carries the number
+// of open comments once that is known (AC 4.3).
+export function commentsButtonHTML(open) {
+  const badge = open > 0 ? ` <span class="badge text-bg-warning" data-comments-open>${open} open</span>` : '';
+  return `<button class="btn btn-secondary" type="button" id="plan-comments" title="Read and add comments on this plan and its initiatives">Comments${badge}</button>`;
+}
+
+// openCommentCounts counts open comments per initiative, by the name each
+// comment was written against.
+export function openCommentCounts(comments) {
+  const counts = new Map();
+  for (const c of comments || []) {
+    if (c.initiative && !c.resolvedAt) counts.set(c.initiative, (counts.get(c.initiative) || 0) + 1);
+  }
+  return counts;
+}
+
+// initiativeCommentsHTML marks an initiative that has open comments. The mark
+// is a button: it opens those comments.
+export function initiativeCommentsHTML(name, counts) {
+  const n = counts?.get?.(name) || 0;
+  if (!n) return '';
+  return `<button type="button" class="btn btn-sm btn-warning ord-comments" data-comments-for="${esc(name)}" title="Read the open comments on this initiative">${n} open comment${n === 1 ? '' : 's'}</button>`;
+}
+
+// commentBodyProblem says why a comment cannot be sent, or '' when it can.
+// Length is counted in characters, as the server counts it.
+export function commentBodyProblem(raw) {
+  const body = String(raw ?? '').trim();
+  if (!body) return 'Write the comment before adding it.';
+  const n = [...body].length;
+  if (n > COMMENT_MAX) return `A comment can be at most ${grouped(COMMENT_MAX)} characters; this one has ${grouped(n)}. Shorten it and add it again.`;
+  return '';
+}
+
+// A comment is shown as the text it is: escaped, with its line breaks kept by
+// the style.
+export const commentBodyHTML = (body) => `<p class="comment-body mb-1">${esc(body)}</p>`;
+
+const placeHTML = (c) => (c.initiative
+  ? `On <strong>${esc(c.initiative)}</strong>${c.initiativeGone ? ' <span class="badge text-bg-secondary" data-comment-gone>no longer in the plan</span>' : ''}`
+  : 'On the plan');
+
+// commentItemHTML is one comment. It offers only what the server said this
+// reader may do with it. mode is '', 'edit' (the author is rewriting it) or
+// 'delete' (asking before it is removed).
+export function commentItemHTML(c, mode = '') {
+  const id = esc(c.id);
+  const resolved = c.resolvedAt > 0;
+  const head = `<div class="small"><strong>${esc(c.author)}</strong> · ${when(c.createdAt)}${c.editedAt > 0 ? ` · edited ${when(c.editedAt)}` : ''}</div>
+    <div class="small text-body-secondary mb-1">${placeHTML(c)}</div>`;
+  if (mode === 'edit') {
+    return `<li class="list-group-item" data-comment="${id}">${head}
+      <label class="form-label visually-hidden" for="comment-edit-${id}">Your comment</label>
+      <textarea class="form-control mb-2" id="comment-edit-${id}" rows="3" data-comment-edit-body aria-describedby="comments-error">${esc(c.body)}</textarea>
+      <div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-sm btn-primary" data-comment-save="${id}">Save comment</button>
+        <button type="button" class="btn btn-sm btn-secondary" data-comment-cancel="${id}">Keep it as it was</button></div></li>`;
+  }
+  const actions = mode === 'delete'
+    ? `<span class="small">Delete this comment? It cannot be brought back.</span>
+       <button type="button" class="btn btn-sm btn-danger" data-comment-confirm="${id}">Delete comment</button>
+       <button type="button" class="btn btn-sm btn-secondary" data-comment-keep="${id}">Keep it</button>`
+    : `${c.canResolve ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-comment-resolve="${id}" data-resolved="${resolved ? 0 : 1}" aria-label="${resolved ? 'Reopen' : 'Resolve'} the comment by ${esc(c.author)}">${resolved ? 'Reopen' : 'Resolve'}</button>` : ''}
+       ${c.canEdit ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-comment-edit="${id}" aria-label="Edit your comment">Edit</button>` : ''}
+       ${c.canDelete ? `<button type="button" class="btn btn-sm btn-outline-danger" data-comment-delete="${id}" aria-label="Delete the comment by ${esc(c.author)}">Delete</button>` : ''}`;
+  return `<li class="list-group-item" data-comment="${id}">${head}${commentBodyHTML(c.body)}
+    ${resolved ? `<div class="mb-1"><span class="badge text-bg-success" data-comment-resolved>Resolved by ${esc(c.resolvedBy)} · ${when(c.resolvedAt)}</span></div>` : ''}
+    <div class="d-flex flex-wrap align-items-center gap-2" data-comment-actions>${actions}</div></li>`;
+}
+
+// commentsDialogHTML is the Comments dialog. opts.on preselects an initiative
+// to comment on; with opts.only the list shows that initiative's comments
+// alone. opts.modes maps a comment id to 'edit' or 'delete'.
+export function commentsDialogHTML(data, opts = {}) {
+  const { planName = '', initiatives = [], on = '', only = false, modes = {}, draft = '' } = opts;
+  const all = data?.comments || [];
+  const shown = only && on ? all.filter((c) => c.initiative === on) : all;
+  const open = shown.filter((c) => !c.resolvedAt), done = shown.filter((c) => c.resolvedAt > 0);
+  const limit = data?.limit || 500, full = all.length >= limit;
+  const item = (c) => commentItemHTML(c, modes[c.id] || '');
+  const form = data?.canComment
+    ? `${full ? `<p class="alert alert-warning py-2" data-comments-full>This plan holds ${limit} comments, the most a plan can have. Delete comments that are no longer needed to add another.</p>` : ''}
+    <form data-comment-form novalidate class="mb-3">
+      <label class="form-label" for="comment-body">Add a comment</label>
+      <textarea class="form-control" id="comment-body" rows="3" aria-describedby="comment-hint comments-error">${esc(draft)}</textarea>
+      <div class="form-text" id="comment-hint">Everyone who can open the plan sees it. A comment does not change the plan. <span data-comment-count>${[...draft].length} of ${grouped(COMMENT_MAX)} characters</span></div>
+      <div class="d-flex flex-wrap gap-2 align-items-end mt-2">
+        <div class="flex-grow-1"><label class="form-label" for="comment-on">Comment on</label>
+          <select class="form-select" id="comment-on"><option value="">The plan as a whole</option>${initiatives.map((n) => `<option value="${esc(n)}"${n === on ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
+        <button class="btn btn-primary" type="submit" data-comment-add${full ? ' disabled' : ''}>Add comment</button>
+      </div>
+    </form>`
+    : `<p class="alert alert-secondary py-2" data-comments-readonly>You have the ${esc(LABELS[data?.role] || 'view')} role on this plan, so you can read comments but not add them. Ask the plan’s owner, ${esc(data?.owner)}, for the comment role.</p>`;
+  const filter = only && on
+    ? `<p class="small mb-2" data-comments-filter>Showing comments on <strong>${esc(on)}</strong>. <button type="button" class="btn btn-link p-0 align-baseline" data-comments-all>Show all comments</button></p>` : '';
+  const empty = only && on ? `No open comments on ${esc(on)}.` : `No comments yet.${data?.canComment ? ' Add the first one above.' : ''}`;
+  return `<div class="modal-box">
+    <div class="modal-head"><h2>Comments on “${esc(planName)}”</h2><button type="button" class="btn btn-secondary" data-comments-close aria-label="Close comments">✕</button></div>
+    <p id="comments-status" role="status" aria-live="polite" class="hint mb-2"></p>
+    <p id="comments-error" role="alert" class="text-danger mb-2" hidden></p>
+    ${form}${filter}
+    <h3 class="h6" tabindex="-1" data-comments-heading>Open (${open.length})</h3>
+    ${open.length ? `<ul class="list-group mb-3" data-comments-list>${open.map(item).join('')}</ul>` : `<p class="hint" data-comments-empty>${done.length && !(only && on) ? 'No open comments.' : empty}</p>`}
+    ${done.length ? `<details class="mb-3" data-comments-resolved><summary>Resolved (${done.length})</summary><ul class="list-group mt-2">${done.map(item).join('')}</ul></details>` : ''}
+    <div class="mt-3 d-flex flex-wrap gap-2"><button class="btn btn-secondary" type="button" data-comments-done>Done</button>
+      <a class="btn btn-outline-secondary" href="docs.html#plan-comments" target="_blank" rel="noopener">Comments guide</a></div>
+  </div>`;
+}
+
+let overlay = null, opened = 0;
+
+// openComments shows the Comments dialog. Every change is sent at once and the
+// list is read again, so the dialog shows what the server holds. A refusal or
+// a failure stays in the dialog, with what was typed kept, and says what to do
+// next. onChanged(data) runs with every list read, so the page can update its
+// open count and marks.
+export function openComments({ plan, request, on = '', only = false, onChanged }) {
+  if (!overlay) {
+    overlay = document.createElement('div');
+    overlay.id = 'comments-overlay';
+    document.body.appendChild(overlay);
+  }
+  const ov = overlay, mine = ++opened;
+  const base = `/api/plan/${encodeURIComponent(plan.id)}/comments`;
+  const initiatives = (plan.initiatives || []).map((i) => i.name);
+  const state = { data: null, on, only: only && !!on, modes: {}, resolvedOpen: false };
+  const live = () => mine === opened && !ov.hidden;
+  const close = () => { if (mine === opened) closeModal(ov); };
+  const say = (text, error = false) => {
+    if (!live()) return;
+    const status = ov.querySelector('#comments-status'), alert = ov.querySelector('#comments-error');
+    if (status) status.textContent = error ? '' : text;
+    if (alert) { alert.textContent = error ? text : ''; alert.hidden = !error; }
+  };
+  const reason = async (r, fallback) => ((await r?.text().catch(() => ''))?.trim().slice(0, 400)) || fallback;
+  const count = () => {
+    const box = ov.querySelector('#comment-body'), out = ov.querySelector('[data-comment-count]');
+    if (box && out) out.textContent = `${grouped([...box.value].length)} of ${grouped(COMMENT_MAX)} characters`;
+  };
+  const paint = (focus, draft = '') => {
+    // What the person chose to comment on, and whether the resolved group is
+    // open, survive a repaint.
+    const chosen = ov.querySelector('#comment-on');
+    if (chosen) state.on = state.only ? state.on : chosen.value;
+    const group = ov.querySelector('[data-comments-resolved]');
+    if (group) state.resolvedOpen = group.open;
+    setModalContent(ov, commentsDialogHTML(state.data, { planName: plan.name, initiatives, on: state.on, only: state.only, modes: state.modes, draft }));
+    const resolved = ov.querySelector('[data-comments-resolved]');
+    if (resolved) resolved.open = state.resolvedOpen || Object.keys(state.modes).some((id) => resolved.querySelector(`[data-comment="${CSS.escape(id)}"]`));
+    ov.querySelector('[data-comments-close]').addEventListener('click', close);
+    ov.querySelector('[data-comments-done]').addEventListener('click', close);
+    ov.querySelector('[data-comment-form]')?.addEventListener('submit', add);
+    ov.querySelector('#comment-body')?.addEventListener('input', () => { count(); say(''); });
+    ov.querySelector('[data-comments-all]')?.addEventListener('click', () => { state.only = false; repaint('[data-comments-heading]'); });
+    const each = (selector, fn) => ov.querySelectorAll(selector).forEach((el) => el.addEventListener('click', () => fn(el)));
+    each('[data-comment-resolve]', (el) => resolve(el.dataset.commentResolve, el.dataset.resolved === '1'));
+    each('[data-comment-edit]', (el) => { state.modes = { [el.dataset.commentEdit]: 'edit' }; repaint(`#comment-edit-${CSS.escape(el.dataset.commentEdit)}`); });
+    each('[data-comment-cancel]', (el) => { state.modes = {}; repaint(`[data-comment-edit="${CSS.escape(el.dataset.commentCancel)}"]`); });
+    each('[data-comment-save]', (el) => save(el.dataset.commentSave));
+    each('[data-comment-delete]', (el) => { state.modes = { [el.dataset.commentDelete]: 'delete' }; repaint(`[data-comment-keep="${CSS.escape(el.dataset.commentDelete)}"]`); });
+    each('[data-comment-keep]', (el) => { state.modes = {}; repaint(`[data-comment-delete="${CSS.escape(el.dataset.commentKeep)}"]`); });
+    each('[data-comment-confirm]', (el) => remove(el.dataset.commentConfirm));
+    (focus && ov.querySelector(focus))?.focus();
+  };
+  // repaint keeps what is being typed in the new-comment box.
+  const repaint = (focus) => paint(focus, ov.querySelector('#comment-body')?.value || '');
+  const load = async (message, focus, { problem = '', draft = '' } = {}) => {
+    let r = null;
+    try { r = await request(base); } catch { r = null; }
+    if (!live()) return;
+    if (!r?.ok) { say(await reason(r, 'The comments could not be read: the connection failed. Close this dialog and open Comments again.'), true); return; }
+    state.data = await r.json();
+    onChanged?.(state.data);
+    paint(focus, draft);
+    if (problem) say(problem, true);
+    else if (message) say(message);
+  };
+  // send makes one change and reads the list again. On a refusal the dialog
+  // stays as it is, with what was typed kept, and shows the server's reason.
+  const send = async (path, options, fallback) => {
+    let r = null;
+    try { r = await request(base + path, { headers: { 'Content-Type': 'application/json' }, ...options }); } catch { r = null; }
+    if (!live()) return false;
+    if (!r?.ok) { say(await reason(r, fallback), true); return false; }
+    return true;
+  };
+  async function add(event) {
+    event.preventDefault();
+    const box = ov.querySelector('#comment-body'), button = ov.querySelector('[data-comment-add]');
+    if (button.disabled) return;
+    const problem = commentBodyProblem(box.value);
+    if (problem) { say(problem, true); box.focus(); return; }
+    const initiative = ov.querySelector('#comment-on').value;
+    button.disabled = true;
+    const ok = await send('', { method: 'POST', body: JSON.stringify({ body: box.value, initiative }) }, 'The comment was not added: the connection failed. Your text is kept; try again.');
+    if (!live()) return;
+    if (!ok) { button.disabled = false; box.focus(); return; }
+    await load(initiative ? `Comment added on ${initiative}.` : 'Comment added on the plan.', '#comment-body');
+  }
+  async function resolve(id, resolved) {
+    if (!await send(`/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ resolved }) }, `The comment was not ${resolved ? 'resolved' : 'reopened'}: the connection failed. Try again.`)) return;
+    if (resolved) state.resolvedOpen = true;
+    await load(resolved ? 'Comment resolved. It is kept under Resolved and can be reopened.' : 'Comment reopened.', `[data-comment-resolve="${CSS.escape(id)}"]`, { draft: ov.querySelector('#comment-body')?.value || '' });
+  }
+  async function save(id) {
+    const box = ov.querySelector(`#comment-edit-${CSS.escape(id)}`);
+    const problem = commentBodyProblem(box.value);
+    if (problem) { say(problem, true); box.focus(); return; }
+    if (!await send(`/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ body: box.value }) }, 'The comment was not changed: the connection failed. Your text is kept; try again.')) { box.focus(); return; }
+    state.modes = {};
+    await load('Comment changed.', `[data-comment-edit="${CSS.escape(id)}"]`, { draft: ov.querySelector('#comment-body')?.value || '' });
+  }
+  async function remove(id) {
+    if (!await send(`/${encodeURIComponent(id)}`, { method: 'DELETE' }, 'The comment was not deleted: the connection failed. Try again.')) return;
+    state.modes = {};
+    await load('Comment deleted.', '[data-comments-heading]', { draft: ov.querySelector('#comment-body')?.value || '' });
+  }
+  ov.innerHTML = `<div class="modal-box"><div class="modal-head"><h2>Comments on “${esc(plan.name)}”</h2><button type="button" class="btn btn-secondary" data-comments-close aria-label="Close comments">✕</button></div><p id="comments-status" role="status" class="hint">Loading comments…</p><p id="comments-error" role="alert" class="text-danger" hidden></p></div>`;
+  ov.querySelector('[data-comments-close]').addEventListener('click', close);
+  openModal(ov);
+  load('', state.only ? '[data-comments-heading]' : '#comment-body');
+}

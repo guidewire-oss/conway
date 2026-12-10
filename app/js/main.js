@@ -43,7 +43,7 @@ function flushAnnouncementVisits() {
   }
 }
 window.addEventListener('conway:feature-opened', event => {
-  const target = ({ guide: 'docs-btn', timeline: 'view-timeline', assistant: 'view-assistant', forecast: 'view-forecast', history: 'view-history', network: 'plan-view-network', ready: 'view-ready', execution: 'view-execution', share: 'plan-share', 'linked-sheets': 'plan-linked-sheets', 'plan-sample':'plan-init-sample', snapshots:'obs-snapshots' })[event.detail?.action];
+  const target = ({ guide: 'docs-btn', timeline: 'view-timeline', assistant: 'view-assistant', forecast: 'view-forecast', history: 'view-history', network: 'plan-view-network', ready: 'view-ready', execution: 'view-execution', share: 'plan-share', comments: 'plan-comments', 'linked-sheets': 'plan-linked-sheets', 'plan-sample':'plan-init-sample', snapshots:'obs-snapshots' })[event.detail?.action];
   if (target && announcementIdentity()) {
     pendingAnnouncementVisits.set(target, announcementIdentity());
     flushAnnouncementVisits();
@@ -152,7 +152,7 @@ async function load() {
           return false; // Its successful download emits the usage event.
         }
         const lens = /[?&]lens=pod(&|$)/.test(action.route || '') ? 'pod' : '';
-        return openPlanDestination(action.target === 'view-timeline' ? 'timeline' : action.target === 'view-forecast' ? 'forecast' : action.target === 'view-history' ? 'history' : action.target === 'plan-view-network' ? 'network' : action.target === 'view-assistant' ? 'assistant' : action.target === 'view-execution' ? 'execution' : action.target === 'view-ready' ? 'ready' : action.target === 'plan-share' ? 'share' : 'linked-sheets', { lens });
+        return openPlanDestination(action.target === 'view-timeline' ? 'timeline' : action.target === 'view-forecast' ? 'forecast' : action.target === 'view-history' ? 'history' : action.target === 'plan-view-network' ? 'network' : action.target === 'view-assistant' ? 'assistant' : action.target === 'view-execution' ? 'execution' : action.target === 'view-ready' ? 'ready' : action.target === 'plan-share' ? 'share' : action.target === 'plan-comments' ? 'comments' : 'linked-sheets', { lens });
       },
     });
     await announcements.ready;

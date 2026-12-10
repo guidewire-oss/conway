@@ -76,7 +76,7 @@ test('a failed older plan load cannot replace the newer loaded plan', async () =
   let finishOld;
   const resumed=[];
   const scope = vm.createContext({ current: null, planLoadTicket: 0, root: { innerHTML: '' },
-    staleOrder() {}, loadBaselines: async () => {}, localStorage: { getItem: () => null }, rememberPlanRoute() {},
+    staleOrder() {}, loadBaselines: async () => {}, localStorage: { getItem: () => null }, rememberPlanRoute() {}, loadCommentCounts() {},
     renderPlan() { scope.root.innerHTML = scope.current.name; },
     resumePlanDestination: async()=>{resumed.push(scope.current.id);},
     req: async (path) => path.endsWith('/old') ? new Promise((r) => { finishOld = r; }) : { ok: true, json: async () => ({ id: 'new', name: 'New plan' }) },

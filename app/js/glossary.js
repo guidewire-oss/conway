@@ -18,16 +18,23 @@ export default {
     "plan-sharing": {
       "label": "Shared plan",
       "aliases": ["share", "sharing", "shared with you", "shared with me", "general access", "share link"],
-      "tip": "A plan its owner has let other people open. Each person has one role on it: view, or edit. Anyone it is not shared with cannot tell that it exists.",
-      "derived": "Set by the plan's owner or an administrator under Share: by name, for up to 200 people, or for anyone signed in who has the link, which gives view only. A role given by name outranks the link.",
+      "tip": "A plan its owner has let other people open. Each person has one role on it: view, comment or edit. Anyone it is not shared with cannot tell that it exists.",
+      "derived": "Set by the plan's owner or an administrator under Share: by name, for up to 200 people, or for anyone signed in who has the link, which gives view or comment and never edit. A person has the higher of the role given by name and the link's.",
       "guide": "plan-sharing"
     },
     "plan-role": {
       "label": "Role on a plan",
-      "aliases": ["access", "can view", "can edit", "view role", "edit role", "owner", "sharedBy"],
-      "tip": "What you may do with one plan. Owner: everything, including sharing and agreements. Can edit: change the plan and save versions. Can view: read it and try changes without saving them.",
-      "derived": "Owner for the plan's owner and for administrators; otherwise the role the owner gave you by name; otherwise the plan's general access if you opened its link. A plan list gives it as access, with the owner as sharedBy.",
+      "aliases": ["access", "can view", "can comment", "can edit", "view role", "comment role", "edit role", "owner", "sharedBy"],
+      "tip": "What you may do with one plan. Owner: everything, including sharing and agreements. Can edit: change the plan and save versions. Can comment: read it, try changes without saving them, and comment. Can view: read it and try changes without saving them.",
+      "derived": "Owner for the plan's owner and for administrators; otherwise the higher of the role the owner gave you by name and the plan's general access. A plan list gives it as access, with the owner as sharedBy.",
       "guide": "plan-sharing"
+    },
+    "plan-comment": {
+      "label": "Comment",
+      "aliases": ["comments", "open comment", "open comments", "resolved comment", "resolve", "reopen"],
+      "tip": "A note on a plan or on one of its initiatives, read by everyone who can open the plan. It is open until someone resolves it, and it never changes the plan.",
+      "derived": "Written by a person with the comment role or above. The plan head counts the open ones, and an initiative is marked with the number of open comments written against its name. Resolved by its author, a person with the edit role or the owner.",
+      "guide": "plan-comments"
     },
     "plan-version": {
       "label": "Version",
