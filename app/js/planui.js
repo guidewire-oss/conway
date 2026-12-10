@@ -507,7 +507,9 @@ async function openPlan(id, route = null) {
   current.tlInitiativeFilter = route?.initiative ?? prior?.tlInitiativeFilter ?? '';
   current.tlTeamFilter = route?.team ?? prior?.tlTeamFilter ?? '';
   current.selectedInitiative = route?.selected ?? prior?.selectedInitiative ?? '';
-  current.saveNotice = prior?.saveNotice;
+  // The notice is kept across a reload, but not the offer to reload: the plan
+  // has just been read again.
+  current.saveNotice = prior?.saveNotice?.reload ? null : prior?.saveNotice;
   // A reload of the same plan after a save keeps the score from before it,
   // so the head can say how the save moved the score (spec 039 FR-014).
   current.savedScore = prior?.savedScore;
@@ -639,7 +641,11 @@ function renderPlan() {
   document.getElementById('plan-share')?.addEventListener('click', openShareDialog);
   document.getElementById('plan-reload')?.addEventListener('click', reloadChangedPlan);
   document.getElementById('plan-comments')?.addEventListener('click', () => openCommentsDialog());
-  root.querySelectorAll('#plan-horizon,#plan-loss').forEach(el=>el.addEventListener('input',()=>planNotice('Unsaved settings — choose Save settings to apply.')));
+  root.querySelectorAll('#plan-horizon,#plan-loss').forEach(el=>el.addEventListener('input',()=>{
+    // After a refused save the message and Reload plan stay: saving these
+    // settings again without reloading would be refused again.
+    if (!current?.saveNotice?.reload) planNotice('Unsaved settings — choose Save settings to apply.');
+  }));
   // The missing-pod warning's fix (spec 009 AC 3.2): open setup at the roster.
   document.getElementById('unknown-fix')?.addEventListener('click', () => {
     const d = document.querySelector('.plan-setup');
@@ -826,7 +832,7 @@ async function showLinkedSheets() {
     const unsavedSettings = (horizon && Number(horizon.value) !== current.horizonWeeks)
       || (loss && Number(loss.value) !== Math.round((current.capacityLoss || 0) * 100));
     if (current.isDraft || pendingInitiativesFile || unsavedSettings) {
-      planNotice('Linked sheet applied on the server. Finish or discard your local draft, then reopen the plan to load it.');
+      planNotice('Linked sheet applied on the server, so the plan has changed. Note what is in your local draft, choose Reload plan, then make it again.', false, true);
       return;
     }
     await openPlan(planID);
@@ -2137,7 +2143,9 @@ async function renderOrder() {
     if (!current || current.id !== forPlan) return; // the reader moved on
     if (!r || !r.ok) {
       b.disabled = false;
-      planNotice('The priority pin did not save. Try again.', true);
+      // A refusal because the plan changed is already shown, with Reload plan;
+      // "try again" would be refused again.
+      if (!planChanged(r)) planNotice('The priority pin did not save. Try again.', true);
       return;
     }
     // The PATCH response is the full post-edit initiative list: use it as the

@@ -156,7 +156,7 @@ func (d *DB) setPlan(id string, guard *PlanRow, updated int64, set string, args 
 		}
 	}
 	q := fmt.Sprintf(`UPDATE plans SET %s, updated_at=$%d, updated_by=$%d, revision=revision+1
-		WHERE id=$1 AND ($%d=0 OR revision=$%d) RETURNING revision`, set, n+1, n+2, n+3, n+3)
+		WHERE id=$1 AND ($%d::bigint=0 OR revision=$%d::bigint) RETURNING revision`, set, n+1, n+2, n+3, n+3)
 	var revision int64
 	err := d.pool.QueryRow(context.Background(), q, append(append([]any{id}, args...), updated, by, against)...).Scan(&revision)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -215,10 +215,12 @@ func (w PlanWriter) Meta(name string, horizon, loss float64, updated int64) erro
 }
 
 // StoreDerivedSites keeps the site table worked out from a plan's teams. It is
-// not a change a person made, so the revision stays where it is.
-func (d *DB) StoreDerivedSites(id string, sites []byte, updated int64) error {
+// not a change a person made, so neither the revision nor the time of the last
+// change moves. It is stored only while the plan is still at the revision p
+// was read at: a change that landed since is never overwritten by it.
+func (d *DB) StoreDerivedSites(p *PlanRow, sites []byte) error {
 	_, err := d.pool.Exec(context.Background(),
-		`UPDATE plans SET sites=$2, updated_at=$3 WHERE id=$1`, id, sites, updated)
+		`UPDATE plans SET sites=$2 WHERE id=$1 AND revision=$3`, p.ID, sites, p.Revision)
 	return err
 }
 
