@@ -121,15 +121,29 @@ var _ = Describe("named plan versions", Label("database"), func() {
 
 			Expect(body["from"].(map[string]any)["name"]).To(Equal("Option A"))
 			Expect(body["to"].(map[string]any)["name"]).To(Equal("Option B"))
-			summary := body["changes"].(map[string]any)["summary"].(map[string]any)
-			Expect(summary["rescoped"]).To(BeNumerically("==", 1))
+			changes := body["changes"].(map[string]any)
+			Expect(changes["summary"].(map[string]any)["rescoped"]).To(BeNumerically("==", 1))
+			// AC 2.3: the plan score at each version and what moved it.
+			movement := changes["scoreMovement"].(map[string]any)
+			Expect(movement).To(HaveKey("before"))
+			Expect(movement).To(HaveKey("after"))
 			Expect(points()).To(HaveLen(3))
 		})
 
 		// AC 1.3, AC 1.4
 		It("changes neither the plan nor its checkpoints and agreements, and is not a commitment", func() {
+			// A plan with a history: one checkpoint and one active agreement.
+			Expect(database.SavePlanInitiatives(plan.ID, initiatives(6), day(1)+5)).To(Succeed())
+			_, err := database.SaveBaseline(db.BaselineRow{ID: newID(), PlanID: plan.ID, Name: "September agreement",
+				CreatedAt: day(1) + 9, CreatedBy: owner.Sub, Fingerprint: "f", Inputs: encode(planning.BaselineInputs{}), Schedule: []byte(`{}`)}, true)
+			Expect(err).NotTo(HaveOccurred())
 			before, err := database.GetPlan(plan.ID)
 			Expect(err).NotTo(HaveOccurred())
+			baselinesBefore, err := database.ListBaselines(plan.ID)
+			Expect(err).NotTo(HaveOccurred())
+			checkpointsBefore, err := database.ListCheckpoints(plan.ID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(checkpointsBefore).To(HaveLen(1))
 
 			saved("Option A")
 
@@ -138,15 +152,16 @@ var _ = Describe("named plan versions", Label("database"), func() {
 			Expect(after).To(Equal(before))
 			baselines, err := database.ListBaselines(plan.ID)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(baselines).To(BeEmpty(), "a version is not an agreement")
+			Expect(baselines).To(Equal(baselinesBefore), "a version is not an agreement, and the active one stays active")
+			Expect(baselines[0].Active).To(BeTrue())
 			checkpoints, err := database.ListCheckpoints(plan.ID)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(checkpoints).To(BeEmpty())
+			Expect(checkpoints).To(Equal(checkpointsBefore))
 			// The next day's automatic checkpoint is still made.
-			Expect(database.SavePlanInitiatives(plan.ID, initiatives(9), day(1)+5)).To(Succeed())
+			Expect(database.SavePlanInitiatives(plan.ID, initiatives(9), day(2)+5)).To(Succeed())
 			checkpoints, err = database.ListCheckpoints(plan.ID)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(checkpoints).To(HaveLen(1))
+			Expect(checkpoints).To(HaveLen(2))
 		})
 
 		// AC 2.3
@@ -184,6 +199,11 @@ var _ = Describe("named plan versions", Label("database"), func() {
 			Expect(rec.Code).To(Equal(400))
 			Expect(rec.Body.String()).To(ContainSubstring("at most 80 characters"))
 			Expect(save(strings.Repeat("é", 80)).Code).To(Equal(201), "length is counted in characters, not bytes")
+			for _, name := range []string{"a\x00b", "bell\x07"} {
+				rec = save(name)
+				Expect(rec.Code).To(Equal(400), name)
+				Expect(rec.Body.String()).To(ContainSubstring("letters, numbers, spaces and punctuation"))
+			}
 			rec = call("POST", "/api/plan/"+plan.ID+"/versions", "not json", owner)
 			Expect(rec.Code).To(Equal(400))
 			Expect(rec.Body.String()).To(ContainSubstring("was not saved"))
@@ -321,8 +341,14 @@ var _ = Describe("named plan versions", Label("database"), func() {
 		stranger := auth.Claims{Sub: "someone-else-" + newID(), Roles: []string{"manager"}}
 		admin := auth.Claims{Sub: "admin-" + newID(), Roles: []string{"admin"}}
 
-		Expect(call("POST", "/api/plan/"+plan.ID+"/versions", `{"name":"Mine"}`, stranger).Code).To(Equal(403))
-		Expect(call("DELETE", "/api/plan/"+plan.ID+"/versions/"+id, "", stranger).Code).To(Equal(403))
+		for _, rec := range []*httptest.ResponseRecorder{
+			call("POST", "/api/plan/"+plan.ID+"/versions", `{"name":"Mine"}`, stranger),
+			call("DELETE", "/api/plan/"+plan.ID+"/versions/"+id, "", stranger),
+		} {
+			Expect(rec.Code).To(Equal(403))
+			Expect(rec.Body.String()).To(And(ContainSubstring("Only the plan's owner or an administrator can save or delete its versions"),
+				ContainSubstring("Ask the plan's owner")), "the refusal says why and what to do (FR-009)")
+		}
 		Expect(versions()).To(HaveLen(1))
 		change(1)
 		Expect(call("POST", "/api/plan/"+plan.ID+"/versions", `{"name":"Admin's"}`, admin).Code).To(Equal(201))

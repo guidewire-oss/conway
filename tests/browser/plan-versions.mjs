@@ -156,7 +156,18 @@ try {
   await list.getByText('Saved versions (1 of 50)').waitFor();
   assert.equal(await list.locator('[data-version-row]').count(), 1);
   assert.match(await list.textContent(), /Option B/);
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Delete version Option B', 'focus moves to the next version, not to the top of the page');
   await page.screenshot({ path: join(artifacts, 'conway-versions.png'), fullPage: true });
+
+  // Deleting the last earlier point leaves nothing of it behind: no row, no
+  // comparison form and no score in the trend.
+  await page.locator('[data-history-trend]').getByText('Version: Option B').waitFor();
+  await page.keyboard.press('Enter');
+  await list.getByRole('button', { name: 'Delete version', exact: true }).click();
+  await list.getByText('Saved versions (0 of 50)').waitFor();
+  await page.locator('[data-history-empty]').waitFor();
+  assert.equal((await page.locator('[data-history-trend]').textContent()).trim(), '', 'the deleted version is gone from the score trend');
+  assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-version-heading')), true, 'focus rests on the list heading');
 
   assert.deepEqual(errors, []);
   console.log('plan versions browser journey passed');

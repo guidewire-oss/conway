@@ -92,13 +92,11 @@ var _ = Describe("named plan versions browser", Label("database", "browser"), fu
 		GinkgoWriter.Printf("%s", output)
 		Expect(err).NotTo(HaveOccurred(), "%s", output)
 
-		// What the page reported is what the database holds: one version left,
-		// saved by this manager, and the plan's one settings change.
+		// What the page reported is what the database holds: both versions
+		// deleted, and the plan's one settings change kept.
 		versions, err := database.ListVersions(plan.ID)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(versions).To(HaveLen(1))
-		Expect(versions[0].Name).To(Equal("Option B"))
-		Expect(versions[0].SavedBy).To(Equal(user.Username))
+		Expect(versions).To(BeEmpty())
 		after, err := database.GetPlan(plan.ID)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(after.CapacityLoss).To(Equal(0.2))

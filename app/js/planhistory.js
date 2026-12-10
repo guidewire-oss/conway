@@ -167,7 +167,7 @@ export function historyScoresHTML(points, scores) {
   return `<h3 class="h6 mt-3">Plan score over time</h3>
     <ul class="list-unstyled mb-0" data-history-scores>${rows.map((p) =>
       `<li><strong>${scoreTrendHTML(scores[p.ref])}</strong> — ${esc(pointLabel(p))}</li>`).join('')}</ul>
-    <p class="hint">Each point is scored from what it recorded, by today's rule.</p>`;
+    <p class="hint">Each point is scored from what it recorded, by today's rule. The trend covers the working plan and the 30 most recent points.</p>`;
 }
 
 // mountPlanHistory renders into host and returns a dispose function. live()
@@ -175,7 +175,7 @@ export function historyScoresHTML(points, scores) {
 // canEdit hides the save and delete controls from a person who may only read
 // (AC 3.7); trialChanges says whether unsaved what-if changes are on screen.
 export function mountPlanHistory(host, { plan, request, live, canEdit = true, trialChanges = () => false }) {
-  let disposed = false, ticket = 0;
+  let disposed = false, ticket = 0, loads = 0;
   const section = document.createElement('section');
   section.className = 'card card-body';
   host.replaceChildren(section);
@@ -205,6 +205,7 @@ export function mountPlanHistory(host, { plan, request, live, canEdit = true, tr
   $('[data-version-open]')?.addEventListener('click', () => openSaveVersion({
     plan, request, trialChanges: !!trialChanges(),
     onSaved: (point) => { if (current()) { sayVersion(`Version "${point.name}" saved. The plan is unchanged.`); load(); } },
+    onFailed: (why) => { if (current()) sayVersion(why, true); },
   }));
   // One listener on the host, which outlives the list it holds.
   versionHost.addEventListener('click', async (event) => {
@@ -236,7 +237,8 @@ export function mountPlanHistory(host, { plan, request, live, canEdit = true, tr
       return;
     }
     sayVersion(`Version "${name}" deleted. The plan and its other history are unchanged.`);
-    load();
+    // The pressed button is about to be replaced: put focus on the list again.
+    load({ focusVersions: true });
   });
 
   async function compare() {
@@ -259,20 +261,25 @@ export function mountPlanHistory(host, { plan, request, live, canEdit = true, tr
     }
   }
 
-  async function load() {
-    const mine = ++ticket;
+  async function load({ focusVersions = false } = {}) {
+    const mine = ++ticket, thisLoad = ++loads;
     try {
       const { points } = await json(base);
       if (!current() || mine !== ticket) return;
       const selection = defaultSelection(points);
       controls.innerHTML = historyFormHTML(points, selection);
       versionHost.innerHTML = versionsListHTML(points, { canEdit });
+      if (focusVersions) (versionHost.querySelector('[data-version-delete]') || versionHost.querySelector('[data-version-heading]'))?.focus();
       result.replaceChildren();
+      // The trend belongs to the list just read: an earlier list's scores,
+      // or those of a point since deleted, must not stay on screen.
+      $('[data-history-trend]').replaceChildren();
       const form = $('[data-history-form]');
       if (!form) { say(''); return; }
       // The trend is an addition: if it cannot be read, history still works.
+      // Only the latest load's reply is shown; comparing does not cancel it.
       json(`${base}/scores`).then(({ scores }) => {
-        if (current() && mine <= ticket) $('[data-history-trend]').innerHTML = historyScoresHTML(points, scores);
+        if (current() && thisLoad === loads) $('[data-history-trend]').innerHTML = historyScoresHTML(points, scores);
       }).catch(() => {});
       form.addEventListener('submit', (event) => { event.preventDefault(); compare(); });
       form.addEventListener('change', () => { ticket++; result.replaceChildren(); $('[data-history-run]').disabled = false; say('Selection changed. Compare to see these two points.'); });

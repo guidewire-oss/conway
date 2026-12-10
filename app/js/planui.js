@@ -761,6 +761,7 @@ function saveVersionFromHead() {
       planNotice(`Version "${point.name}" saved. The plan is unchanged; compare it in History.`);
       if (view() === 'history') renderHistory();
     },
+    onFailed: (why) => { if (current === plan) planNotice(why, true); },
   });
 }
 

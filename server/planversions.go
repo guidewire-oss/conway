@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"conway/server/auth"
@@ -40,6 +41,10 @@ func (s *server) handlePlanVersions(w http.ResponseWriter, r *http.Request, p *d
 func versionName(raw string) (string, string) {
 	name := strings.Join(strings.Fields(raw), " ")
 	switch {
+	case strings.ContainsFunc(name, unicode.IsControl):
+		// Tabs and line breaks are already folded to spaces; what is left
+		// cannot be stored or read back as a name.
+		return "", "A version name can hold letters, numbers, spaces and punctuation only. Remove the control characters and save again."
 	case name == "":
 		return "", "Give the version a name, so you can find it later."
 	case utf8.RuneCountInString(name) > planVersionMaxName:
@@ -66,7 +71,7 @@ func (s *server) savePlanVersion(w http.ResponseWriter, r *http.Request, p *db.P
 	switch {
 	case err == nil:
 	case errors.Is(err, db.ErrVersionPlanGone):
-		http.Error(w, "plan not found", http.StatusNotFound)
+		http.Error(w, "The version was not saved: this plan no longer exists. Reload the page to see your plans.", http.StatusNotFound)
 		return
 	case errors.Is(err, db.ErrVersionEmptyPlan):
 		http.Error(w, "A version needs at least one team and one initiative. Add them to the plan, then save a version.", http.StatusBadRequest)

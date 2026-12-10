@@ -7,7 +7,7 @@ import {
   VERSION_LIMIT, VERSION_NAME_MAX, cleanVersionName, versionNameProblem,
   saveVersionDialogHTML, versionsListHTML, versionDeleteConfirmHTML,
 } from '../app/js/planversions.js';
-import { pointLabel, historyFormHTML } from '../app/js/planhistory.js';
+import { pointLabel, historyFormHTML, historyScoresHTML } from '../app/js/planhistory.js';
 
 const version = (id, name, extra = {}) => ({ ref: `version:${id}`, kind: 'version', at: 1796774400, name, savedBy: 'manager', ...extra });
 
@@ -17,6 +17,7 @@ test('a name is trimmed, and an empty or over-long one is refused with what to d
   assert.match(versionNameProblem('é'.repeat(VERSION_NAME_MAX + 1)), /at most 80 characters\. Shorten it/);
   assert.equal(versionNameProblem('é'.repeat(VERSION_NAME_MAX)), '', 'length is counted in characters');
   assert.equal(versionNameProblem('Option A'), '');
+  for (const bad of ['a\u0000b', 'bell\u0007']) assert.match(versionNameProblem(bad), /letters, numbers, spaces and punctuation/);
 });
 
 test('the page and the server agree on the limits', () => {
@@ -45,6 +46,7 @@ test('the dialog says when what-if changes on screen are not part of the version
 test('history lists versions by name with who saved them and a delete control', () => {
   const html = versionsListHTML([{ ref: 'working', kind: 'working', at: 1 }, version(7, 'Option <A>'), { ref: 'checkpoint:3', kind: 'checkpoint', at: 2 }]);
   assert.match(html, /Saved versions \(1 of 50\)/);
+  assert.match(html, /<h3[^>]*tabindex="-1"[^>]*data-version-heading/, 'the heading can take focus after a delete');
   assert.match(html, /Option &lt;A&gt;/);
   assert.match(html, /Saved 2026-12-0\d \d\d:\d\d UTC by manager/);
   assert.match(html, /data-version-delete="version:7"[^>]*aria-label="Delete version Option &lt;A&gt;"/);
@@ -70,6 +72,12 @@ test('deleting asks first, and says the plan stays as it is', () => {
   assert.match(html, /data-version-confirm="version:7"/);
   assert.match(html, /data-version-keep="version:7"/);
   assert.match(html, /data-version-name="Option &quot;A&quot;"/);
+});
+
+test('the score trend says how many points it covers', () => {
+  const html = historyScoresHTML([{ ref: 'working', kind: 'working', at: 1 }, version(7, 'Option A')], { working: { value: 62, word: 'Needs attention' }, 'version:7': { value: 48, word: 'At risk' } });
+  assert.match(html, /Version: Option A/);
+  assert.match(html, /the 30 most recent points/);
 });
 
 test('a version is named in the comparison lists, and the empty history points at saving one', () => {

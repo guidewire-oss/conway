@@ -15,6 +15,7 @@ export const cleanVersionName = (raw) => String(raw ?? '').trim().split(/\s+/).f
 // server decides; this only spares a round trip for the two obvious cases.
 export function versionNameProblem(raw) {
   const name = cleanVersionName(raw);
+  if (/\p{Cc}/u.test(name)) return 'A version name can hold letters, numbers, spaces and punctuation only. Remove the control characters and save again.';
   if (!name) return 'Give the version a name, so you can find it later.';
   if ([...name].length > VERSION_NAME_MAX) return `A version name can be at most ${VERSION_NAME_MAX} characters. Shorten it and save again.`;
   return '';
@@ -43,7 +44,7 @@ export function saveVersionDialogHTML({ planName, trialChanges }) {
 // control for a person who may edit the plan (AC 3.6, AC 3.7).
 export function versionsListHTML(points, { canEdit = true } = {}) {
   const versions = (points || []).filter((p) => p.kind === 'version');
-  const head = `<h3 class="h6 mt-4">Saved versions (${versions.length} of ${VERSION_LIMIT})</h3>`;
+  const head = `<h3 class="h6 mt-4" tabindex="-1" data-version-heading>Saved versions (${versions.length} of ${VERSION_LIMIT})</h3>`;
   if (!versions.length) {
     return `${head}<p class="hint" data-version-none>No version saved yet.${canEdit ? ' Save one before you try an alternative, so you can compare the two.' : ''}</p>`;
   }
@@ -61,23 +62,33 @@ export function versionDeleteConfirmHTML(ref, name) {
     <button type="button" class="btn btn-sm btn-secondary" data-version-keep="${esc(ref)}" data-version-name="${esc(name)}">Keep it</button>`;
 }
 
-let overlay = null;
+let overlay = null, opened = 0;
 
 // openSaveVersion shows the dialog. onSaved(point) runs after the server has
 // stored the version; a refusal or a failure stays in the dialog, with the
-// name kept, and says what to do next (AC 3.8).
-export function openSaveVersion({ plan, request, trialChanges = false, onSaved }) {
+// name kept, and says what to do next (AC 3.8). A reply that arrives after
+// the dialog was dismissed, or reopened, never touches the dialog on screen:
+// a save is still reported through onSaved, a failure through onFailed.
+export function openSaveVersion({ plan, request, trialChanges = false, onSaved, onFailed }) {
   if (!overlay) {
     overlay = document.createElement('div');
     overlay.id = 'version-overlay';
     document.body.appendChild(overlay);
   }
-  const ov = overlay;
+  const ov = overlay, mine = ++opened;
+  let dismissed = false;
+  // Every way of closing ends here or in close(): the buttons, Escape and a
+  // click outside.
+  ov.addEventListener('hidden.bs.modal', () => { if (mine === opened) dismissed = true; }, { once: true });
+  const onScreen = () => mine === opened && !dismissed && !ov.hidden;
   ov.innerHTML = saveVersionDialogHTML({ planName: plan.name, trialChanges });
   const form = ov.querySelector('[data-version-form]'), input = ov.querySelector('#version-name');
   const error = ov.querySelector('#version-error'), button = ov.querySelector('[data-version-save]');
-  const fail = (text) => { error.textContent = text; error.hidden = false; input.setAttribute('aria-invalid', 'true'); input.focus(); };
-  const close = () => closeModal(ov);
+  const fail = (text) => {
+    if (!onScreen()) { onFailed?.(text); return; }
+    error.textContent = text; error.hidden = false; input.setAttribute('aria-invalid', 'true'); input.focus();
+  };
+  const close = () => { dismissed = true; closeModal(ov); };
   ov.querySelector('[data-version-close]').addEventListener('click', close);
   ov.querySelector('[data-version-cancel]').addEventListener('click', close);
   input.addEventListener('input', () => { error.hidden = true; input.removeAttribute('aria-invalid'); });
@@ -95,7 +106,7 @@ export function openSaveVersion({ plan, request, trialChanges = false, onSaved }
       });
       if (r?.ok) {
         const { point } = await r.json();
-        close();
+        if (onScreen()) close();
         onSaved?.(point);
         return;
       }
@@ -107,7 +118,7 @@ export function openSaveVersion({ plan, request, trialChanges = false, onSaved }
       retry = true;
       fail('The version was not saved: the connection failed. Try again.');
     } finally {
-      if (ov.contains(button)) { button.disabled = false; button.textContent = retry ? 'Try again' : 'Save version'; }
+      if (mine === opened && ov.contains(button)) { button.disabled = false; button.textContent = retry ? 'Try again' : 'Save version'; }
     }
   });
   openModal(ov);

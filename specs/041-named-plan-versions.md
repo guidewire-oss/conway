@@ -397,7 +397,12 @@ re-enters the differences.
 **Implementation notes (not requirements):** the check for a repeated name
 runs before the check for an unchanged plan, so a repeated name is always
 reported as that. The usage event for a comparison that includes a version
-(section 12) is not recorded yet; saves and deletes are.
+(section 12) is not recorded yet; saves and deletes are. Today everyone who
+may open a plan may edit it, so the read-only half of AC 3.7 is met for access
+tokens only; the page has the switch that hides the controls, and nothing
+turns it yet; plan sharing, specified separately, will. Name uniqueness without
+regard to case relies on the database's `lower()`, which folds non-ASCII
+letters only when the database locale does.
 
 ---
 

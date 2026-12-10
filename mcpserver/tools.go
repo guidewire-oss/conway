@@ -198,6 +198,7 @@ func newServer(c *conway, version string) *mcp.Server {
 			return c.call(ctx, http.MethodGet, p, nil, nil)
 		})
 	add(s, "compare_history", "Compare two history points",
+		// A version ref (version:<id>) is a point like any other.
 		"What changed between two points in a plan's history: inputs that differ and commit dates that moved.",
 		func(ctx context.Context, a compareHistoryArgs) ([]byte, error) {
 			p, err := planPath(a.Plan, "/history/compare")
