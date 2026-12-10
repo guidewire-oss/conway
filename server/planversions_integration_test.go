@@ -342,7 +342,7 @@ var _ = Describe("named plan versions", Label("database"), func() {
 		admin := auth.Claims{Sub: "admin-" + newID(), Roles: []string{"admin"}}
 
 		// A person the plan is not shared with learns nothing about it; a
-		// viewer is told what their role allows (specs/042-plan-sharing.md:192).
+		// viewer is told what their role allows (specs/042-plan-sharing.md:194).
 		viewer := auth.Claims{Sub: "viewer-" + newID(), Roles: []string{"manager"}}
 		_, err := database.PutShare(plan.ID, viewer.Sub, db.RoleView, owner.Sub, day(0)+50, 200)
 		Expect(err).NotTo(HaveOccurred())

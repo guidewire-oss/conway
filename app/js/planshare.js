@@ -6,10 +6,8 @@ import { openModal, closeModal, setModalContent } from './modal.js';
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const when = (at) => (Number.isFinite(at) && at > 0 ? new Date(at * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : 'time unknown');
 
-// The roles a person can be given by name in this increment. The comment role
-// arrives with comments (spec 042 Decision 7); a person who already holds it
-// keeps seeing it.
-export const SHARE_ROLES = ['view', 'edit'];
+// The roles a person can be given by name, lowest first (spec 042 FR-001).
+export const SHARE_ROLES = ['view', 'comment', 'edit'];
 const LABELS = { owner: 'Owner', edit: 'Can edit', comment: 'Can comment', view: 'Can view' };
 export const roleLabel = (role) => LABELS[role] || 'No access';
 
@@ -17,6 +15,8 @@ export const roleLabel = (role) => LABELS[role] || 'No access';
 // with no role comes from a server that predates sharing: its reader owns it.
 export const ownsPlan = (plan) => !plan?.access || plan.access === 'owner';
 export const canEditPlan = (plan) => ownsPlan(plan) || plan.access === 'edit';
+// canCommentOnPlan: every role above view may comment (spec 042 FR-009).
+export const canCommentOnPlan = (plan) => canEditPlan(plan) || plan.access === 'comment';
 
 // splitPlans separates a person's own plans from the ones shared with them.
 export function splitPlans(plans) {
@@ -38,7 +38,7 @@ export function planLink(href, id) {
 
 const ALLOWS = {
   edit: 'You can change the plan and save versions. Only the owner can share it, delete it or save an agreement.',
-  comment: 'You can read the plan and try changes without saving them.',
+  comment: 'You can read the plan, try changes without saving them, and comment.',
   view: 'You can read the plan and try changes without saving them.',
 };
 
@@ -97,7 +97,7 @@ export function shareDialogHTML(access, { planName, link }) {
         <select class="form-select w-auto" id="share-new-role" aria-label="Role for the person you are adding">${SHARE_ROLES.map((r) => `<option value="${r}">${roleLabel(r)}</option>`).join('')}</select>
         <button class="btn btn-primary" type="submit" data-share-add>Share</button>
       </div>
-      <div class="form-text" id="share-person-hint">Enter the name the person signs in to Conway with${access?.sso ? ', or their email address if they have not signed in yet. They must be able to sign in to this Conway: a person your organisation has given no Conway role cannot sign in, so cannot open the plan' : ''}. <strong>Can view</strong> reads the plan and tries changes without saving. <strong>Can edit</strong> also changes the plan and saves versions.</div>
+      <div class="form-text" id="share-person-hint">Enter the name the person signs in to Conway with${access?.sso ? ', or their email address if they have not signed in yet. They must be able to sign in to this Conway: a person your organisation has given no Conway role cannot sign in, so cannot open the plan' : ''}. <strong>Can view</strong> reads the plan and tries changes without saving. <strong>Can comment</strong> also adds comments. <strong>Can edit</strong> also changes the plan and saves versions.</div>
     </form>
     <h3 class="h6" tabindex="-1" data-share-heading>People with access (${count} of ${limit} named people)</h3>
     <ul class="list-group mb-3" data-share-list>
@@ -109,7 +109,7 @@ export function shareDialogHTML(access, { planName, link }) {
     <select class="form-select mb-1" id="share-link-role" data-share-link aria-describedby="share-link-hint">
       <option value="none"${access?.linkRole === 'none' ? ' selected' : ''}>Restricted: only the people above can open the plan</option>
       <option value="view"${access?.linkRole === 'view' ? ' selected' : ''}>Anyone signed in to this Conway with the link can view</option>
-      ${access?.linkRole === 'comment' ? '<option value="comment" selected>Anyone signed in to this Conway with the link can comment</option>' : ''}
+      <option value="comment"${access?.linkRole === 'comment' ? ' selected' : ''}>Anyone signed in to this Conway with the link can comment</option>
     </select>
     <div class="form-text mb-2" id="share-link-hint">The link always asks the person to sign in. It never lets them change the plan: add editors by name.</div>
     ${byLink.length ? `<p class="small mb-1">Opened the plan with the link:</p><ul class="small" data-share-by-link>${byLink.map((p) => `<li class="text-break">${esc(p.person)}</li>`).join('')}</ul>` : ''}
@@ -201,7 +201,8 @@ export function openShare({ plan, request, onChanged }) {
   function setLink(event) {
     const role = event.target.value;
     change('/link', { method: 'PUT', body: JSON.stringify({ role }) },
-      role === 'none' ? 'General access is Restricted: only the people listed can open the plan.' : 'Anyone signed in to this Conway who has the link can now view the plan.',
+      role === 'none' ? 'General access is Restricted: only the people listed can open the plan.'
+        : `Anyone signed in to this Conway who has the link can now ${role === 'comment' ? 'view the plan and comment on it' : 'view the plan'}.`,
       '[data-share-link]', 'General access was not changed: the connection failed. Try again.', true);
   }
   async function copy() {

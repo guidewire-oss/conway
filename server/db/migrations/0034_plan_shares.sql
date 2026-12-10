@@ -1,5 +1,5 @@
 -- +goose Up
--- specs/042-plan-sharing.md:355 — who a plan is shared with.
+-- specs/042-plan-sharing.md:358 — who a plan is shared with.
 --
 -- A share gives one person one role on one plan. A named share is made by the
 -- plan's owner or an administrator; a link share records a person who came in

@@ -1,3 +1,4 @@
+import { initiativeCommentsHTML } from './plancomments.js';
 import { icon } from './icons.js';
 // Execution-order view: the proposed order and its reconciliation (spec 001
 // §13.2), plus the per-pod weekly load heatmap (AC 4.1) and a pod's queue in
@@ -181,7 +182,7 @@ function orderRowHTML(row, opts = {}) {
   const edit = opts.noPin ? '' : `<button type="button" class="btn btn-secondary btn-sm ord-edit" data-edit="${esc(si.name)}" title="edit priority, dates, tier, dependencies…">${icon('edit')} Edit initiative</button>`;
   const main = `<tr class="ord-row">
     <td class="num">#${si.proposedRank}${suggestedCell(si, opts.engineRanks)}</td>
-    <td>${esc(si.name)} ${edit}</td>
+    <td>${esc(si.name)} ${edit}<span data-comments-slot="${esc(si.name)}">${initiativeCommentsHTML(si.name, opts.commentCounts)}</span></td>
     <td>${statedCell(si)} ${pin}</td>
     <td class="num">${unplaced ? 'not scheduled' : weekDateHTML(si.startWeek, opts.periodStart)}</td>
     <td class="num">${raw}<b>${unplaced ? 'unknown' : weekDateHTML(si.commitWeek, opts.periodStart)}</b></td>

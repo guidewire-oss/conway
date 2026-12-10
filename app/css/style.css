@@ -812,7 +812,12 @@ header .brand { flex-wrap: wrap; min-width: 0; max-width: 100%; }
 button.plan-score-circle { cursor: pointer; }
 button.plan-score-circle:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 
-/* Plan sharing (specs/042-plan-sharing.md:157): a reader who cannot change the
+/* Plan comments (specs/042-plan-sharing.md:213): a comment is shown as the
+   text it was written as. Bootstrap has no utility pairing pre-wrap with
+   breaking long words, which a pasted link needs at 360px. */
+.comment-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Plan sharing (specs/042-plan-sharing.md:159): a reader who cannot change the
    plan is not offered the controls that do. The server refuses them anyway.
    Gap for docs/COMPONENTS.md: Bootstrap has no role-scoped visibility utility. */
 body.plan-readonly .ord-edit, body.plan-readonly .ord-pin, body.plan-readonly #sched-save, body.plan-readonly #cal-add,

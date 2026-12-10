@@ -24,7 +24,7 @@ test('a role decides what the page offers', () => {
   assert.equal(ownsPlan({ access: 'edit' }), false);
   assert.equal(canEditPlan({ access: 'edit' }), true);
   for (const role of ['view', 'comment']) assert.equal(canEditPlan({ access: role }), false, role);
-  assert.deepEqual(SHARE_ROLES, ['view', 'edit'], 'the comment role is offered once comments exist (Decision 7)');
+  assert.deepEqual(SHARE_ROLES, ['view', 'comment', 'edit'], 'the comment role is offered now that comments exist (Decision 7)');
   assert.equal(roleLabel('view'), 'Can view');
   assert.equal(roleLabel('edit'), 'Can edit');
   assert.equal(roleLabel('nonsense'), 'No access');
@@ -70,7 +70,7 @@ test('the Share dialog lists the owner, named people, waiting shares and the lin
   assert.match(html, /<option value="none" selected>Restricted: only the people above can open the plan/);
   assert.match(html, /It never lets them change the plan: add editors by name/);
   assert.doesNotMatch(html, /<option value="edit"[^>]*>Anyone/, 'the link never gives edit (Decision 4)');
-  assert.doesNotMatch(html, /<option value="comment"/, 'the comment role is not offered yet');
+  assert.match(html, /<option value="comment">Can comment<\/option>/, 'the comment role is offered by name');
   assert.match(html, /value="https:\/\/conway\.example\/\?view=plan&amp;plan=p1"/);
   assert.match(html, /No one has changed who can open this plan yet/);
   for (const label of ['aria-label="Role for riley"', 'aria-label="Remove riley"', 'for="share-person"', 'aria-label="Link to this plan"']) assert.ok(html.includes(label), label);

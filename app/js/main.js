@@ -43,7 +43,7 @@ function flushAnnouncementVisits() {
   }
 }
 window.addEventListener('conway:feature-opened', event => {
-  const target = ({ guide: 'docs-btn', timeline: 'view-timeline', assistant: 'view-assistant', forecast: 'view-forecast', history: 'view-history', network: 'plan-view-network', ready: 'view-ready', execution: 'view-execution', share: 'plan-share', 'linked-sheets': 'plan-linked-sheets', 'plan-sample':'plan-init-sample', snapshots:'obs-snapshots' })[event.detail?.action];
+  const target = ({ guide: 'docs-btn', timeline: 'view-timeline', assistant: 'view-assistant', forecast: 'view-forecast', history: 'view-history', network: 'plan-view-network', ready: 'view-ready', execution: 'view-execution', share: 'plan-share', comments: 'plan-comments', 'linked-sheets': 'plan-linked-sheets', 'plan-sample':'plan-init-sample', snapshots:'obs-snapshots' })[event.detail?.action];
   if (target && announcementIdentity()) {
     pendingAnnouncementVisits.set(target, announcementIdentity());
     flushAnnouncementVisits();
@@ -152,7 +152,7 @@ async function load() {
           return false; // Its successful download emits the usage event.
         }
         const lens = /[?&]lens=pod(&|$)/.test(action.route || '') ? 'pod' : '';
-        return openPlanDestination(action.target === 'view-timeline' ? 'timeline' : action.target === 'view-forecast' ? 'forecast' : action.target === 'view-history' ? 'history' : action.target === 'plan-view-network' ? 'network' : action.target === 'view-assistant' ? 'assistant' : action.target === 'view-execution' ? 'execution' : action.target === 'view-ready' ? 'ready' : action.target === 'plan-share' ? 'share' : 'linked-sheets', { lens });
+        return openPlanDestination(action.target === 'view-timeline' ? 'timeline' : action.target === 'view-forecast' ? 'forecast' : action.target === 'view-history' ? 'history' : action.target === 'plan-view-network' ? 'network' : action.target === 'view-assistant' ? 'assistant' : action.target === 'view-execution' ? 'execution' : action.target === 'view-ready' ? 'ready' : action.target === 'plan-share' ? 'share' : action.target === 'plan-comments' ? 'comments' : 'linked-sheets', { lens });
       },
     });
     await announcements.ready;
@@ -163,7 +163,7 @@ async function load() {
 }
 
 // A plan can be shared with a person who has no manager role
-// (specs/042-plan-sharing.md:102). Such a person gets the Plans entry, and
+// (specs/042-plan-sharing.md:103). Such a person gets the Plans entry, and
 // only that entry of the Plan menu, when a plan is shared with them or they
 // arrive with a plan link; the server decides what the link opens.
 let sharedPlans = false;
@@ -231,7 +231,7 @@ function applyRoleGating() {
     const gb = document.getElementById('guide-btn'); if (gb) gb.textContent = 'How to play';
     // Activate and size the game view without rewriting the address: a link to
     // a shared plan must still be there when the workspace is restored
-    // (specs/042-plan-sharing.md:118).
+    // (specs/042-plan-sharing.md:119).
     void restoringRoute(() => document.querySelector('.tab[data-view="game"]')?.click());
     return;
   }

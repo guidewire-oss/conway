@@ -54,7 +54,7 @@ test('workspace restoration opens the selected plan and preserves role-based nav
   scope.hasRole = () => false;
   await scope.restoreWorkspace();
   assert.match(clicked.at(-1), /data-view="home"/);
-  // specs/042-plan-sharing.md:102: a person with no manager role, and even
+  // specs/042-plan-sharing.md:103: a person with no manager role, and even
   // no staff role, reaches a plan that is shared with them.
   for (const staff of [true, false]) {
     scope.sharedPlans = true; scope.isStaff = () => staff; restored.length = 0;
@@ -76,7 +76,7 @@ test('a failed older plan load cannot replace the newer loaded plan', async () =
   let finishOld;
   const resumed=[];
   const scope = vm.createContext({ current: null, planLoadTicket: 0, root: { innerHTML: '' },
-    staleOrder() {}, loadBaselines: async () => {}, localStorage: { getItem: () => null }, rememberPlanRoute() {},
+    staleOrder() {}, loadBaselines: async () => {}, localStorage: { getItem: () => null }, rememberPlanRoute() {}, loadCommentCounts() {},
     renderPlan() { scope.root.innerHTML = scope.current.name; },
     resumePlanDestination: async()=>{resumed.push(scope.current.id);},
     req: async (path) => path.endsWith('/old') ? new Promise((r) => { finishOld = r; }) : { ok: true, json: async () => ({ id: 'new', name: 'New plan' }) },

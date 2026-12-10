@@ -7,7 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Plan sharing (specs/042-plan-sharing.md:355). A share is a row; the plan's
+// Plan sharing (specs/042-plan-sharing.md:358). A share is a row; the plan's
 // owner is not one. Names are matched without regard to letter case, because
 // a person signs in with one spelling and is typed into a dialog with another.
 
@@ -36,7 +36,7 @@ func RoleRank(role string) int {
 }
 
 // HigherRole is the higher of a role given by name and a plan's general
-// access, which is what a person has (specs/042-plan-sharing.md:387). The
+// access, which is what a person has (specs/042-plan-sharing.md:390). The
 // plan list and an opened plan both use it, so they agree.
 func HigherRole(named, link string) string {
 	if RoleRank(link) > RoleRank(named) {

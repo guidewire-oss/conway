@@ -1,6 +1,6 @@
 # Plan sharing
 
-**Status:** In progress (increment 1 of Decision 7 implemented)
+**Status:** In progress (increments 1 and 2 of Decision 7 implemented)
 **Author(s):** Anoop Gopalakrishnan, Claude Code
 **Date:** 2026-12-09
 **Story/Ticket:** Maintainer request: share a plan with other people as view, comment or edit, and by link
@@ -222,7 +222,7 @@ opened it, so that my save does not silently undo their work.
 **AC 4.2: Resolve and reopen**
 
 > Given an open comment
-> When its author, an editor or the owner resolves it
+> When its author (still holding the comment role or above), an editor or the owner resolves it
 > Then it is shown as resolved with who resolved it, and it can be reopened
 
 **AC 4.3: Open comments are counted**
@@ -325,7 +325,7 @@ opened it, so that my save does not silently undo their work.
 | FR-010 | The edit role MUST add to comment the ability to change the plan's inputs and to save named versions, and MUST NOT allow sharing, deleting the plan, changing its owner, saving an agreement or choosing the active one | MUST |
 | FR-011 | Every refusal MUST state the person's role, what it allows and who can change it | MUST |
 | FR-012 | The plan list MUST show plans shared with the person apart from their own, with the owner and the role; the open plan MUST show the same | MUST |
-| FR-013 | A comment MUST belong to the plan or to one initiative, MUST carry its author and time, and MUST be resolvable and reopenable by its author, an editor or the owner | MUST |
+| FR-013 | A comment MUST belong to the plan or to one initiative, MUST carry its author and time, and MUST be resolvable and reopenable by its author while they hold the comment role or above, by an editor, or by the owner or an administrator | MUST |
 | FR-014 | Comments MUST NOT change the plan's inputs, schedule, score, history or versions | MUST |
 | FR-015 | Removing access or lowering a role MUST take effect on the person's next request | MUST |
 | FR-016 | A save made against an older state of the plan than the stored one MUST be refused with who changed it and when, without losing what the person entered | MUST |
@@ -351,6 +351,7 @@ opened it, so that my save does not silently undo their work.
 | NFR-004 | Shares per plan | At most 200 named people; the refusal at the limit states the limit and that a person must be removed first, or link access used | Integration spec at the limit, with the refusal message |
 | NFR-005 | Comment length | At most 2,000 characters | Integration spec |
 | NFR-006 | Layout | No horizontal page scroll at 360px width | Browser check |
+| NFR-007 | Comments per plan | At most 500, resolved ones included; the refusal at the limit states the limit and says to delete comments that are no longer needed (Decision 9) | Integration spec at the limit, with the refusal message |
 
 ---
 
@@ -402,7 +403,7 @@ opened it, so that my save does not silently undo their work.
 | PUT | /api/plan/{id}/access/link | Set general access: `{role}` of none, view or comment | owner, administrator |
 | GET | /api/plan/{id}/comments | Comments on the plan and its initiatives | view and above |
 | POST | /api/plan/{id}/comments | Add a comment: `{body, initiative?}` | comment and above |
-| PATCH | /api/plan/{id}/comments/{commentId} | Edit the body, or resolve or reopen | author for the body; author, editor or owner to resolve |
+| PATCH | /api/plan/{id}/comments/{commentId} | Edit the body, or resolve or reopen | author for the body; author, editor, owner or administrator to resolve; an author needs the comment role or above for either |
 | DELETE | /api/plan/{id}/comments/{commentId} | Delete a comment | author, owner, administrator |
 | GET | /api/plan | Unchanged, and now includes shared plans with `access` and `sharedBy` | signed in |
 
@@ -422,7 +423,7 @@ for a save against an older revision, naming who changed the plan and when.
 - Sharing with groups or teams; each person is named, or reached by general access
 - Email or chat notifications
 - Live co-editing with other people's cursors or changes appearing as they type
-- Replies and threads under a comment; a comment is one message
+- Replies, mentions and threads under a comment; a comment is one message
 - Transferring ownership
 - Sharing rosters, snapshots or forecasts; this spec is about plans
 - Per-view or per-initiative access; a role covers the whole plan
@@ -600,6 +601,48 @@ manager role", for a person who can sign in. Confirmed by the maintainer on
 "Waiting for first sign-in". The Share dialog, the guide and the announcement
 say that the person must be able to sign in, and that an administrator adds
 them to a group with a Conway role.
+
+### Decision 9: What a comment is, who may change one, and how many a plan holds
+
+**Context:** Story 4 says who comments and who resolves. It leaves open how
+many comments a plan may hold, what an author may still do after their role
+drops to view, how a resolved comment is treated when it is resolved again,
+and how the page learns what each reader may do with each comment.
+
+**Decision:** We will:
+- hold at most 500 comments per plan, resolved ones included, and refuse the
+  next one with the limit and the instruction to delete comments that are no
+  longer needed. The count is taken with the plan's row locked, and the lock
+  changes nothing on the plan;
+- let only a person who has the comment role or above act on comments at all.
+  An author whose role has dropped to view can read their comment and cannot
+  edit, resolve or delete it;
+- keep who first resolved a comment when it is resolved again, and clear it on
+  reopening;
+- accept a text change or a resolve in one request, not both, so each refusal
+  has one reason;
+- refuse a comment on an initiative name the plan does not have now, and keep
+  a comment whose initiative is later renamed or removed, marked as no longer
+  in the plan (AC 4.4);
+- send with every comment what its reader may do with it (edit, resolve,
+  delete), so the page offers exactly what the server will accept;
+- count length in characters, keep line breaks, refuse other control
+  characters, and never cut a long comment short: the page shows a running
+  count and says the limit.
+
+**Alternatives considered:**
+- No limit on comments — rejected because every other per-plan store is
+  bounded, and an unbounded one is the kind a review has to ask about later.
+- Let an author always manage their own comment, whatever their role now —
+  rejected because AC 3.1 offers a viewer no control that adds or changes a
+  comment, and a role change must take effect on the next request (NFR-003).
+- A `maxlength` on the text box — rejected because a pasted comment would be
+  cut without a word, which the product rule on refusals forbids.
+
+**Consequences:** A busy plan can reach 500 comments and must tidy up before
+the next one. Replies under a comment, mentions and notification of a new
+comment stay out of scope (section 9, FR-023). Access tokens read comments
+and cannot write them.
 
 ---
 

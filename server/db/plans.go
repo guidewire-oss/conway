@@ -30,7 +30,7 @@ type PlanRow struct {
 	EstimateModel   string  `json:"estimateModel,omitempty"`
 	// Access is the reader's own role on the plan: owner, edit, comment or
 	// view. SharedBy is the owner, set when the reader is not the owner
-	// (specs/042-plan-sharing.md:378). Both are filled in for the reader.
+	// (specs/042-plan-sharing.md:381). Both are filled in for the reader.
 	Access   string `json:"access,omitempty"`
 	SharedBy string `json:"sharedBy,omitempty"`
 	LinkRole string `json:"-"` // general access: none, view or comment
@@ -83,7 +83,7 @@ const planListColumns = `SELECT plans.id,plans.owner,plans.name,plans.horizon_we
 
 // ListSharedPlans returns the plans shared with a person, by name or through
 // general access they have used, each with the role that applies now
-// (specs/042-plan-sharing.md:205). Plans they own are not among them.
+// (specs/042-plan-sharing.md:207). Plans they own are not among them.
 func (d *DB) ListSharedPlans(person string) ([]PlanRow, error) {
 	rows, err := d.pool.Query(context.Background(), planListColumns+`,
 	             CASE WHEN s.via='named' THEN s.role ELSE '' END,
