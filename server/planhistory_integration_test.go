@@ -486,7 +486,7 @@ var _ = Describe("living plan history", Label("database"), func() {
 			stranger := auth.Claims{Sub: "someone-else-" + newID(), Roles: []string{"manager"}}
 			admin := auth.Claims{Sub: "admin-" + newID(), Roles: []string{"admin"}}
 
-			Expect(get("/api/plan/"+plan.ID+"/history", stranger).Code).To(Equal(403))
+			Expect(get("/api/plan/"+plan.ID+"/history", stranger).Code).To(Equal(404))
 			Expect(get("/api/plan/"+plan.ID+"/history", admin).Code).To(Equal(200))
 		})
 

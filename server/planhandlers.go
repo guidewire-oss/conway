@@ -179,6 +179,12 @@ func (s *server) handlePlanItem(w http.ResponseWriter, r *http.Request, c auth.C
 		http.Error(w, "planning requires the database", 503)
 		return
 	}
+	// A game sign-in is for one game. It is refused before any plan is looked
+	// up, so it learns nothing about which plans exist.
+	if c.GameID != "" {
+		http.Error(w, "A game sign-in cannot open plans. Sign in with your own account.", http.StatusForbidden)
+		return
+	}
 	rest := strings.TrimPrefix(r.URL.Path, "/api/plan/")
 	id, sub, _ := strings.Cut(rest, "/")
 	if id == "" {

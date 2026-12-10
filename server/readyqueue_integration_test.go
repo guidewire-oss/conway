@@ -337,8 +337,8 @@ var _ = Describe("team ready-work queue persistence", Label("database"), func() 
 	})
 	It("rejects foreign plan access and invalid operational coordinates", func() {
 		outsider := auth.Claims{Sub: "another-manager", Roles: []string{"manager"}}
-		Expect(call("GET", base()+"?team=Team%20A&asOfWeek=0", nil, outsider).Code).To(Equal(403))
-		Expect(call("POST", base()+"/confirmations", confirmBody("stale"), outsider).Code).To(Equal(403))
+		Expect(call("GET", base()+"?team=Team%20A&asOfWeek=0", nil, outsider).Code).To(Equal(404))
+		Expect(call("POST", base()+"/confirmations", confirmBody("stale"), outsider).Code).To(Equal(404))
 		for _, query := range []string{"?team=Team%20A&asOfWeek=-1", "?team=Team%20A&asOfWeek=0.5", "?team=Team%20A&asOfWeek=8"} {
 			Expect(call("GET", base()+query, nil, claims).Code).To(Equal(400))
 		}

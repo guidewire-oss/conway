@@ -1,11 +1,12 @@
 import { mountPortfolioForecast } from './portfolio-forecast.js';
 import { mountPlanHistory } from './planhistory.js';
 import { openSaveVersion } from './planversions.js';
+import { openShare, canEditPlan, ownsPlan, splitPlans, sharedPlansHTML, sharedNoteHTML } from './planshare.js';
 import { mountPlanningAssistant } from './planning-assistant.js';
 // Plan pillar UI: a manager uploads a teams roster + an initiatives matrix, and
 // sees the directed cross-pod dependency network with per-pod utilization (ρ)
 // and the constraint pods. Levers/what-if come in a later phase.
-import { authFetch, authToken } from './auth.js';
+import { authFetch, authToken, authMode, hasRole } from './auth.js';
 import { readRoute, writeRoute } from './navigation.js';
 import { icon } from './icons.js';
 import { openModal, closeModal, containFocus } from './modal.js';
@@ -43,7 +44,7 @@ function syncSampleControls() {
   root?.querySelectorAll('#plan-init-sample,#plan-roster-sel').forEach(el => { el.disabled = pending; });
 }
 let pendingPlanDestination = '', pendingPlanLens = '';
-const planDestinations = { setup: 'plan setup', order: 'Plan commitments', network: 'Dependencies', timeline: 'Timeline', ready: 'Next work', execution: 'Review execution', assistant: 'Planning assistant', forecast: 'Forecasts', history: 'History', 'linked-sheets': 'Linked Google Sheets' };
+const planDestinations = { setup: 'plan setup', order: 'Plan commitments', network: 'Dependencies', timeline: 'Timeline', ready: 'Next work', execution: 'Review execution', assistant: 'Planning assistant', forecast: 'Forecasts', history: 'History', share: 'Share', 'linked-sheets': 'Linked Google Sheets' };
 function pendingDestinationHTML() {
   return pendingPlanDestination ? `<p data-pending-destination role="status">${current ? 'Complete this plan’s inputs' : 'Choose a plan'} to open ${esc(planDestinations[pendingPlanDestination])}. <button class="btn btn-secondary" type="button" data-cancel-destination>Cancel</button></p>` : '';
 }
@@ -70,6 +71,11 @@ async function resumePlanDestination() {
     wirePendingDestination();
     planNotice('Save or discard the upload preview before opening this feature.');
     return false;
+  }
+  if (destination === 'share') {
+    pendingPlanDestination = '';
+    root.querySelector('[data-pending-destination]')?.remove();
+    return openShareDialog();
   }
   if (destination === 'linked-sheets') {
     pendingPlanDestination = '';
@@ -293,9 +299,19 @@ async function renderList() {
   root.innerHTML = '<p class="hint">Loading plans…</p>';
   const r = await req('/api/plan');
   if (ticket !== planLoadTicket) return;
-  if (!r || !r.ok) { root.innerHTML = '<p class="hint">Could not load plans (need the manager role).</p>'; return; }
-  const plans = await r.json();
+  if (!r || !r.ok) { root.innerHTML = '<p class="hint">Your plans could not be loaded. Reload the page; if it keeps failing, sign in again.</p>'; return; }
+  const { own: plans, shared } = splitPlans(await r.json());
   if (ticket !== planLoadTicket) return;
+  setPlanAccessClasses(null);
+  // Creating a plan needs the manager role; a person with none sees only the
+  // plans shared with them (specs/042-plan-sharing.md:102).
+  if (!canCreatePlans()) {
+    root.innerHTML = `<div class="plan-head"><h2>Plans</h2></div>${pendingDestinationHTML()}
+      ${sharedPlansHTML(shared) || '<p class="hint" data-plans-none>No plan has been shared with you. Ask a plan\'s owner to share it with the name you sign in with.</p>'}`;
+    wirePendingDestination();
+    root.querySelectorAll('.plan-open').forEach((a) => a.addEventListener('click', () => openPlan(a.dataset.id)));
+    return;
+  }
   root.innerHTML = `
     <div class="plan-head"><h2>Your plans</h2><button id="plan-new" class="btn btn-primary">+ New plan</button><button class="btn btn-secondary" id="plan-demo">Load demo plan</button></div>
     ${pendingDestinationHTML()}
@@ -309,7 +325,7 @@ async function renderList() {
         <td>${fmtDate(p.updatedAt)}</td>
         <td><button class="btn btn-secondary plan-del" data-id="${p.id}">delete</button></td></tr>`).join('')
       || '<tr><td colspan="6" class="hint">No plans yet — create one, then upload your teams and initiatives or link Google Sheets.</td></tr>'}
-      </tbody></table>`;
+      </tbody></table>${sharedPlansHTML(shared)}`;
   root.querySelector('#plan-new').addEventListener('click', createPlan);
   wirePendingDestination();
   root.querySelector('#plan-demo').addEventListener('click', async () => {
@@ -323,6 +339,28 @@ async function renderList() {
     const res = await req('/api/plan/' + b.dataset.id, { method: 'DELETE' });
     if (res?.ok) renderList(); else b.after(Object.assign(document.createElement('span'), {textContent:' Could not delete the plan.'}));
   }));
+}
+
+// openShareDialog opens Share for the plan's owner or an administrator. It
+// says why it cannot when the plan is someone else's.
+function openShareDialog() {
+  const plan = current;
+  if (!plan || plan.isDraft) return false;
+  if (!ownsPlan(plan)) { planNotice(`Only the plan's owner, ${plan.sharedBy || 'its owner'}, or an administrator can share this plan.`, true); return false; }
+  openShare({ plan, request: req });
+  window.dispatchEvent(new CustomEvent('conway:feature-opened', { detail: { action: 'share' } }));
+  return true;
+}
+
+// canCreatePlans: creating a plan, a copy or the demo needs the manager role.
+const canCreatePlans = () => authMode() !== 'auth' || hasRole('manager');
+
+// setPlanAccessClasses marks the page with what the reader may do in the open
+// plan, so controls that change it are not offered to a reader who cannot use
+// them (specs/042-plan-sharing.md:157). The server refuses them regardless.
+function setPlanAccessClasses(plan) {
+  document.body.classList.toggle('plan-readonly', !!plan && !canEditPlan(plan));
+  document.body.classList.toggle('plan-not-owner', !!plan && !ownsPlan(plan));
 }
 
 async function createPlan() {
@@ -341,7 +379,18 @@ async function openPlan(id, route = null) {
   root.innerHTML = '<p class="hint">Loading plan…</p>';
   const r = await req('/api/plan/' + id);
   if (ticket !== planLoadTicket) return;
-  if (!r || !r.ok) { root.innerHTML = '<p class="hint">Could not load plan.</p>'; return; }
+  if (!r || !r.ok) {
+    // The server says why: the plan is gone, or it has not been shared with
+    // this person (specs/042-plan-sharing.md:124). Nothing of the plan is shown.
+    const why = ((await r?.text().catch(() => '')) || '').trim().slice(0, 400);
+    if (ticket !== planLoadTicket) return;
+    setPlanAccessClasses(null);
+    root.innerHTML = `<div class="plan-head"><h2>Plan not available</h2></div>
+      <p class="alert alert-warning" role="alert" data-plan-unavailable>${esc(why || 'The plan could not be loaded: the connection failed. Reload the page to try again.')}</p>
+      <button type="button" class="btn btn-secondary plan-back">See your plans</button>`;
+    root.querySelector('.plan-back').addEventListener('click', renderList);
+    return;
+  }
   const loaded = await r.json();
   if (ticket !== planLoadTicket) return;
   current = loaded;
@@ -380,17 +429,24 @@ function renderPlan() {
   const p = current;
   const nTeams = (p.teams || []).length, nInit = (p.initiatives || []).length;
   const unknown = p.unknownTeams || [];
+  const owns = ownsPlan(p), canEdit = canEditPlan(p);
+  setPlanAccessClasses(p);
+  const savedText = !canEdit ? 'Shared plan · nothing you try here is saved.'
+    : owns ? 'Working plan · saved. Edits autosave; baselines change only when you save an agreement.'
+      : 'Working plan · saved. Your edits autosave; only the owner saves agreements.';
   root.innerHTML = `
     <div class="plan-head">
       <nav class="plan-crumbs" aria-label="You are here"><button type="button" class="btn btn-link p-0 plan-back">Plans</button><span class="hint">›</span><b>${esc(p.name)}</b></nav>
       <h2>${esc(p.name)}</h2>
       <span class="hint">${esc(p.scheduling?.periodStart || 'Period start not set')} · ${p.horizonWeeks} weeks</span>
-      <button class="btn btn-secondary" type="button" id="plan-scenario" ${p.isDraft ? 'disabled' : ''}>${icon('copy')}Create scenario copy</button>
-      <button class="btn btn-secondary" type="button" id="plan-linked-sheets" ${p.isDraft ? 'disabled' : ''}>Linked Google Sheets</button>
-      <span id="plan-save-status" role="status" aria-live="polite" class="hint ${p.saveNotice?.error ? 'plan-warn' : ''}">${esc(p.saveNotice?.message || 'Working plan · saved. Edits autosave; baselines change only when you save an agreement.')}</span>
+      ${canCreatePlans() ? `<button class="btn btn-secondary" type="button" id="plan-scenario" ${p.isDraft ? 'disabled' : ''}>${icon('copy')}Create scenario copy</button>` : ''}
+      ${owns ? `<button class="btn btn-secondary" type="button" id="plan-linked-sheets" ${p.isDraft ? 'disabled' : ''}>Linked Google Sheets</button>
+      <button class="btn btn-secondary" type="button" id="plan-share" ${p.isDraft ? 'disabled' : ''} title="Choose who can open this plan and what they can do">Share</button>` : ''}
+      <span id="plan-save-status" role="status" aria-live="polite" class="hint ${p.saveNotice?.error ? 'plan-warn' : ''}">${esc(p.saveNotice?.message || savedText)}</span>
     </div>
+    ${sharedNoteHTML(p)}
     ${pendingDestinationHTML()}
-    <details class="plan-setup"${(nTeams === 0 || nInit === 0) ? ' open' : ''}>
+    <details class="plan-setup"${(nTeams === 0 || nInit === 0) ? ' open' : ''}${canEdit ? '' : ' hidden'}>
       <summary>Plan setup <span class="hint">${nTeams} pods · ${nInit} initiatives · ${(Math.round((p.capacityLoss || 0) * 100))}% capacity loss</span></summary>
       <p class="hint">Use the inputs below, or choose Linked Google Sheets above to maintain this plan from shared sheet ranges. For a new plan, link and apply the team roster before its initiatives.</p>
       <div class="row-actions flex-wrap align-items-center">
@@ -436,9 +492,10 @@ function renderPlan() {
     ${unknown.length ? `<p class="plan-warn">${icon('warning')} ${unknown.length} pod(s) referenced by initiatives but missing from the roster: ${unknown.map(esc).join(', ')} — <button type="button" id="unknown-fix" class="btn btn-secondary warn-act">switch roster</button> or fix the sheet. <button type="button" class="btn btn-link p-0 usage-link" data-anchor="warnings">learn more</button></p>` : ''}
     ${nTeams > 0 ? '<section id="plan-score" class="mb-2" aria-label="Plan score"></section>' : ''}
     ${nTeams > 0 && nInit > 0 ? `<div class="plan-views"><div class="btn-group" role="group" aria-label="Plan workspace">
-      <button class="btn-secondary btn ${view() === 'order' ? 'active' : ''}" id="view-order" aria-pressed="${view() === 'order'}">Plan commitments</button><button class="btn-secondary btn ${view() === 'network' ? 'active' : ''}" id="plan-view-network" aria-pressed="${view() === 'network'}">Dependencies</button><button class="btn-secondary btn ${view() === 'timeline' ? 'active' : ''}" id="view-timeline" aria-pressed="${view() === 'timeline'}">Timeline</button><button class="btn-secondary btn ${view() === 'ready' ? 'active' : ''}" id="view-ready" aria-pressed="${view() === 'ready'}">Next work</button><button class="btn-secondary btn ${view() === 'execution' ? 'active' : ''}" id="view-execution" aria-pressed="${view() === 'execution'}">Review execution</button><button class="btn btn-secondary ${view() === 'forecast' ? 'active' : ''}" id="view-forecast" aria-pressed="${view() === 'forecast'}">Forecasts</button><button class="btn btn-secondary ${view() === 'history' ? 'active' : ''}" id="view-history" aria-pressed="${view() === 'history'}">History</button><button class="btn btn-secondary ${view() === 'assistant' ? 'active' : ''}" id="view-assistant" aria-pressed="${view() === 'assistant'}">Planning assistant</button><button class="btn-secondary btn" id="view-report" title="one printable card: verdicts, capacity, conflicts, remedies (spec 013)">${icon('report')}Report</button>
-    </div>${baselineChipHTML(current.baselines)}${current.isDraft ? '' : '<button type="button" class="btn btn-outline-secondary" id="plan-save-version" title="Keep the plan as it is saved now, under a name, to compare later">Save a version</button>'}</div>` : ''}
-    ${nTeams === 0 ? `
+      <button class="btn-secondary btn ${view() === 'order' ? 'active' : ''}" id="view-order" aria-pressed="${view() === 'order'}">Plan commitments</button><button class="btn-secondary btn ${view() === 'network' ? 'active' : ''}" id="plan-view-network" aria-pressed="${view() === 'network'}">Dependencies</button><button class="btn-secondary btn ${view() === 'timeline' ? 'active' : ''}" id="view-timeline" aria-pressed="${view() === 'timeline'}">Timeline</button>${owns ? `<button class="btn-secondary btn ${view() === 'ready' ? 'active' : ''}" id="view-ready" aria-pressed="${view() === 'ready'}">Next work</button><button class="btn-secondary btn ${view() === 'execution' ? 'active' : ''}" id="view-execution" aria-pressed="${view() === 'execution'}">Review execution</button><button class="btn btn-secondary ${view() === 'forecast' ? 'active' : ''}" id="view-forecast" aria-pressed="${view() === 'forecast'}">Forecasts</button>` : ''}<button class="btn btn-secondary ${view() === 'history' ? 'active' : ''}" id="view-history" aria-pressed="${view() === 'history'}">History</button>${owns ? `<button class="btn btn-secondary ${view() === 'assistant' ? 'active' : ''}" id="view-assistant" aria-pressed="${view() === 'assistant'}">Planning assistant</button>` : ''}<button class="btn-secondary btn" id="view-report" title="one printable card: verdicts, capacity, conflicts, remedies (spec 013)">${icon('report')}Report</button>
+    </div>${baselineChipHTML(current.baselines)}${current.isDraft || !canEdit ? '' : '<button type="button" class="btn btn-outline-secondary" id="plan-save-version" title="Keep the plan as it is saved now, under a name, to compare later">Save a version</button>'}</div>` : ''}
+    ${nTeams === 0 && !canEdit ? '<p class="hint" data-plan-empty-shared>This plan has no teams yet, so there is nothing to show. Its owner or an editor adds them.</p>' : ''}
+    ${nTeams === 0 && canEdit ? `
       <div class="card p-3 panel-card plan-start">
         <h3>A plan is a roster + the initiatives you intend to run, sequenced by capacity.</h3>
         <p class="hint">Four steps: attach a roster (team composition, pinned as of today) → upload the initiatives matrix →
@@ -467,6 +524,7 @@ function renderPlan() {
   syncSampleControls();
   document.getElementById('plan-scenario')?.addEventListener('click', createScenario);
   document.getElementById('plan-linked-sheets')?.addEventListener('click', showLinkedSheets);
+  document.getElementById('plan-share')?.addEventListener('click', openShareDialog);
   root.querySelectorAll('#plan-horizon,#plan-loss').forEach(el=>el.addEventListener('input',()=>planNotice('Unsaved settings — choose Save settings to apply.')));
   // The missing-pod warning's fix (spec 009 AC 3.2): open setup at the roster.
   document.getElementById('unknown-fix')?.addEventListener('click', () => {
@@ -536,7 +594,11 @@ function renderPlan() {
   }
 }
 
-const view = () => ['network', 'timeline', 'ready', 'execution', 'assistant', 'forecast', 'history'].includes(current && current.view) ? current.view : 'order';
+// The views beyond the plan's own are the owner's until their own increment
+// (specs/042-plan-sharing.md Decision 7); a shared reader falls back to commitments.
+const OWNER_VIEWS = ['ready', 'execution', 'assistant', 'forecast'];
+const view = () => ['network', 'timeline', 'ready', 'execution', 'assistant', 'forecast', 'history'].includes(current && current.view)
+  && (ownsPlan(current) || !OWNER_VIEWS.includes(current.view)) ? current.view : 'order';
 
 // specs/027-evidence-linked-planning-assistant.md:264: completed operations honor
 // the current destination and preserve assistant question and evidence selections.
@@ -775,7 +837,7 @@ function renderHistory() {
   // Not tied to the Plan tab being in front: a reply that lands while the
   // manager is on another tab must still render, or returning would find
   // "Loading history…" with nothing left to replace it.
-  disposeHistory = mountPlanHistory(host, { plan, request: req, live: () => current === plan && view() === 'history' && !root.hidden,
+  disposeHistory = mountPlanHistory(host, { plan, request: req, live: () => current === plan && view() === 'history' && !root.hidden, canEdit: canEditPlan(plan),
     trialChanges: () => (plan.levers || []).length > 0 });
   window.dispatchEvent(new CustomEvent('conway:feature-opened', { detail: { action: 'history' } }));
 }
@@ -1519,11 +1581,11 @@ async function renderTimeline() {
         // Spec 008 S4: the resize gesture needs each slice's ABSOLUTE effort
         // weeks (estimateEdits is pod -> effort), which the schedule's slices
         // do not carry — only the plan's initiatives do.
-        planInitiatives: current.initiatives || [],
+        planInitiatives: canEditPlan(current) ? current.initiatives || [] : undefined,
       })
       : portfolioTimelineHTML(sched, {
         podQuery: current.tlTeamFilter || '', initiativeQuery: current.tlInitiativeFilter || '', selected: current.selectedInitiative,
-        planInitiatives: current.initiatives || [],
+        planInitiatives: canEditPlan(current) ? current.initiatives || [] : undefined,
         horizonWeeks: horizon, span: spanWeeks, todayWeek, expand: current.tlExpand,
         // AC 8.5: the bands come off the saved policy, not the schedule — the
         // schedule itself only carries the windows' effects, not their dates.
@@ -1598,7 +1660,7 @@ async function renderTimeline() {
     // start while shrinking the estimate so the finish anchors.
     main.dataset.horizon = String(spanWeeks);
     attachDrag(main, {
-      readOnly: current.isDraft, // matchMedia('.pointer: coarse)') gate lives inside attachDrag
+      readOnly: current.isDraft || !canEditPlan(current), // matchMedia('.pointer: coarse)') gate lives inside attachDrag
       onPreview: dragNote,
 
       horizon: spanWeeks,

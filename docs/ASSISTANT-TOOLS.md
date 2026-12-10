@@ -24,7 +24,7 @@ It offers fifteen tools. All read or compute; none saves. Ten answer about your 
 | Tool | Answers |
 |------|---------|
 | `whoami` | Whose token this is. A quick connection check |
-| `list_plans` | The plans you can open, with ids |
+| `list_plans` | The plans you can open, with ids. Each carries `access` (`owner`, `edit` or `view`), and a plan shared with you names its owner as `sharedBy` |
 | `get_plan` | A plan's saved inputs: teams, initiatives, settings |
 | `get_schedule` | Computed start, finish and commit dates, fit, warnings and conflicts |
 | `ask_plan` | Conway's guided answers: `schedule`, `changes` or `review` |
@@ -208,8 +208,8 @@ tell you. The common ones:
 |----------------|-------|-----|
 | `CONWAY_URL is not set` / `CONWAY_TOKEN is not set` | A setting is missing | Add it where the tool server is configured |
 | `Conway refused the access token (HTTP 401)` | The token expired, was revoked, or was mistyped; the reason follows | Create a new token and update `CONWAY_TOKEN` |
-| `Conway refused the request (HTTP 403)` | Your account may not open that plan | Use a plan from `list_plans` |
-| `Conway could not find it (HTTP 404)` | A wrong plan, history or agreement id | Take ids from the listing tools |
+| `Conway refused the request (HTTP 403)` | Your role on that plan does not allow the request; the reason names your role | Ask the plan's owner, who is named in the reason |
+| `Conway could not find it (HTTP 404)` | A wrong plan, history or agreement id, or a plan that is not shared with you | Take ids from the listing tools, or ask the plan's owner to share it |
 | `... redirected the request` / `not with Conway data` | The address is a sign-in page or another site | Set `CONWAY_URL` to Conway itself |
 | `The access token is only sent over https` | A plain `http` address that is not your machine | Use the `https` address |
 | `did not answer within 30s` / `could not be reached` | Network or server trouble | Retry; check the address |

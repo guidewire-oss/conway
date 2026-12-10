@@ -42,7 +42,7 @@ test('workspace restoration opens the selected plan and preserves role-based nav
   const scope = vm.createContext({
     location: { href: 'https://example.test/?view=plan&plan=one&planView=timeline&team=Atlas' },
     readRoute, restoringRoute: async (fn) => fn(),
-    authMode: () => 'auth', isStaff: () => true, hasRole: () => true,
+    authMode: () => 'auth', isStaff: () => true, hasRole: () => true, sharedPlans: false,
     document: { querySelector: (selector) => ({ click: () => clicked.push(selector) }) },
     restorePlanLocation: async (route) => restored.push(route),
   });
@@ -54,6 +54,17 @@ test('workspace restoration opens the selected plan and preserves role-based nav
   scope.hasRole = () => false;
   await scope.restoreWorkspace();
   assert.match(clicked.at(-1), /data-view="home"/);
+  // specs/042-plan-sharing.md:102: a person with no manager role, and even
+  // no staff role, reaches a plan that is shared with them.
+  for (const staff of [true, false]) {
+    scope.sharedPlans = true; scope.isStaff = () => staff; restored.length = 0;
+    await scope.restoreWorkspace();
+    assert.match(clicked.at(-1), /data-view="plan"/, `staff=${staff}`);
+    assert.equal(restored[0].plan, 'one');
+  }
+  scope.sharedPlans = false; scope.isStaff = () => false;
+  await scope.restoreWorkspace();
+  assert.match(clicked.at(-1), /data-view="game"/, 'a player with nothing shared stays in the game');
   assert.equal(restored.length, 1, 'a staff member without planning permission cannot restore plan data');
   scope.isStaff = () => false;
   await scope.restoreWorkspace();

@@ -60,7 +60,7 @@ func (s *server) planRole(c auth.Claims, p *db.PlanRow) (string, error) {
 	if c.GameID != "" || c.Sub == "" {
 		return "", nil
 	}
-	if c.Has("admin") || (p.Owner == c.Sub && c.Has("manager")) {
+	if c.Has("admin") || p.Owner == c.Sub {
 		return roleOwner, nil
 	}
 	share, err := s.db.PlanShare(p.ID, c.Sub)
@@ -154,6 +154,12 @@ func (s *server) authorizePlan(w http.ResponseWriter, r *http.Request, p *db.Pla
 	}
 	if role == "" {
 		http.Error(w, planNotFound, http.StatusNotFound)
+		return ""
+	}
+	// Owning a plan has always needed the manager role; an owner who lost it
+	// is told so, and is not treated as a stranger to their own plan.
+	if role == roleOwner && !c.Has("manager") && !c.Has("admin") {
+		http.Error(w, "Your account no longer has the manager role, which working on your own plans needs. Ask an administrator to restore it.", http.StatusForbidden)
 		return ""
 	}
 	need := planRouteNeeds(r.Method, sub)

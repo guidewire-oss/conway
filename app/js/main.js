@@ -43,7 +43,7 @@ function flushAnnouncementVisits() {
   }
 }
 window.addEventListener('conway:feature-opened', event => {
-  const target = ({ guide: 'docs-btn', timeline: 'view-timeline', assistant: 'view-assistant', forecast: 'view-forecast', history: 'view-history', network: 'plan-view-network', ready: 'view-ready', execution: 'view-execution', 'linked-sheets': 'plan-linked-sheets', 'plan-sample':'plan-init-sample', snapshots:'obs-snapshots' })[event.detail?.action];
+  const target = ({ guide: 'docs-btn', timeline: 'view-timeline', assistant: 'view-assistant', forecast: 'view-forecast', history: 'view-history', network: 'plan-view-network', ready: 'view-ready', execution: 'view-execution', share: 'plan-share', 'linked-sheets': 'plan-linked-sheets', 'plan-sample':'plan-init-sample', snapshots:'obs-snapshots' })[event.detail?.action];
   if (target && announcementIdentity()) {
     pendingAnnouncementVisits.set(target, announcementIdentity());
     flushAnnouncementVisits();
@@ -134,6 +134,7 @@ async function load() {
     initHome(state); // staff landing dashboard
   }
   applyRoleGating();
+  await offerSharedPlans();
   await restoreWorkspace();
   window.addEventListener('popstate', restoreWorkspace);
   // specs/022-feature-announcements.md:180 — show news after restoring work;
@@ -151,7 +152,7 @@ async function load() {
           return false; // Its successful download emits the usage event.
         }
         const lens = /[?&]lens=pod(&|$)/.test(action.route || '') ? 'pod' : '';
-        return openPlanDestination(action.target === 'view-timeline' ? 'timeline' : action.target === 'view-forecast' ? 'forecast' : action.target === 'view-history' ? 'history' : action.target === 'plan-view-network' ? 'network' : action.target === 'view-assistant' ? 'assistant' : action.target === 'view-execution' ? 'execution' : action.target === 'view-ready' ? 'ready' : 'linked-sheets', { lens });
+        return openPlanDestination(action.target === 'view-timeline' ? 'timeline' : action.target === 'view-forecast' ? 'forecast' : action.target === 'view-history' ? 'history' : action.target === 'plan-view-network' ? 'network' : action.target === 'view-assistant' ? 'assistant' : action.target === 'view-execution' ? 'execution' : action.target === 'view-ready' ? 'ready' : action.target === 'plan-share' ? 'share' : 'linked-sheets', { lens });
       },
     });
     await announcements.ready;
@@ -161,11 +162,34 @@ async function load() {
   }
 }
 
+// A plan can be shared with a person who has no manager role
+// (specs/042-plan-sharing.md:102). Such a person gets the Plans entry, and
+// only that entry of the Plan menu, when a plan is shared with them or they
+// arrive with a plan link; the server decides what the link opens.
+let sharedPlans = false;
+async function offerSharedPlans() {
+  if (authMode() !== 'auth' || hasRole('manager') || authGameID() || !authUser()) return;
+  if (readRoute(location.href).plan) sharedPlans = true;
+  else {
+    try {
+      const r = await authFetch('/api/plan');
+      sharedPlans = !!r?.ok && (await r.json()).length > 0;
+    } catch { sharedPlans = false; }
+  }
+  if (!sharedPlans) return;
+  const group = document.getElementById('plan-group');
+  group?.querySelectorAll('.tab').forEach((tab) => { if (tab.dataset.view !== 'plan') tab.hidden = true; });
+  const plans = group?.querySelector('.tab[data-view="plan"]');
+  if (plans) plans.textContent = 'Plans shared with me';
+  group?.removeAttribute('hidden');
+}
+
 async function restoreWorkspace() {
   const route=readRoute(location.href);
   let target=route.view;
-  if(authMode() === 'auth' && !isStaff()) target='game';
-  else if(target === 'plan' && authMode() === 'auth' && !hasRole('manager')) target='home';
+  const plans = authMode() !== 'auth' || hasRole('manager') || sharedPlans;
+  if(authMode() === 'auth' && !isStaff()) target = target === 'plan' && plans ? 'plan' : 'game';
+  else if(target === 'plan' && !plans) target='home';
   await restoringRoute(async()=>{
     const selector = target === 'network'
       ? (route.networkLens === 'what-if' && (authMode() !== 'auth' || hasRole('manager')) ? '#net-plan' : '#net-observe')
@@ -204,7 +228,10 @@ function applyRoleGating() {
     document.getElementById('home-tab')?.setAttribute('hidden', '');
     document.getElementById('explore-group')?.setAttribute('hidden', '');
     const gb = document.getElementById('guide-btn'); if (gb) gb.textContent = 'How to play';
-    document.querySelector('.tab[data-view="game"]')?.click(); // activate + size the game view
+    // Activate and size the game view without rewriting the address: a link to
+    // a shared plan must still be there when the workspace is restored
+    // (specs/042-plan-sharing.md:118).
+    void restoringRoute(() => document.querySelector('.tab[data-view="game"]')?.click());
     return;
   }
   // staff land on Home (the default active view) — nothing to switch

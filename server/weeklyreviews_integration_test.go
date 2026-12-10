@@ -188,8 +188,8 @@ var _ = Describe("weekly execution review persistence", Label("database"), func(
 		body["snapshotId"] = foreign.ID
 		Expect(call("POST", base()+"/reviews/preview", body, claims).Code).To(Equal(404))
 		outsider := auth.Claims{Sub: "another-owner", Roles: []string{"manager"}}
-		Expect(call("GET", base()+"/reviews/"+saved["id"].(string), nil, outsider).Code).To(Equal(403))
-		Expect(call("POST", base()+"/reviews/preview", previewInput(), outsider).Code).To(Equal(403))
+		Expect(call("GET", base()+"/reviews/"+saved["id"].(string), nil, outsider).Code).To(Equal(404))
+		Expect(call("POST", base()+"/reviews/preview", previewInput(), outsider).Code).To(Equal(404))
 	})
 	It("rejects invalid and forged completion bodies without creating history", func() {
 		prepared := preview()

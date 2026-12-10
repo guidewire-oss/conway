@@ -119,7 +119,7 @@ test('what-if route restoration respects manager, facilitator, player and static
     ['dev','none',false,false,'#net-plan'],
   ]){
     const clicked=[];
-    const scope=vm.createContext({location:{href:'https://example.test/?view=network&networkLens=what-if'},readRoute,restoringRoute:async fn=>fn(),authMode:()=>mode,isStaff:()=>staff,hasRole:()=>manager,document:{querySelector:selector=>({click:()=>clicked.push(selector)})}});
+    const scope=vm.createContext({sharedPlans:false,location:{href:'https://example.test/?view=network&networkLens=what-if'},readRoute,restoringRoute:async fn=>fn(),authMode:()=>mode,isStaff:()=>staff,hasRole:()=>manager,document:{querySelector:selector=>({click:()=>clicked.push(selector)})}});
     vm.runInContext(sourceSection(main,'async function restoreWorkspace()','// Rosters, Import, and Snapshots'),scope);
     await scope.restoreWorkspace();assert.deepEqual(clicked,[expected],role);
   }

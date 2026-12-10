@@ -95,7 +95,7 @@ var _ = Describe("planning database integration", Label("database"), func() {
 		Expect(rec.Header().Get("Cache-Control")).To(Equal("private, no-store"))
 		Expect(rec.Header().Get("Content-Disposition")).To(ContainSubstring("attachment;"))
 		Expect(rec.Body.Bytes()).To(Equal(planning.WriteSampleInitiativesXLSX(teams)))
-		Expect(request("GET", path, nil, auth.Claims{Sub: "other-manager", Roles: []string{"manager"}}).Code).To(Equal(403))
+		Expect(request("GET", path, nil, auth.Claims{Sub: "other-manager", Roles: []string{"manager"}}).Code).To(Equal(404))
 		unauthenticated := httptest.NewRecorder()
 		srv.store = newMemStore()
 		srv.withAuth(srv.handlePlanItem, "manager")(unauthenticated, httptest.NewRequest("GET", path, nil))
@@ -165,7 +165,7 @@ var _ = Describe("planning database integration", Label("database"), func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(counts["unsized"]).To(Equal(601))
 		denied := request("GET", "/api/plan/"+plan.ID+"/actuals?snapshot="+snapshot.ID, nil, auth.Claims{Sub: "other-owner"})
-		Expect(denied.Code).To(Equal(403))
+		Expect(denied.Code).To(Equal(404))
 		foreign := snapshot
 		foreign.ID = newID()
 		foreign.Owner = "other-owner"

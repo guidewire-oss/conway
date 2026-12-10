@@ -1,6 +1,6 @@
 # Plan sharing
 
-**Status:** Draft
+**Status:** In progress (increment 1 of Decision 7 implemented)
 **Author(s):** Anoop Gopalakrishnan, Claude Code
 **Date:** 2026-12-09
 **Story/Ticket:** Maintainer request: share a plan with other people as view, comment or edit, and by link

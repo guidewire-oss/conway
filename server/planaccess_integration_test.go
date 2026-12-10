@@ -321,6 +321,15 @@ var _ = Describe("plan sharing", Label("database"), func() {
 	})
 
 	Describe("a person without access", func() {
+		It("tells an owner who lost the manager role why their own plan is closed", func() {
+			demoted := auth.Claims{Sub: owner.Sub}
+
+			rec := call("GET", at(""), "", demoted)
+
+			Expect(rec.Code).To(Equal(403))
+			Expect(rec.Body.String()).To(And(ContainSubstring("no longer has the manager role"), ContainSubstring("Ask an administrator")))
+		})
+
 		// AC 2.2, NFR-001, NFR-002
 		It("is told the same thing for an unshared plan as for one that does not exist", func() {
 			stranger := account("share-stranger", "manager")
@@ -345,7 +354,11 @@ var _ = Describe("plan sharing", Label("database"), func() {
 			shared(account("share-reader", "manager").Sub, "view")
 			team := auth.Claims{Sub: owner.Sub, GameID: "game-" + newID(), Roles: []string{"manager"}}
 
-			Expect(call("GET", at(""), "", team).Code).To(Equal(404))
+			for _, id := range []string{plan.ID, newID()} {
+				rec := call("GET", "/api/plan/"+id, "", team)
+				Expect(rec.Code).To(Equal(403))
+				Expect(rec.Body.String()).To(ContainSubstring("A game sign-in cannot open plans"))
+			}
 			Expect(listed(team)).To(BeEmpty())
 		})
 	})

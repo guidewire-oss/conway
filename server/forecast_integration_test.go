@@ -86,8 +86,8 @@ var _ = Describe("portfolio forecast API", Label("database"), func() {
 		Expect(call("GET", "", claims).Code).To(Equal(405))
 	})
 	It("rejects other owners, game identities and revoked roles", func() {
-		for _, c := range []auth.Claims{{Sub: "other", Roles: []string{"manager"}}, {Sub: claims.Sub, Roles: []string{"player"}}, {Sub: claims.Sub, Roles: claims.Roles, GameID: "game"}} {
-			Expect(call("POST", settings, c).Code).To(Equal(403))
+		for i, c := range []auth.Claims{{Sub: "other", Roles: []string{"manager"}}, {Sub: claims.Sub, Roles: []string{"player"}}, {Sub: claims.Sub, Roles: claims.Roles, GameID: "game"}} {
+			Expect(call("POST", settings, c).Code).To(Equal(refusalAt(i)))
 		}
 		_, err := pool.Exec(context.Background(), `UPDATE accounts SET roles=ARRAY['player'],role='player' WHERE username=$1`, claims.Sub)
 		Expect(err).NotTo(HaveOccurred())
@@ -238,8 +238,8 @@ var _ = Describe("portfolio forecast API", Label("database"), func() {
 		}
 		Expect(request("POST", assess+"/extra", laterBody, claims).Code).To(Equal(405))
 		Expect(request("PATCH", endpoint, "{}", claims).Code).To(Equal(405))
-		for _, c := range []auth.Claims{{Sub: "other", Roles: []string{"manager"}}, {Sub: claims.Sub, Roles: []string{"player"}}, {Sub: claims.Sub, Roles: claims.Roles, GameID: "game"}} {
-			Expect(request("GET", endpoint, "", c).Code).To(Equal(403))
+		for i, c := range []auth.Claims{{Sub: "other", Roles: []string{"manager"}}, {Sub: claims.Sub, Roles: []string{"player"}}, {Sub: claims.Sub, Roles: claims.Roles, GameID: "game"}} {
+			Expect(request("GET", endpoint, "", c).Code).To(Equal(refusalAt(i)))
 		}
 		// Advance a historical fixture through registration and future observation.
 		row, err := database.ForecastRegistration(context.Background(), f.Plan, "registered-model-test")
@@ -355,8 +355,8 @@ var _ = Describe("portfolio forecast API", Label("database"), func() {
 		Expect(request("POST", endpoint+"/unknown", body, claims).Code).To(Equal(405))
 		reversed := string(encode(map[string]string{"trainingSnapshotId": f.Later, "snapshotId": f.Training}))
 		Expect(request("POST", endpoint, reversed, claims).Code).To(Equal(400))
-		for _, c := range []auth.Claims{{Sub: "other", Roles: []string{"manager"}}, {Sub: claims.Sub, Roles: []string{"player"}}, {Sub: claims.Sub, Roles: claims.Roles, GameID: "game"}} {
-			Expect(request("POST", endpoint, body, c).Code).To(Equal(403))
+		for i, c := range []auth.Claims{{Sub: "other", Roles: []string{"manager"}}, {Sub: claims.Sub, Roles: []string{"player"}}, {Sub: claims.Sub, Roles: claims.Roles, GameID: "game"}} {
+			Expect(request("POST", endpoint, body, c).Code).To(Equal(refusalAt(i)))
 		}
 		for _, id := range []string{f.Initial, f.Training, f.Later} {
 			_, err = pool.Exec(context.Background(), `UPDATE snapshots SET owner='other',public=false WHERE id=$1`, id)
@@ -435,8 +435,8 @@ var _ = Describe("portfolio forecast API", Label("database"), func() {
 			srv.handlePlanItem(r, httptest.NewRequest("POST", "/api/plan/"+plan.ID+"/predictions/history-000/"+suffix, strings.NewReader(body)), claims)
 			Expect(r.Code).To(Equal(405), suffix)
 		}
-		for _, c := range []auth.Claims{{Sub: "other", Roles: []string{"manager"}}, {Sub: claims.Sub, Roles: []string{"player"}}, {Sub: claims.Sub, Roles: claims.Roles, GameID: "game"}} {
-			Expect(request("POST", body, c).Code).To(Equal(403))
+		for i, c := range []auth.Claims{{Sub: "other", Roles: []string{"manager"}}, {Sub: claims.Sub, Roles: []string{"player"}}, {Sub: claims.Sub, Roles: claims.Roles, GameID: "game"}} {
+			Expect(request("POST", body, c).Code).To(Equal(refusalAt(i)))
 		}
 		_, err = pool.Exec(ctx, `UPDATE snapshots SET owner='other',public=false WHERE id=$1`, otherID)
 		Expect(err).NotTo(HaveOccurred())
@@ -521,7 +521,7 @@ var _ = Describe("portfolio forecast API", Label("database"), func() {
 		otherPlan := db.PlanRow{ID: newID(), Owner: other.Sub, Name: "Other portfolio", HorizonWeeks: 12, CreatedAt: now}
 		Expect(database.CreatePlan(otherPlan)).To(Succeed())
 		DeferCleanup(func() { Expect(database.DeletePlan(otherPlan.ID)).To(Succeed()) })
-		Expect(callPath("GET", "/predictions", "", other).Code).To(Equal(403))
+		Expect(callPath("GET", "/predictions", "", other).Code).To(Equal(404))
 		for _, path := range []string{"/predictions/prediction-fixture", "/predictions/prediction-fixture/assessment"} {
 			method := "GET"
 			if strings.HasSuffix(path, "assessment") {
