@@ -97,10 +97,10 @@ func planChanged(w http.ResponseWriter, p *db.PlanRow, reader string) {
 func planChangedMessage(by string, at int64, reader string) string {
 	when := time.Unix(at, 0).UTC().Format("2 Jan 2006, 15:04 UTC")
 	const then = "Reload the plan, then make it again. What you entered is still on screen."
-	switch {
-	case by == "":
+	switch by {
+	case "":
 		return fmt.Sprintf("This plan was changed on %s, so your change was not saved. %s", when, then)
-	case by == reader:
+	case reader:
 		return fmt.Sprintf("You changed this plan in another window on %s, so this change was not saved. %s", when, then)
 	}
 	return fmt.Sprintf("%s changed this plan on %s, so your change was not saved. %s", by, when, then)
