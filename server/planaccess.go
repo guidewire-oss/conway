@@ -40,17 +40,10 @@ const (
 
 // planRank orders roles: a higher rank includes every lower one.
 func planRank(role string) int {
-	switch role {
-	case roleOwner:
-		return 4
-	case db.RoleEdit:
-		return 3
-	case db.RoleComment:
-		return 2
-	case db.RoleView:
-		return 1
+	if role == roleOwner {
+		return db.RoleRank(db.RoleEdit) + 1
 	}
-	return 0
+	return db.RoleRank(role)
 }
 
 // planRole is the reader's role on a plan: owner, edit, comment, view, or ""

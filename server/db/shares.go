@@ -21,8 +21,9 @@ const (
 	ViaLink     = "link"
 )
 
-// roleRank orders share roles: a higher rank includes every lower one.
-func roleRank(role string) int {
+// RoleRank orders share roles: a higher rank includes every lower one. It is
+// the one ordering; the server's planRank adds the owner above it.
+func RoleRank(role string) int {
 	switch role {
 	case RoleEdit:
 		return 3
@@ -38,7 +39,7 @@ func roleRank(role string) int {
 // access, which is what a person has (specs/042-plan-sharing.md:387). The
 // plan list and an opened plan both use it, so they agree.
 func HigherRole(named, link string) string {
-	if roleRank(link) > roleRank(named) {
+	if RoleRank(link) > RoleRank(named) {
 		return link
 	}
 	return named

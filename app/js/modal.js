@@ -133,6 +133,12 @@ export function setModalContent(ov, html) {
   if (!dialog) { ov.innerHTML = html; return; }
   dialog.innerHTML = html;
   dialog.firstElementChild?.classList.add('modal-content');
+  // The dialog is named by its heading. A heading id this module generated
+  // goes to the new heading, so aria-labelledby never points at nothing.
+  const label = generatedLabels.get(ov), heading = ov.querySelector('h1,h2,h3,h4,h5,h6');
+  if (!label) return;
+  if (heading && !heading.id) heading.id = label;
+  if (heading) { ov.setAttribute('aria-labelledby', heading.id); generatedLabels.set(ov, heading.id); }
 }
 
 function wrapDialog(ov) {

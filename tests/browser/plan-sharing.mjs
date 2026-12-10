@@ -55,6 +55,7 @@ try {
   assert.match(await dialog.textContent(), /People with access \(0 of 200 named people\)/);
   assert.equal(await dialog.locator('#share-link-role').inputValue(), 'none', 'a plan starts Restricted (AC 2.4)');
   assert.equal(await owner.locator('#share-overlay > .modal-dialog > .modal-box.modal-content').count(), 1, 'the loaded dialog keeps the modal wrapper');
+  assert.match(await owner.evaluate(() => document.getElementById(document.getElementById('share-overlay').getAttribute('aria-labelledby'))?.textContent || ''), /^Share “Atlas and Beacon half-year”$/, 'the repainted dialog is still named by its heading');
   assert.equal(await dialog.locator('#share-link-role option[value=edit]').count(), 0, 'the link never offers edit');
 
   // A missing name and an unknown name are refused in place, by keyboard (AC 1.3).

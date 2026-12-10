@@ -124,6 +124,9 @@ test('a dialog that repaints keeps the wrapper the modal controller made', async
   const share = await readFileSyncText('../app/js/planshare.js');
   assert.match(share, /setModalContent\(ov, shareDialogHTML\(/, 'the Share dialog repaints through the controller');
   assert.doesNotMatch(share.slice(share.indexOf('const paint')), /ov\.innerHTML = shareDialogHTML/);
+  const body = modal.slice(modal.indexOf('export function setModalContent'), modal.indexOf('function wrapDialog'));
+  assert.match(body, /generatedLabels\.get\(ov\)/, 'the heading id the controller generated moves to the new heading');
+  assert.match(body, /setAttribute\('aria-labelledby', heading\.id\)/);
 });
 
 test('the hint for single sign-on is a whole sentence', () => {
