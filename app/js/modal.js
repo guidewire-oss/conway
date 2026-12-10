@@ -125,6 +125,22 @@ function modalFor(ov) {
   return m;
 }
 
+// setModalContent replaces a dialog's content. An open dialog keeps the
+// wrapper wrapDialog made, which Bootstrap holds a reference to: replacing the
+// overlay's own innerHTML would remove it and leave the box outside the dialog.
+export function setModalContent(ov, html) {
+  const dialog = ov?.firstElementChild?.classList.contains('modal-dialog') ? ov.firstElementChild : null;
+  if (!dialog) { ov.innerHTML = html; return; }
+  dialog.innerHTML = html;
+  dialog.firstElementChild?.classList.add('modal-content');
+  // The dialog is named by its heading. A heading id this module generated
+  // goes to the new heading, so aria-labelledby never points at nothing.
+  const label = generatedLabels.get(ov), heading = ov.querySelector('h1,h2,h3,h4,h5,h6');
+  if (!label) return;
+  if (heading && !heading.id) heading.id = label;
+  if (heading) { ov.setAttribute('aria-labelledby', heading.id); generatedLabels.set(ov, heading.id); }
+}
+
 function wrapDialog(ov) {
   const inner = ov.firstElementChild;
   if (inner && !inner.classList.contains('modal-dialog')) {

@@ -230,7 +230,7 @@ var _ = Describe("API access tokens", Label("database"), func() {
 
 		It("cannot reach another person's plan", func() {
 			theirs := create(other, "other", 7)["token"].(string)
-			Expect(planCall("GET", "/history", theirs, "").Code).To(Equal(403))
+			Expect(planCall("GET", "/history", theirs, "").Code).To(Equal(404))
 		})
 
 		// AC 3.3

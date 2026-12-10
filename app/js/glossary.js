@@ -15,6 +15,20 @@ export default {
       "tip": "The share of total initiative weight (cost of delay, tier and priority) earned as credit for committing on time. On time means by the target date, or by the end of the period when there is none. A late initiative keeps part of its credit until it is a full period late.",
       "guide": "plan-score"
     },
+    "plan-sharing": {
+      "label": "Shared plan",
+      "aliases": ["share", "sharing", "shared with you", "shared with me", "general access", "share link"],
+      "tip": "A plan its owner has let other people open. Each person has one role on it: view, or edit. Anyone it is not shared with cannot tell that it exists.",
+      "derived": "Set by the plan's owner or an administrator under Share: by name, for up to 200 people, or for anyone signed in who has the link, which gives view only. A role given by name outranks the link.",
+      "guide": "plan-sharing"
+    },
+    "plan-role": {
+      "label": "Role on a plan",
+      "aliases": ["access", "can view", "can edit", "view role", "edit role", "owner", "sharedBy"],
+      "tip": "What you may do with one plan. Owner: everything, including sharing and agreements. Can edit: change the plan and save versions. Can view: read it and try changes without saving them.",
+      "derived": "Owner for the plan's owner and for administrators; otherwise the role the owner gave you by name; otherwise the plan's general access if you opened its link. A plan list gives it as access, with the owner as sharedBy.",
+      "guide": "plan-sharing"
+    },
     "plan-version": {
       "label": "Version",
       "aliases": ["named version", "saved version", "save a version"],

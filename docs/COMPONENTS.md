@@ -116,6 +116,25 @@ box stops scrolling and is a little taller, so only the fields scroll and the
 actions stay in view. Remove it if the editor moves onto
 `modal-dialog-scrollable`.
 
+### Role-scoped controls — `body.plan-readonly`, `body.plan-not-owner`
+
+A person with the view role on a shared plan, or with any role short of
+owner, must not be offered controls the server will refuse. Views that take a
+flag (the timeline, History) render without those controls, and the
+assumptions dialog opens with its fields disabled and a note. Renderers built
+in shared code with no such flag are covered by two body classes that hide
+their controls with `display: none`. `body.plan-readonly` hides, in the
+commitments view, edit, pin, accepting an optimized order and returning to the
+stated order, saving assumptions and adding or deleting calendar windows; in
+plan setup, editing a team, fixing sites and unknown teams, applying a remedy,
+and the setup suggestions' apply, keep and dismiss. `body.plan-not-owner`
+hides saving, activating and deleting an agreement. The full list is the rule
+in `app/css/style.css`, and `tests/planshare.test.mjs` names every selector so
+a change to it is deliberate. Bootstrap has no utility that hides by an
+ancestor's state. The server refuses the request either way; the rule only
+keeps the page honest. A renderer leaves the list when it takes a read-only
+flag.
+
 ### Native disclosures
 
 A standalone `details`/`summary` is an intentional native HTML control. Keep

@@ -19,7 +19,36 @@ import (
 
 const maxUpload = 20 << 20 // 20 MB
 
-// handlePlans: GET lists the caller's plans (admins: all); POST creates one.
+// listPlansFor returns the plans a person can open: their own, then the ones
+// shared with them, each marked with their role (specs/042-plan-sharing.md:205).
+func (s *server) listPlansFor(c auth.Claims) ([]db.PlanRow, error) {
+	rows := []db.PlanRow{}
+	if c.GameID != "" || c.Sub == "" {
+		return rows, nil
+	}
+	admin := c.Has("admin")
+	if admin || c.Has("manager") {
+		own, err := s.db.ListPlans(c.Sub, admin)
+		if err != nil {
+			return nil, err
+		}
+		for i := range own {
+			own[i].Access = roleOwner
+		}
+		rows = own
+	}
+	if admin {
+		return rows, nil
+	}
+	shared, err := s.db.ListSharedPlans(c.Sub)
+	if err != nil {
+		return nil, err
+	}
+	return append(rows, shared...), nil
+}
+
+// handlePlans: GET lists the plans the caller can open (admins: all); POST
+// creates one.
 func (s *server) handlePlans(w http.ResponseWriter, r *http.Request, c auth.Claims) {
 	if s.db == nil {
 		http.Error(w, "planning requires the database", 503)
@@ -27,7 +56,7 @@ func (s *server) handlePlans(w http.ResponseWriter, r *http.Request, c auth.Clai
 	}
 	switch r.Method {
 	case http.MethodGet:
-		rows, err := s.db.ListPlans(c.Sub, c.Has("admin"))
+		rows, err := s.listPlansFor(c)
 		if err != nil {
 			s.logger().Error().Str("path", r.URL.Path).Err(err).Msg("request failed")
 			http.Error(w, err.Error(), 500)
@@ -35,6 +64,10 @@ func (s *server) handlePlans(w http.ResponseWriter, r *http.Request, c auth.Clai
 		}
 		writeJSON(w, rows)
 	case http.MethodPost:
+		if c.GameID != "" || (!c.Has("manager") && !c.Has("admin")) {
+			http.Error(w, "Creating a plan needs the manager role. Ask an administrator for it.", http.StatusForbidden)
+			return
+		}
 		var body struct {
 			Name         string  `json:"name"`
 			HorizonWeeks float64 `json:"horizonWeeks"`
@@ -147,6 +180,12 @@ func (s *server) handlePlanItem(w http.ResponseWriter, r *http.Request, c auth.C
 		http.Error(w, "planning requires the database", 503)
 		return
 	}
+	// A game sign-in is for one game. It is refused before any plan is looked
+	// up, so it learns nothing about which plans exist.
+	if c.GameID != "" {
+		http.Error(w, "A game sign-in cannot open plans. Sign in with your own account.", http.StatusForbidden)
+		return
+	}
 	rest := strings.TrimPrefix(r.URL.Path, "/api/plan/")
 	id, sub, _ := strings.Cut(rest, "/")
 	if id == "" {
@@ -160,19 +199,17 @@ func (s *server) handlePlanItem(w http.ResponseWriter, r *http.Request, c auth.C
 		return
 	}
 	if p == nil {
-		http.Error(w, "plan not found", 404)
+		http.Error(w, planNotFound, http.StatusNotFound)
 		return
 	}
-	if p.Owner != c.Sub && !c.Has("admin") {
-		if sub == "versions" || strings.HasPrefix(sub, "versions/") {
-			// A refusal says why and what to do next (specs/041-named-plan-versions.md:214).
-			http.Error(w, "Only the plan's owner or an administrator can save or delete its versions. Ask the plan's owner to do it.", http.StatusForbidden)
-			return
-		}
-		http.Error(w, "forbidden", 403)
+	// The reader's role decides every plan request (specs/042-plan-sharing.md:405).
+	role := s.authorizePlan(w, r, p, c, sub)
+	if role == "" {
 		return
 	}
 	switch {
+	case sub == "access" || strings.HasPrefix(sub, "access/"):
+		s.handlePlanAccess(w, r, p, c, role, sub)
 	case sub == "sample/initiatives.xlsx" && r.Method == http.MethodGet:
 		s.planSampleInitiatives(w, p)
 	case sub == "history" || sub == "history/compare" || sub == "history/scores":
@@ -226,7 +263,7 @@ func (s *server) handlePlanItem(w http.ResponseWriter, r *http.Request, c auth.C
 	case sub == "schedule/remedies" && r.Method == http.MethodPost:
 		s.remediesPlan(w, r, p)
 	case sub == "sites" && r.Method == http.MethodGet:
-		s.listPlanSites(w, p)
+		s.listPlanSites(w, p, planRank(role) >= planRank(db.RoleEdit))
 	case sub == "sites" && r.Method == http.MethodPatch:
 		s.patchPlanSites(w, r, p, c)
 	case sub == "baseline" && r.Method == http.MethodPost:
@@ -237,7 +274,18 @@ func (s *server) handlePlanItem(w http.ResponseWriter, r *http.Request, c auth.C
 		s.baselineItem(w, r, p, strings.TrimPrefix(sub, "baseline/"), c)
 	case sub == "" && r.Method == http.MethodGet:
 		s.metrics.Inc("plans_opened")
-		writeJSON(w, s.assemblePlan(p))
+		out := s.assemblePlan(p)
+		out["access"] = role
+		if role != roleOwner {
+			out["sharedBy"] = p.Owner
+			if !c.APIToken && p.LinkRole != "" && p.LinkRole != db.LinkNone {
+				// Remember who came in by link, so the plan stays in their list.
+				if err := s.db.NoteLinkVisit(p.ID, c.Sub, time.Now().Unix()); err != nil {
+					s.logger().Error().Str("path", r.URL.Path).Err(err).Msg("link visit not recorded")
+				}
+			}
+		}
+		writeJSON(w, out)
 	case sub == "" && r.Method == http.MethodPatch:
 		s.patchPlan(w, r, p)
 	case sub == "" && r.Method == http.MethodDelete:
@@ -331,8 +379,10 @@ func (s *server) uploadPlanTeams(w http.ResponseWriter, r *http.Request, p *db.P
 // listPlanSites returns the plan's site table (spec 003 FR-006): every site
 // the roster references, configured or not, flagged so the UI can ask for the
 // missing timezones. The table is seeded from the roster on first read
-// (FR-010) and persisted immediately, so the sites editor owns one state.
-func (s *server) listPlanSites(w http.ResponseWriter, p *db.PlanRow) {
+// (FR-010). With store, the seeded table is saved at once, so the sites editor
+// owns one state; without it nothing is saved, because the reader may not
+// change the plan (specs/042-plan-sharing.md:157).
+func (s *server) listPlanSites(w http.ResponseWriter, p *db.PlanRow, store bool) {
 	var sites []planning.Site
 	if len(p.Sites) > 0 {
 		if err := json.Unmarshal(p.Sites, &sites); err != nil {
@@ -349,6 +399,10 @@ func (s *server) listPlanSites(w http.ResponseWriter, p *db.PlanRow) {
 	if err != nil {
 		s.logger().Error().Err(err).Msg("request failed")
 		http.Error(w, err.Error(), 500)
+		return
+	}
+	if !store {
+		writeJSON(w, map[string]any{"sites": sites})
 		return
 	}
 	if err := s.db.SavePlanSites(p.ID, blob, time.Now().Unix()); err != nil {
@@ -522,7 +576,7 @@ func (s *server) attachPlanRoster(w http.ResponseWriter, r *http.Request, p *db.
 		return
 	}
 	if row.Owner != c.Sub && !c.Has("admin") && !row.Public {
-		http.Error(w, "forbidden", http.StatusForbidden)
+		http.Error(w, "That roster belongs to someone else and is not public, so it cannot be attached to this plan. Ask its owner to make it public, or choose one of your own.", http.StatusForbidden)
 		return
 	}
 	var pods []NetPod

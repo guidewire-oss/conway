@@ -116,9 +116,9 @@ var _ = Describe("planning assistant evidence", Label("database"), func() {
 		Expect(rec.Code).To(Equal(409), rec.Body.String())
 	})
 	It("refuses other owners and game or nonmanager identities", func() {
-		for _, c := range []auth.Claims{{Sub: "another-owner", Roles: []string{"manager"}}, {Sub: claims.Sub, Roles: []string{"player"}}, {Sub: claims.Sub, Roles: []string{"manager"}, GameID: "game"}} {
+		for i, c := range []auth.Claims{{Sub: "another-owner", Roles: []string{"manager"}}, {Sub: claims.Sub, Roles: []string{"player"}}, {Sub: claims.Sub, Roles: []string{"manager"}, GameID: "game"}} {
 			rec := call("POST", input("schedule"), c)
-			Expect(rec.Code).To(Equal(403), rec.Body.String())
+			Expect(rec.Code).To(Equal(refusalAt(i)), rec.Body.String())
 			Expect(rec.Body.String()).NotTo(ContainSubstring("Atlas portfolio"))
 		}
 	})
