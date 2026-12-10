@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   VERSION_LIMIT, VERSION_NAME_MAX, cleanVersionName, versionNameProblem,
-  saveVersionDialogHTML, versionsListHTML, versionDeleteConfirmHTML,
+  saveVersionDialogHTML, versionsListHTML, versionDeleteConfirmHTML, savedVersionPoint,
 } from '../app/js/planversions.js';
 import { pointLabel, historyFormHTML, historyScoresHTML } from '../app/js/planhistory.js';
 
@@ -85,4 +85,13 @@ test('the score trend says how many points it covers', () => {
 test('a version is named in the comparison lists, and the empty history points at saving one', () => {
   assert.equal(pointLabel(version(7, 'Option A')), 'Version: Option A · 2026-12-09 00:00 UTC');
   assert.match(historyFormHTML([{ ref: 'working', kind: 'working', at: 1 }], null), /Save a version now to compare with it after your next change/);
+});
+
+test('a stored version is reported as saved even when its reply cannot be read', async () => {
+  const good = await savedVersionPoint({ json: async () => ({ point: { ref: 'version:7', kind: 'version', name: 'Option A' } }) }, 'Option A');
+  assert.equal(good.ref, 'version:7');
+  for (const reply of [{ json: async () => { throw new Error('cut off'); } }, { json: async () => ({}) }, { json: async () => null }]) {
+    const point = await savedVersionPoint(reply, 'Option A');
+    assert.deepEqual(point, { kind: 'version', name: 'Option A' }, 'the name that was sent stands in for the unread reply');
+  }
 });

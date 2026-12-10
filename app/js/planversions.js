@@ -64,6 +64,17 @@ export function versionDeleteConfirmHTML(ref, name) {
 
 let overlay = null, opened = 0;
 
+// savedVersionPoint reads the point from a successful reply. The version is
+// stored once the server answers 2xx, so a reply that cannot be read is still
+// a save: the name that was sent stands in for it.
+export async function savedVersionPoint(reply, name) {
+  try {
+    const body = await reply.json();
+    if (body?.point?.name) return body.point;
+  } catch { /* the reply was cut off; the version is stored all the same */ }
+  return { kind: 'version', name };
+}
+
 // openSaveVersion shows the dialog. onSaved(point) runs after the server has
 // stored the version; a refusal or a failure stays in the dialog, with the
 // name kept, and says what to do next (AC 3.8). A reply that arrives after
@@ -101,14 +112,14 @@ export function openSaveVersion({ plan, request, trialChanges = false, onSaved, 
     button.textContent = 'Saving…';
     let retry = false;
     let saved = null;
+    const sent = cleanVersionName(input.value);
     try {
       const r = await request(`/api/plan/${encodeURIComponent(plan.id)}/versions`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: cleanVersionName(input.value) }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: sent }),
       });
       if (r?.ok) {
-        const { point } = await r.json();
+        saved = await savedVersionPoint(r, sent);
         if (onScreen()) close();
-        saved = point;
       } else {
         const why = (await r?.text())?.trim().slice(0, 300);
         // A refusal names its own next step; anything else is worth another try.
