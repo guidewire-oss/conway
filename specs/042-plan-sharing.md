@@ -644,6 +644,46 @@ the next one. Replies under a comment, mentions and notification of a new
 comment stay out of scope (section 9, FR-023). Access tokens read comments
 and cannot write them.
 
+### Decision 10: What counts as a save, and how a refusal is recovered from
+
+**Context:** Decision 6 refuses a save made against an older state. It leaves
+open which requests are saves, what a request that names no state does, how a
+refused person gets to the newer state, and what History attributes.
+
+**Decision:** We will:
+- treat as a save only a request that changes the plan's own inputs: its name
+  and period, teams, initiatives, sites and scheduling policy, a roster
+  attached, a workbook uploaded and a remedy applied. Comments, versions,
+  agreements and sharing overwrite nobody's work and are never refused for
+  being made against an older state;
+- apply every such save only while the plan is still at the revision the
+  request loaded, so two saves that arrive together cannot both be stored;
+- accept a save that names no state, guarded only by that rule, so a caller
+  written before revisions existed keeps working;
+- not hand the newer revision to a refused save. The person reads the plan
+  again to get it, which is also how they see what changed; saving again
+  without reloading is refused again;
+- not count as a change the site table Conway works out from the teams when a
+  plan is read;
+- say in History who last changed the working plan. Versions already say who
+  saved them. Checkpoints stay unattributed: a checkpoint is the plan before
+  the first change of a day, and may hold several people's changes.
+
+**Alternatives considered:**
+- Refuse every request made against an older state — rejected because pausing
+  a linked sheet or adding a comment would be refused though it changes
+  nothing another person did.
+- Require every save to name a state — rejected for now because it would break
+  existing callers with no gain: the load-to-store guard already prevents a
+  silent overwrite inside one request.
+- Return the newer revision with the refusal — rejected because a second click
+  on Save would then store the change over work the person has not seen.
+
+**Consequences:** A refused editor reloads and makes the change again; nothing
+is merged. A plan last changed before this decision shows no name in History
+until its next change. A linked sheet's applied change is named after the
+person who applied it, or after nobody when Conway applied it on its schedule.
+
 ---
 
 ## 12. Success Metrics
