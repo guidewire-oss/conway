@@ -132,18 +132,18 @@ opened it, so that my save does not silently undo their work.
 
 > Given a plan I own
 > When I change general access from "Restricted" to "Anyone signed in to this
-> Conway with the link" and choose "Can view", "Can comment" or "Can edit"
+> Conway with the link" and choose "Can view" or "Can comment"
 > Then any signed-in person who opens the link gets that role, and the plan is
 > added to their shared list from then on
 
-**AC 2.4: Restricted by default, and edit by link is confirmed**
+**AC 2.4: Restricted by default, and the link never gives edit**
 
 > Given a new plan
 > When I open Share
 > Then general access is "Restricted", meaning only the people I add can open
-> the plan; and when I choose "Can edit" for link access, the dialog says that
-> everyone who can sign in to this Conway will be able to change the plan and
-> asks me to confirm
+> the plan; "Can edit" is not offered for link access, the dialog says that
+> editors are added by name, and a direct request to give edit by link is
+> refused with that reason
 
 **AC 2.5: Turning link access off removes it**
 
@@ -317,7 +317,7 @@ opened it, so that my save does not silently undo their work.
 | FR-004 | Only the owner and administrators MUST be able to share, change a role, remove access or change link access | MUST |
 | FR-005 | Every request for a plan MUST be authenticated; a link opened while signed out MUST lead to sign-in and then to the plan | MUST |
 | FR-006 | A person without access MUST learn nothing about the plan from its link, including its name and whether it exists | MUST |
-| FR-007 | The owner MUST be able to set general access to "Restricted" or to everyone signed in to the same Conway with the link, with the role view, comment or edit; it MUST be "Restricted" by default, and choosing edit MUST be confirmed after stating who will be able to change the plan | MUST |
+| FR-007 | The owner MUST be able to set general access to "Restricted" or to everyone signed in to the same Conway with the link, with the role view or comment; it MUST be "Restricted" by default, and edit MUST be given only to named people | MUST |
 | FR-008 | The view role MUST allow every read and every calculation that saves nothing, and MUST NOT allow any change | MUST |
 | FR-009 | The comment role MUST add to view the ability to add comments and to edit and delete one's own | MUST |
 | FR-010 | The edit role MUST add to comment the ability to change the plan's inputs and to save named versions, and MUST NOT allow sharing, deleting the plan, changing its owner, saving an agreement or choosing the active one | MUST |
@@ -346,7 +346,7 @@ opened it, so that my save does not silently undo their work.
 | NFR-001 | No access without a share | Every plan route refuses a signed-in person with no share, link access or administrator role | Integration spec over every plan route, as for access tokens |
 | NFR-002 | No leak through the refusal | The refusal for an unshared plan is identical to the one for a plan that does not exist | Integration spec comparing both responses |
 | NFR-003 | Role changes are immediate | The first request after a change is decided by the new role | Integration spec |
-| NFR-004 | Shares per plan | At most 200 named people | Integration spec at the limit, with the refusal message |
+| NFR-004 | Shares per plan | At most 200 named people; the refusal at the limit states the limit and that a person must be removed first, or link access used | Integration spec at the limit, with the refusal message |
 | NFR-005 | Comment length | At most 2,000 characters | Integration spec |
 | NFR-006 | Layout | No horizontal page scroll at 360px width | Browser check |
 
@@ -365,7 +365,7 @@ opened it, so that my save does not silently undo their work.
 - grantedBy: text, grantedAt: unix seconds
 
 **PlanLinkAccess** (on the plan)
-- role: none (Restricted) | view | comment | edit
+- role: none (Restricted) | view | comment
 
 **PlanComment**
 - id: integer
@@ -395,7 +395,7 @@ opened it, so that my save does not silently undo their work.
 | GET | /api/plan/{id}/access | Owner, named shares, pending shares, link setting, people who came by link | owner and administrators get all of it; other people get the owner and their own role |
 | PUT | /api/plan/{id}/access/people/{person} | Share with a person or change their role: `{role}` | owner, administrator |
 | DELETE | /api/plan/{id}/access/people/{person} | Remove a person's access | owner, administrator |
-| PUT | /api/plan/{id}/access/link | Set general access: `{role}` of none, view, comment or edit | owner, administrator |
+| PUT | /api/plan/{id}/access/link | Set general access: `{role}` of none, view or comment | owner, administrator |
 | GET | /api/plan/{id}/comments | Comments on the plan and its initiatives | view and above |
 | POST | /api/plan/{id}/comments | Add a comment: `{body, initiative?}` | comment and above |
 | PATCH | /api/plan/{id}/comments/{commentId} | Edit the body, or resolve or reopen | author for the body; author, editor or owner to resolve |
@@ -434,7 +434,8 @@ for a save against an older revision, naming who changed the plan and when.
 | Q3 | May a commenter save named versions? | Maintainer | — | resolved 2026-12-09: edit role only |
 | Q4 | Should a person see the other people a plan is shared with? | Maintainer | — | resolved 2026-12-09: only the owner and administrators see the list |
 | Q5 | Who may use a shared plan's weekly review, linked sheets and Jira evidence? | Maintainer | — | resolved 2026-12-09: readable by all roles, changed by the owner and administrators only |
-| Q6 | [NEEDS CLARIFICATION] Is 200 named people per plan the right limit? | Maintainer | Before implementation | proposed by the author; pending |
+| Q6 | Is 200 named people per plan the right limit? | Maintainer | — | resolved 2026-12-10: yes, and the refusal at the limit must be explicit (NFR-004) |
+| Q7 | May link access give the edit role? | Maintainer | — | resolved 2026-12-10: no, link access is capped at comment (Decision 4) |
 
 ---
 
@@ -487,27 +488,26 @@ owner and administrators. Editors cannot pass access on.
 
 **Consequences:** An editor who wants a colleague added asks the owner.
 
-### Decision 4: The owner chooses general access, as in common document tools
+### Decision 4: The owner chooses general access, capped at comment
 
 **Context:** Link access gives a role to everyone who can sign in, which with
-single sign-on may be a whole organisation. The author proposed capping it at
-comment. The maintainer decided the owner should choose, because people
-already know this pattern from the document tools they use.
+single sign-on may be a whole organisation. On 2026-12-09 the maintainer chose
+to let the owner pick any role for the link, as common document tools do. On
+2026-12-10, before implementation, the maintainer capped it at comment.
 
 **Decision:** General access is "Restricted" by default. The owner may change
-it to everyone signed in to this Conway with the link, as view, comment or
-edit. Choosing edit states who will be able to change the plan and asks for
-confirmation.
+it to everyone signed in to this Conway with the link, as view or comment.
+The edit role is given only to people added by name.
 
 **Alternatives considered:**
-- Cap link access at comment — rejected by the maintainer in favour of the
-  familiar pattern and the owner's judgement.
+- Allow edit by link with a confirmation — first chosen, then rejected by the
+  maintainer: one setting could open a plan for changes to everyone who can
+  sign in.
 - No link access, named sharing only — rejected; pasting a link is how people
   expect to share.
 
-**Consequences:** An owner can open a plan for editing to everyone who can
-sign in. The confirmation, the record of access changes (FR-020) and the
-refusal of saves over newer changes (Decision 6) are the safeguards.
+**Consequences:** Everyone who can change a plan is listed by name. An owner
+who wants many editors adds each of them, up to the limit of 200 named people.
 
 ### Decision 5: Sharing is independent of the manager role
 
@@ -541,6 +541,35 @@ the plan has changed since, saying who changed it and when.
 
 **Consequences:** An editor who is refused reloads and re-applies their
 change. What they entered stays on screen so it can be re-applied.
+
+### Decision 7: Deliver sharing in increments
+
+**Context:** Sharing touches every plan route, adds comments, and changes how
+saves behave when two people edit. One change of that size cannot be reviewed
+well.
+
+**Decision:** We will deliver in four increments, each usable alone:
+1. Sharing itself: named people with view or edit, link access with view, the
+   Share dialog, the shared list, the role in the plan head, and the access
+   record. It covers the plan's own views: commitments, timeline,
+   dependencies, setup, score, history, versions and agreements.
+2. Comments, and with them the comment role in the dialog and for the link.
+3. Refusing a save over a newer change (Decision 6).
+4. Reading a shared plan's weekly review, ready queue, linked sheets, Jira
+   evidence, forecast and planning assistant (AC 3.3a).
+
+**Alternatives considered:**
+- Offer the comment role from the first increment — rejected because until
+  comments exist it would be a role that does nothing a viewer cannot.
+- Open the execution and forecast views to shared roles at once — rejected
+  because each has its own access rule tied to evidence, and each needs its
+  own review.
+
+**Consequences:** Until increment 2 the server stores and honours a comment
+role as view, and the dialog does not offer it. Until increment 4 the views
+listed there are absent for people a plan is shared with, and a direct request
+says they are for the owner. Until increment 3 the last save wins between two
+editors, as it does today between two administrators.
 
 ---
 

@@ -28,6 +28,12 @@ type PlanRow struct {
 	PeriodStart     *string `json:"periodStart,omitempty"`
 	BaselineCount   int     `json:"baselineCount,omitempty"`
 	EstimateModel   string  `json:"estimateModel,omitempty"`
+	// Access is the reader's own role on the plan: owner, edit, comment or
+	// view. SharedBy is the owner, set when the reader is not the owner
+	// (specs/042-plan-sharing.md:378). Both are filled in for the reader.
+	Access   string `json:"access,omitempty"`
+	SharedBy string `json:"sharedBy,omitempty"`
+	LinkRole string `json:"-"` // general access: none, view or comment
 }
 
 func (d *DB) CreatePlan(p PlanRow) error {
@@ -41,14 +47,7 @@ func (d *DB) CreatePlan(p PlanRow) error {
 // ListPlans returns plan metadata (no teams/initiatives blobs) — all plans for
 // admins, otherwise only the owner's.
 func (d *DB) ListPlans(owner string, all bool) ([]PlanRow, error) {
-	q := `SELECT id,owner,name,horizon_weeks,capacity_loss,
-	             COALESCE(jsonb_array_length(teams),0),
-	             COALESCE(jsonb_array_length(initiatives),0),
-	             roster_id,created_at,updated_at,
-	             scheduling->>'periodStart',
-	             (SELECT COUNT(*) FROM plan_baselines b WHERE b.plan_id = plans.id),
-	             COALESCE(scheduling->>'estimateModel','')
-	             FROM plans`
+	q := planListColumns + ` FROM plans`
 	args := []any{}
 	if !all {
 		q += ` WHERE owner=$1`
@@ -73,12 +72,49 @@ func (d *DB) ListPlans(owner string, all bool) ([]PlanRow, error) {
 	return out, rows.Err()
 }
 
+// planListColumns are the columns a plan list shows.
+const planListColumns = `SELECT plans.id,plans.owner,plans.name,plans.horizon_weeks,plans.capacity_loss,
+	             COALESCE(jsonb_array_length(plans.teams),0),
+	             COALESCE(jsonb_array_length(plans.initiatives),0),
+	             plans.roster_id,plans.created_at,plans.updated_at,
+	             plans.scheduling->>'periodStart',
+	             (SELECT COUNT(*) FROM plan_baselines b WHERE b.plan_id = plans.id),
+	             COALESCE(plans.scheduling->>'estimateModel','')`
+
+// ListSharedPlans returns the plans shared with a person, by name or through
+// general access they have used, each with the role that applies now
+// (specs/042-plan-sharing.md:205). Plans they own are not among them.
+func (d *DB) ListSharedPlans(person string) ([]PlanRow, error) {
+	rows, err := d.pool.Query(context.Background(), planListColumns+`,
+	             CASE WHEN s.via='link' THEN plans.link_role ELSE s.role END
+	        FROM plans JOIN plan_shares s ON s.plan_id = plans.id
+	       WHERE lower(s.person)=lower($1) AND plans.owner<>$1
+	         AND (s.via='named' OR plans.link_role<>'none')
+	       ORDER BY plans.updated_at DESC`, person)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []PlanRow{}
+	for rows.Next() {
+		var p PlanRow
+		if err := rows.Scan(&p.ID, &p.Owner, &p.Name, &p.HorizonWeeks, &p.CapacityLoss,
+			&p.TeamCount, &p.InitiativeCount, &p.RosterID, &p.CreatedAt, &p.UpdatedAt,
+			&p.PeriodStart, &p.BaselineCount, &p.EstimateModel, &p.Access); err != nil {
+			return nil, err
+		}
+		p.SharedBy = p.Owner
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
 func (d *DB) GetPlan(id string) (*PlanRow, error) {
 	var p PlanRow
 	err := d.pool.QueryRow(context.Background(),
-		`SELECT id,owner,name,horizon_weeks,capacity_loss,teams,initiatives,scheduling,sites,roster_id,created_at,updated_at
+		`SELECT id,owner,name,horizon_weeks,capacity_loss,teams,initiatives,scheduling,sites,roster_id,created_at,updated_at,link_role
 		 FROM plans WHERE id=$1`, id).
-		Scan(&p.ID, &p.Owner, &p.Name, &p.HorizonWeeks, &p.CapacityLoss, &p.Teams, &p.Initiatives, &p.Scheduling, &p.Sites, &p.RosterID, &p.CreatedAt, &p.UpdatedAt)
+		Scan(&p.ID, &p.Owner, &p.Name, &p.HorizonWeeks, &p.CapacityLoss, &p.Teams, &p.Initiatives, &p.Scheduling, &p.Sites, &p.RosterID, &p.CreatedAt, &p.UpdatedAt, &p.LinkRole)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

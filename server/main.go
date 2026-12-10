@@ -528,10 +528,13 @@ func main() {
 	mux.HandleFunc("/api/sample/network.json", s.handleSampleNetwork)         // editable scenario format example
 	mux.HandleFunc("/api/sample/roster.csv", s.handleSampleRoster)            // team-structure roster example
 	mux.HandleFunc("/api/plan/demo", s.withAuth(s.handlePlanDemo, "manager")) // exact match wins over /api/plan/
-	mux.HandleFunc("/api/plan", s.withAuth(s.handlePlans, "manager"))
+	// Plans are open to any signed-in account: a plan can be shared with a
+	// person who has no other role (specs/042-plan-sharing.md:102). The
+	// handlers decide by ownership and share.
+	mux.HandleFunc("/api/plan", s.withAuth(s.handlePlans, ""))
 	mux.HandleFunc("/api/admin/metrics", s.withAuth(s.handleAdminMetrics, "admin"))
 	mux.HandleFunc("/api/admin/analytics", s.withAuth(s.handleAdminAnalytics, "admin"))
-	mux.HandleFunc("/api/plan/", s.withAuth(s.handlePlanItem, "manager"))
+	mux.HandleFunc("/api/plan/", s.withAuth(s.handlePlanItem, ""))
 	// Snapshots — the org-network captures Observe renders and Train seeds from
 	mux.HandleFunc("/api/jira/status", s.withAuth(s.handleJiraStatus, "manager"))
 	mux.HandleFunc("/api/jira/oauth/start", s.withAuth(s.handleJiraOAuthStart, "manager"))

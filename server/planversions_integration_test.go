@@ -341,13 +341,26 @@ var _ = Describe("named plan versions", Label("database"), func() {
 		stranger := auth.Claims{Sub: "someone-else-" + newID(), Roles: []string{"manager"}}
 		admin := auth.Claims{Sub: "admin-" + newID(), Roles: []string{"admin"}}
 
-		for _, rec := range []*httptest.ResponseRecorder{
-			call("POST", "/api/plan/"+plan.ID+"/versions", `{"name":"Mine"}`, stranger),
-			call("DELETE", "/api/plan/"+plan.ID+"/versions/"+id, "", stranger),
+		// A person the plan is not shared with learns nothing about it; a
+		// viewer is told what their role allows (specs/042-plan-sharing.md:192).
+		viewer := auth.Claims{Sub: "viewer-" + newID(), Roles: []string{"manager"}}
+		_, err := database.PutShare(plan.ID, viewer.Sub, db.RoleView, owner.Sub, day(0)+50, 200)
+		Expect(err).NotTo(HaveOccurred())
+		for _, tc := range []struct {
+			who  auth.Claims
+			code int
+			why  string
+		}{
+			{stranger, 404, "has not been shared with you"},
+			{viewer, 403, "Changing the plan or its versions needs the edit role. Ask the plan's owner"},
 		} {
-			Expect(rec.Code).To(Equal(403))
-			Expect(rec.Body.String()).To(And(ContainSubstring("Only the plan's owner or an administrator can save or delete its versions"),
-				ContainSubstring("Ask the plan's owner")), "the refusal says why and what to do (FR-009)")
+			for _, rec := range []*httptest.ResponseRecorder{
+				call("POST", "/api/plan/"+plan.ID+"/versions", `{"name":"Mine"}`, tc.who),
+				call("DELETE", "/api/plan/"+plan.ID+"/versions/"+id, "", tc.who),
+			} {
+				Expect(rec.Code).To(Equal(tc.code))
+				Expect(rec.Body.String()).To(ContainSubstring(tc.why), "the refusal says why and what to do (FR-009)")
+			}
 		}
 		Expect(versions()).To(HaveLen(1))
 		change(1)
