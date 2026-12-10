@@ -347,6 +347,10 @@ var _ = Describe("portfolio forecast API", Label("database"), func() {
 		Expect(database.SavePlanInitiatives(f.Plan, before.Initiatives, before.UpdatedAt)).To(Succeed())
 		after, err := database.GetPlan(f.Plan)
 		Expect(err).NotTo(HaveOccurred())
+		// The two writes above are this spec's own, and each moved the revision;
+		// the evaluation requests moved it no further and changed nothing else.
+		Expect(after.Revision).To(Equal(before.Revision + 2))
+		after.Revision = before.Revision
 		Expect(after).To(Equal(before))
 		for _, bad := range []string{"null", "{}", body + body, strings.TrimSuffix(body, "}") + `,"apply":true}`} {
 			Expect(request("POST", endpoint, bad, claims).Code).To(BeNumerically(">=", 400), bad)

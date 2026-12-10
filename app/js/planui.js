@@ -238,7 +238,7 @@ async function req(path, opts = {}) {
   // report "Changes saved."; the version dialog and History say what happened.
   // Sharing changes who can open the plan, not the plan: its dialog reports it.
   // A comment does not change the plan either (spec 042 AC 4.5).
-  const write = method !== 'GET' && !/\/(schedule(?:\/remedies)?|simulate|compare(?:-to\/[^/]+)?|preview|impact|assistant|forecast|versions(?:\/\d+)?|access(?:\/.+)?|comments(?:\/\d+)?)$/.test(path);
+  const write = method !== 'GET' && !/\/(schedule(?:\/remedies)?|score\/movement|simulate|compare(?:-to\/[^/]+)?|preview|impact|assistant|forecast|versions(?:\/\d+)?|access(?:\/.+)?|comments(?:\/\d+)?)$/.test(path);
   const planId = current?.id;
   if (write) planNotice('Saving…');
   try {
