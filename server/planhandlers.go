@@ -205,9 +205,9 @@ func (s *server) handlePlanItem(w http.ResponseWriter, r *http.Request, c auth.C
 		return
 	}
 	// A save names the state it was made against, and is refused when the plan
-	// has changed since (specs/042-plan-sharing.md:537).
+	// has changed since (specs/042-plan-sharing.md:538).
 	p.Editor = c.Sub
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+	if planInputRoute(r.Method, sub) {
 		if !s.planSaveIsCurrent(w, r, p, c) {
 			return
 		}

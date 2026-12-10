@@ -13,13 +13,32 @@ import (
 
 // A save carries the revision it was made against in planRevisionHeader, and
 // every answer to a change carries the plan's revision after it in the same
-// header (specs/042-plan-sharing.md:412). A refusal also says who changed the
+// header (specs/042-plan-sharing.md:413). A refusal also says who changed the
 // plan and when, so the page can show the time in the reader's own zone.
 const (
 	planRevisionHeader  = "X-Plan-Revision"
 	planChangedByHeader = "X-Plan-Changed-By"
 	planChangedAtHeader = "X-Plan-Changed-At"
 )
+
+// planInputRoute says whether a request changes the plan's own inputs: its
+// name and period, teams, initiatives, sites or scheduling policy. Only those
+// are saves in the sense of Decision 6. A comment, a version, an agreement or
+// a change to who the plan is shared with overwrites nobody's work, and is
+// never refused for being made against an older state.
+func planInputRoute(method, sub string) bool {
+	switch sub {
+	case "":
+		return method == http.MethodPatch
+	case "teams", "initiatives":
+		return method == http.MethodPost || method == http.MethodPatch
+	case "scheduling", "sites":
+		return method == http.MethodPatch
+	case "roster", "schedule/remedies/apply":
+		return method == http.MethodPost
+	}
+	return false
+}
 
 // planSaveIsCurrent checks the revision a change names against the plan's. It
 // returns false after writing the refusal. A change that names no revision is
@@ -65,22 +84,26 @@ func (s *server) planWriteFailed(w http.ResponseWriter, r *http.Request, p *db.P
 // planChanged refuses a save made against an older state of p, which is the
 // plan as it now stands (specs/042-plan-sharing.md:296).
 func planChanged(w http.ResponseWriter, p *db.PlanRow, reader string) {
-	w.Header().Set(planRevisionHeader, strconv.FormatInt(p.Revision, 10))
+	// The newer revision is not handed over: the reader gets it by reading the
+	// plan again, which is also how they see what changed.
+	w.Header().Del(planRevisionHeader)
 	w.Header().Set(planChangedByHeader, p.UpdatedBy)
 	w.Header().Set(planChangedAtHeader, strconv.FormatInt(p.UpdatedAt, 10))
 	http.Error(w, planChangedMessage(p.UpdatedBy, p.UpdatedAt, reader), http.StatusConflict)
 }
 
-// planChangedMessage says who changed the plan and when, and what to do.
+// planChangedMessage says who changed the plan and when, and what to do. It
+// is kept short: the page shows the first 200 characters of a refusal.
 func planChangedMessage(by string, at int64, reader string) string {
-	when := time.Unix(at, 0).UTC().Format("2 January 2006 at 15:04 UTC")
-	if by == reader && by != "" {
-		return fmt.Sprintf("You changed this plan on %s, in another window, after this one opened it. Your change here was not saved. Reload the plan to see the other change, then make this one again. What you entered is still on screen.", when)
+	when := time.Unix(at, 0).UTC().Format("2 Jan 2006, 15:04 UTC")
+	const then = "Reload the plan, then make it again. What you entered is still on screen."
+	switch {
+	case by == "":
+		return fmt.Sprintf("This plan was changed on %s, so your change was not saved. %s", when, then)
+	case by == reader:
+		return fmt.Sprintf("You changed this plan in another window on %s, so this change was not saved. %s", when, then)
 	}
-	if by == "" {
-		return fmt.Sprintf("This plan was changed on %s, after you opened it. Your change was not saved. Reload the plan to see what changed, then make yours again. What you entered is still on screen.", when)
-	}
-	return fmt.Sprintf("%s changed this plan on %s, after you opened it. Your change was not saved. Reload the plan to see their change, then make yours again. What you entered is still on screen.", by, when)
+	return fmt.Sprintf("%s changed this plan on %s, so your change was not saved. %s", by, when, then)
 }
 
 // planRevisionWriter adds the plan's revision to the answer to a change, as it
@@ -96,7 +119,7 @@ func (w *planRevisionWriter) stamp() {
 		return
 	}
 	w.wrote = true
-	if w.Header().Get(planRevisionHeader) == "" {
+	if w.Header().Get(planChangedAtHeader) == "" {
 		w.Header().Set(planRevisionHeader, strconv.FormatInt(w.plan.Revision, 10))
 	}
 }

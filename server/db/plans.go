@@ -36,7 +36,7 @@ type PlanRow struct {
 	SharedBy string `json:"sharedBy,omitempty"`
 	LinkRole string `json:"-"` // general access: none, view or comment
 	// Revision changes with every stored change to the plan's inputs, and
-	// UpdatedBy is who made the last one (specs/042-plan-sharing.md:383).
+	// UpdatedBy is who made the last one (specs/042-plan-sharing.md:384).
 	Revision  int64  `json:"revision"`
 	UpdatedBy string `json:"updatedBy,omitempty"`
 	// Editor is the person a request acts for; a write through Writer records
@@ -139,7 +139,7 @@ func (d *DB) GetPlan(id string) (*PlanRow, error) {
 }
 
 // ErrPlanChanged reports that the plan was changed after the state a write was
-// made against, so the write was not applied (specs/042-plan-sharing.md:537).
+// made against, so the write was not applied (specs/042-plan-sharing.md:538).
 var ErrPlanChanged = errors.New("the plan has changed since")
 
 // setPlan applies one change to a plan's inputs and moves its revision on.
@@ -180,7 +180,7 @@ type PlanWriter struct {
 	p *PlanRow
 }
 
-// Writer returns the guarded way to change p (specs/042-plan-sharing.md:537).
+// Writer returns the guarded way to change p (specs/042-plan-sharing.md:538).
 func (d *DB) Writer(p *PlanRow) PlanWriter { return PlanWriter{d, p} }
 
 func (w PlanWriter) Teams(teams []byte, updated int64) error {

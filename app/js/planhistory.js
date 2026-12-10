@@ -16,7 +16,8 @@ export function pointTime(at) {
 }
 
 export function pointLabel(point) {
-  if (point.kind === 'working') return `Working plan (now) · last saved ${pointTime(point.at)}`;
+  // Who last changed the working plan is said when a person did (spec 042 AC 6.2).
+  if (point.kind === 'working') return `Working plan (now) · last saved ${pointTime(point.at)}${point.changedBy ? ` by ${point.changedBy}` : ''}`;
   if (point.kind === 'agreement') return `Agreement: ${point.name || 'unnamed'}${point.active ? ' (active)' : ''} · ${pointTime(point.at)}`;
   if (point.kind === 'version') return `Version: ${point.name || 'unnamed'} · ${pointTime(point.at)}`;
   return `Checkpoint · ${pointTime(point.at)}`;

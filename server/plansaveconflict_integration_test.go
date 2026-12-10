@@ -98,6 +98,11 @@ var _ = Describe("saving over a newer change", Label("database"), func() {
 		Expect(refused.Body.String()).To(ContainSubstring(first.Sub + " changed this plan on "))
 		Expect(refused.Body.String()).To(ContainSubstring("Reload the plan"))
 		Expect(refused.Body.String()).To(ContainSubstring("still on screen"))
+		Expect(len(refused.Body.String())).To(BeNumerically("<", 200), "the page shows the first 200 characters")
+		// The refusal does not hand over the newer revision: only reading the plan
+		// again does, so a save repeated without a reload is refused again.
+		Expect(refused.Header().Get(planRevisionHeader)).To(BeEmpty())
+		Expect(send("PATCH", "", `{"name":"Atlas and Beacon, second"}`, seenBySecond, second).Code).To(Equal(409))
 		Expect(refused.Header().Get(planChangedByHeader)).To(Equal(first.Sub))
 		Expect(refused.Header().Get(planChangedAtHeader)).To(Equal(strconv.FormatInt(stored().UpdatedAt, 10)))
 		Expect(stored().Name).To(Equal("Atlas and Beacon, first"))
@@ -118,8 +123,7 @@ var _ = Describe("saving over a newer change", Label("database"), func() {
 		Expect(send("PATCH", "", `{"name":"From one window"}`, seen, first).Code).To(Equal(200))
 		refused := send("PATCH", "", `{"name":"From the other"}`, seen, first)
 		Expect(refused.Code).To(Equal(409))
-		Expect(refused.Body.String()).To(ContainSubstring("You changed this plan on "))
-		Expect(refused.Body.String()).To(ContainSubstring("another window"))
+		Expect(refused.Body.String()).To(ContainSubstring("You changed this plan in another window on "))
 	})
 
 	It("gives every save a new revision the next save can be made against", func() {
@@ -170,8 +174,28 @@ var _ = Describe("saving over a newer change", Label("database"), func() {
 		Expect(send("POST", "/comments", `{"body":"Is Beacon staffed for this?"}`, "", second).Code).To(Equal(201))
 		Expect(send("POST", "/versions", `{"name":"Before the move"}`, "", second).Code).To(Equal(201))
 		Expect(send("PUT", "/access/link", `{"role":"view"}`, "", owner).Code).To(Equal(200))
-		Expect(send("PATCH", "", `{"name":"Still current"}`, seen, first).Code).To(Equal(200))
+		Expect(send("PATCH", "", `{"capacityLoss":0.3}`, seen, first).Code).To(Equal(200))
+		// And none of them is refused for being made against an older state.
+		late := send("POST", "/comments", `{"body":"Seen."}`, seen, second)
+		Expect(late.Code).To(Equal(201), late.Body.String())
+		late = send("POST", "/versions", `{"name":"After the move"}`, seen, second)
+		Expect(late.Code).To(Equal(201), late.Body.String())
+		late = send("PUT", "/access/link", `{"role":"none"}`, seen, owner)
+		Expect(late.Code).To(Equal(200), late.Body.String())
 	})
+
+	DescribeTable("which requests are saves of the plan's inputs",
+		func(method, sub string, save bool) { Expect(planInputRoute(method, sub)).To(Equal(save)) },
+		Entry(nil, "PATCH", "", true), Entry(nil, "DELETE", "", false), Entry(nil, "GET", "", false),
+		Entry(nil, "POST", "teams", true), Entry(nil, "PATCH", "teams", true), Entry(nil, "POST", "roster", true),
+		Entry(nil, "POST", "initiatives", true), Entry(nil, "PATCH", "initiatives", true),
+		Entry(nil, "PATCH", "scheduling", true), Entry(nil, "PATCH", "sites", true), Entry(nil, "GET", "sites", false),
+		Entry(nil, "POST", "schedule/remedies/apply", true), Entry(nil, "POST", "schedule/remedies/preview", false),
+		Entry(nil, "POST", "initiatives/preview", false), Entry(nil, "POST", "initiatives/impact", false),
+		Entry(nil, "POST", "schedule", false), Entry(nil, "POST", "simulate", false), Entry(nil, "POST", "baseline", false),
+		Entry(nil, "POST", "versions", false), Entry(nil, "POST", "comments", false), Entry(nil, "PUT", "access/link", false),
+		Entry(nil, "POST", "sources", false), Entry(nil, "POST", "scenario", false),
+	)
 
 	// AC 6.2
 	It("says who last changed the plan, on the plan and in its history", func() {
