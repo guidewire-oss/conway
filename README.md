@@ -24,6 +24,8 @@ first-plan tutorial and weekly review workflow, and explains setting choices,
 calculations, worked examples and current limitations. The
 [documentation index](docs/README.md) links to each topic and administrator guides.
 
+New here? Jump to the [Quick start](#quick-start-build-your-first-plan).
+
 Conway draws inspiration from *The Goal*, *Critical Chain*, *Goldratt's Rules of
 Flow*, *The Phoenix Project* and *The Unicorn Project*. The guide credits their
 authors and connects the ideas to decisions in Conway, while distinguishing
@@ -102,6 +104,89 @@ difficulty preset, a published org snapshot, or an editable **scenario
 template** (download a network as JSON, edit it, re-upload, share it), and play
 the round: the levers you learned in Plan, under time pressure, with
 consequences.
+
+## Quick start: build your first plan
+
+New to Conway? These steps take you from a planning spreadsheet to a scored plan.
+You need the address of your team's Conway instance and a login (ask your admin).
+The [Planning and execution guide](app/docs.html) has a longer tutorial that also
+covers agreements and weekly review.
+
+1. **Get your initiatives sheet.** Download the initiatives planning sheet as an
+   `.xlsx` or `.csv` file. See *Upload formats* under [How to read the Plan](#how-to-read-the-plan)
+   for the expected columns.
+
+2. **Sign in and close the What's new modal.** After reviewing the updates, click
+   **Back to work**.
+
+   ![What's new modal with the Back to work button](docs/images/getting-started/01-whats-new.png)
+
+3. **Open My plans.** In the top navigation, click **Plan** > **My plans**.
+
+   ![Plan menu with My plans, Levers and Org what-if](docs/images/getting-started/02-plan-menu.png)
+
+4. **Create a plan.** Click **+ New plan**, then enter a plan name and click **OK**.
+
+   ![The New plan button](docs/images/getting-started/03-new-plan-button.png)
+
+   ![The plan name dialog](docs/images/getting-started/04-plan-name.png)
+
+5. **Set the capacity loss.** The default is 10%. Raise it to reflect time your pods
+   lose to tech debt, security remediation, performance work and similar. Click
+   **Save settings**.
+
+   ![Plan setup with period length and capacity loss](docs/images/getting-started/05-capacity-loss.png)
+
+6. **Select the roster.** Choose **CDP Roster** from the roster list.
+
+   ![Roster drop-down](docs/images/getting-started/06-roster.png)
+
+7. **Upload the initiatives file.** Under **Initiatives**, click **Choose File** and
+   select the sheet from step 1.
+
+   ![Initiatives upload with Choose File and the Preview button](docs/images/getting-started/07-upload-and-preview.png)
+
+8. **Optional: use strict matching.** Select **strict: match dependencies to roster**
+   to drop dependency entries whose pod names don't match a roster pod. Case and
+   whitespace are ignored.
+
+   ![The strict match checkbox](docs/images/getting-started/08-strict-checkbox.png)
+
+9. **Preview.** Click **Preview** (shown above) to render the network and order from
+   your sheet without saving anything.
+
+10. **Choose assumptions.** In the modal, enter the **period starts** date, since without
+    it target dates can't be turned into weeks and every initiative reads "no date".
+    Then pick your settings and click **Save assumptions**. If you don't choose a WIP
+    model, the order is computed as strict. The other settings have defaults you can
+    leave until you need them. The two choices that matter most:
+
+    - **Work-in-progress (WIP) model**
+      - **Strict:** every initiative counts toward the org-wide WIP cap, whichever
+        teams it touches. Use it when you have a single portfolio-wide release policy,
+        such as "no more than N things in flight". This can intentionally leave
+        unrelated teams idle.
+      - **Drum-gated:** only initiatives that touch a selected drum (bottleneck) team
+        count against the cap. Work that doesn't touch the drum can start freely. Use
+        it when one shared bottleneck should control releases but independent work
+        should keep going.
+      - **Off:** no org-wide cap. Use it for a capacity-only comparison, or when teams
+        manage their own releases.
+    - **Estimate model**
+      - **Effort:** total work, divided across lanes.
+      - **Wall-clock:** the elapsed duration of one work-stream.
+
+    ![The assumptions modal](docs/images/getting-started/09-assumptions.png)
+
+11. **Save the initiatives.** The preview is not saved until you click
+    **Save initiatives**. Click **Discard** to throw it away.
+
+12. **Read the reports.** The **plan score** (0 to 100) combines delivery on time,
+    team capacity, dependency problems and how completely the plan is specified.
+    Use the tabs under it to explore: **Plan commitments**, **Dependencies**,
+    **Timeline**, **Next work**, **Review execution** and more.
+
+    ![Plan score and report tabs, with the Save initiatives banner](docs/images/getting-started/10-plan-score-and-reports.png)
 
 ## How to read the Plan
 
