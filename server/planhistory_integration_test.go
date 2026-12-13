@@ -176,9 +176,7 @@ var _ = Describe("living plan history", Label("database"), func() {
 				if err != nil {
 					return err
 				}
-				ok, err := database.SavePlanProposalIfUnchanged(current, teams(5), initiatives(9, 1), at)
-				Expect(ok).To(BeTrue())
-				return err
+				return database.SavePlanProposalIfUnchanged(current, teams(5), initiatives(9, 1), at)
 			}),
 		)
 

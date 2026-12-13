@@ -225,25 +225,43 @@ func (d *DB) ApplySourceVersion(ctx context.Context, p *PlanRow, source PlanSour
 	if err != nil || tag.RowsAffected() != 1 {
 		return false, err
 	}
-	tag, err = tx.Exec(ctx, `UPDATE plans SET teams=$2,initiatives=$3,updated_at=$4,updated_by=$11,revision=revision+1 WHERE id=$1
+	// The capture is applied only to the plan as this request read it: the
+	// inputs it was previewed against and the revision, which also moves on a
+	// change the inputs do not show, such as a rename (specs/042-plan-sharing.md:296).
+	var revision int64
+	err = tx.QueryRow(ctx, `UPDATE plans SET teams=$2,initiatives=$3,updated_at=$4,updated_by=$11,revision=revision+1 WHERE id=$1
 	 AND teams IS NOT DISTINCT FROM $5::jsonb AND initiatives IS NOT DISTINCT FROM $6::jsonb
 	 AND scheduling IS NOT DISTINCT FROM $7::jsonb AND sites IS NOT DISTINCT FROM $8::jsonb
-	 AND horizon_weeks=$9 AND capacity_loss=$10`, p.ID, jsonbArg(teams), jsonbArg(inits), application.AppliedAt, jsonbArg(p.Teams), jsonbArg(p.Initiatives), jsonbArg(p.Scheduling), jsonbArg(p.Sites), p.HorizonWeeks, p.CapacityLoss, sheetChangeAuthor(application))
-	if err != nil || tag.RowsAffected() != 1 {
+	 AND horizon_weeks=$9 AND capacity_loss=$10 AND revision=$12 RETURNING revision`, p.ID, jsonbArg(teams), jsonbArg(inits), application.AppliedAt, jsonbArg(p.Teams), jsonbArg(p.Initiatives), jsonbArg(p.Scheduling), jsonbArg(p.Sites), p.HorizonWeeks, p.CapacityLoss, sheetChangeAuthor(application), p.Revision).Scan(&revision)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
 		return false, err
 	}
 	if _, err = tx.Exec(ctx, `INSERT INTO plan_sheet_applications(id,source_id,version_id,applied_at,data) VALUES($1,$2,$3,$4,$5)`, application.ID, source.ID, application.VersionID, application.AppliedAt, ab); err != nil {
 		return false, err
 	}
-	return true, tx.Commit(ctx)
+	if err = tx.Commit(ctx); err != nil {
+		return false, err
+	}
+	// The row the request holds is brought up to date, so the answer carries
+	// the revision the plan is now at.
+	p.Revision, p.Against, p.UpdatedAt, p.UpdatedBy = revision, revision, application.AppliedAt, sheetChangeAuthor(application)
+	return true, nil
 }
 
 // sheetChangeAuthor is who a linked sheet's applied change is recorded
 // against on the plan: the person who applied it, or nobody when Conway
-// applied it on its own schedule (specs/042-plan-sharing.md:384).
+// applied it on its own schedule (specs/042-plan-sharing.md:689). A person
+// who checks or links a source set to apply on its own made that change.
 func sheetChangeAuthor(a SourceApplication) string {
-	if a.Automatic {
+	if a.Actor == SheetSystemActor {
 		return ""
 	}
 	return a.Actor
 }
+
+// SheetSystemActor is the actor recorded for Conway's own scheduled check of
+// a linked sheet.
+const SheetSystemActor = "system:linked-sheets"

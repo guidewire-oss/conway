@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -351,10 +350,6 @@ func (s *server) uploadPlanTeams(w http.ResponseWriter, r *http.Request, p *db.P
 		http.Error(w, "could not store the roster: "+err.Error(), 400)
 		return
 	}
-	if err := s.db.Writer(p).Teams(b, time.Now().Unix()); err != nil {
-		s.planWriteFailed(w, r, p, err)
-		return
-	}
 	// Spec 003: the roster carries its sites' timezones when it can (the
 	// optional Timezone column) — seed the plan's site table from it, keeping
 	// any timezone an admin already configured for a site that persists.
@@ -371,11 +366,16 @@ func (s *server) uploadPlanTeams(w http.ResponseWriter, r *http.Request, p *db.P
 			}
 		}
 	}
-	if sb, err := json.Marshal(sites); err == nil {
-		if err := s.db.Writer(p).Sites(sb, time.Now().Unix()); err != nil {
-			s.planWriteFailed(w, r, p, err)
-			return
-		}
+	sb, err := json.Marshal(sites)
+	if err != nil {
+		http.Error(w, "could not store the roster's sites: "+err.Error(), 400)
+		return
+	}
+	// Teams and sites are one change, so a refused upload stores neither
+	// (specs/042-plan-sharing.md:296).
+	if err := s.db.Writer(p).TeamsAndSites(b, sb, time.Now().Unix()); err != nil {
+		s.planWriteFailed(w, r, p, err)
+		return
 	}
 	writeJSON(w, map[string]any{"teams": len(teams)})
 	s.metrics.Inc("teams_uploads")
@@ -414,7 +414,7 @@ func (s *server) listPlanSites(w http.ResponseWriter, p *db.PlanRow, store bool)
 	}
 	// Sites worked out from the teams are not a person's change to the plan:
 	// storing them must not make an open page's next save look stale.
-	if bytes.Equal(blob, p.Sites) {
+	if sameJSON(blob, p.Sites) {
 		writeJSON(w, map[string]any{"sites": sites})
 		return
 	}

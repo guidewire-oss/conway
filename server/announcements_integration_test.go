@@ -100,8 +100,15 @@ var _ = Describe("announcement persistence", Label("database"), func() {
 		Expect(rec.Code).To(Equal(200), rec.Body.String())
 		var body struct{ Features []featureAnnouncement }
 		Expect(json.Unmarshal(rec.Body.Bytes(), &body)).To(Succeed())
-		Expect(body.Features).To(HaveLen(1))
-		return body.Features[0]
+		// An account with no role is also told what a shared plan's reader meets;
+		// these specs follow the one entry every account has.
+		for _, f := range body.Features {
+			if f.ID == "guide-navigation-v1" {
+				return f
+			}
+		}
+		Fail("the guide announcement is missing")
+		return featureAnnouncement{}
 	}
 	It("persists independent states across server recreation without exposing another account", func() {
 		Expect(load(accountA).Announced).To(BeFalse())

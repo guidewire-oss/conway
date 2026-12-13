@@ -653,13 +653,17 @@ refused person gets to the newer state, and what History attributes.
 **Decision:** We will:
 - treat as a save only a request that changes the plan's own inputs: its name
   and period, teams, initiatives, sites and scheduling policy, a roster
-  attached, a workbook uploaded and a remedy applied. Comments, versions,
+  attached, a workbook uploaded, a remedy applied and a linked sheet's
+  capture applied (against the state its preview compared it with). Comments, versions,
   agreements and sharing overwrite nobody's work and are never refused for
   being made against an older state;
 - apply every such save only while the plan is still at the revision the
   request loaded, so two saves that arrive together cannot both be stored;
 - accept a save that names no state, guarded only by that rule, so a caller
-  written before revisions existed keeps working;
+  written before revisions existed keeps working. This is an exception to
+  FR-016 and to the save contract in §8: such a caller can still overwrite a
+  change made after it read the plan and before it sent the save. Conway's
+  own page always names a state;
 - not hand the newer revision to a refused save. The person reads the plan
   again to get it, which is also how they see what changed; saving again
   without reloading is refused again;
@@ -674,15 +678,18 @@ refused person gets to the newer state, and what History attributes.
   a linked sheet or adding a comment would be refused though it changes
   nothing another person did.
 - Require every save to name a state — rejected for now because it would break
-  existing callers with no gain: the load-to-store guard already prevents a
-  silent overwrite inside one request.
+  existing callers. This is a trade-off, not a free choice: naming a state
+  protects a caller that read the plan earlier, and the load-to-store guard
+  only prevents a silent overwrite inside one request.
 - Return the newer revision with the refusal — rejected because a second click
   on Save would then store the change over work the person has not seen.
 
 **Consequences:** A refused editor reloads and makes the change again; nothing
 is merged. A plan last changed before this decision shows no name in History
 until its next change. A linked sheet's applied change is named after the
-person who applied it, or after nobody when Conway applied it on its schedule.
+person who applied, checked or linked it, or after nobody when Conway applied
+it on its own schedule. A caller that names no state is not protected against
+a change made after it read the plan.
 
 ---
 

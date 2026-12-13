@@ -37,7 +37,7 @@ type PlanRow struct {
 	LinkRole string `json:"-"` // general access: none, view or comment
 	// Revision changes with every stored change to the plan's inputs, and
 	// UpdatedBy is who made the last one (specs/042-plan-sharing.md:384).
-	Revision  int64  `json:"revision"`
+	Revision  int64  `json:"revision,omitempty"`
 	UpdatedBy string `json:"updatedBy,omitempty"`
 	// Editor is the person a request acts for; a write through Writer records
 	// them as UpdatedBy. Against is the revision that write must still find;
@@ -196,6 +196,12 @@ func (w PlanWriter) RosterTeams(rosterID string, teams []byte, updated int64) er
 
 func (w PlanWriter) Initiatives(inits []byte, updated int64) error {
 	return w.d.setPlan(w.p.ID, w.p, updated, `initiatives=$2`, jsonbArg(inits))
+}
+
+// TeamsAndSites stores an uploaded roster and the sites it carries as one
+// change: a refused upload leaves neither behind.
+func (w PlanWriter) TeamsAndSites(teams, sites []byte, updated int64) error {
+	return w.d.setPlan(w.p.ID, w.p, updated, `teams=$2, sites=$3`, jsonbArg(teams), sites)
 }
 
 // Sites persists the plan's site table (spec 003) — read whole into the

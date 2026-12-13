@@ -199,7 +199,42 @@ var _ = Describe("saving over a newer change", Label("database"), func() {
 		Entry(nil, "POST", "schedule", false), Entry(nil, "POST", "simulate", false), Entry(nil, "POST", "baseline", false),
 		Entry(nil, "POST", "versions", false), Entry(nil, "POST", "comments", false), Entry(nil, "PUT", "access/link", false),
 		Entry(nil, "POST", "sources", false), Entry(nil, "POST", "scenario", false),
+		Entry(nil, "POST", "sources/s1/apply", true), Entry(nil, "POST", "sources/s1/check", false),
+		Entry(nil, "PATCH", "sources/s1", false), Entry(nil, "GET", "sources/s1/versions", false),
 	)
+
+	// An editor with no manager role is the one most likely to have a save refused.
+	It("announces refused saves and comments to people without the manager role, once each", func() {
+		ids := func(c auth.Claims) []string {
+			out := []string{}
+			for _, f := range srv.announcementCatalog(c) {
+				out = append(out, f.ID)
+			}
+			return out
+		}
+		Expect(ids(auth.Claims{Sub: "shared-editor"})).To(ContainElements("plan-save-conflict-v1", "plan-comments-v1"))
+		for _, who := range []auth.Claims{{Sub: "a-manager", Roles: []string{"manager"}}, {Sub: "an-admin", Roles: []string{"admin"}}} {
+			seen := ids(who)
+			Expect(seen).To(ContainElements("plan-save-conflict-v1", "plan-comments-v1"), who.Sub)
+			Expect(seen).To(HaveLen(len(uniqueStrings(seen))), "no entry is listed twice")
+		}
+		Expect(ids(auth.Claims{Sub: "a-player", GameID: "g1"})).To(BeEmpty(), "a game sign-in is told nothing")
+	})
+
+	It("gives a plan in a list no state to save against", func() {
+		raw, err := json.Marshal(db.PlanRow{ID: "p", Name: "Listed"})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(raw)).NotTo(ContainSubstring("revision"), "a list row is read without its revision, and 0 would look like one")
+	})
+
+	It("says only what is known when who changed the plan could not be read", func() {
+		rec := httptest.NewRecorder()
+		planChanged(rec, nil, first.Sub)
+		Expect(rec.Code).To(Equal(409))
+		Expect(strings.TrimSpace(rec.Body.String())).To(Equal("Not saved: this plan changed after you opened it, and who changed it could not be read. Reload the plan and make your change again; your entry is still on screen."))
+		Expect(rec.Header().Get(planChangedAtHeader)).To(Equal("unknown"), "the page still offers Reload, and no time is invented")
+		Expect(rec.Header().Get(planChangedByHeader)).To(BeEmpty())
+	})
 
 	// AC 6.2
 	It("says who last changed the plan, on the plan and in its history", func() {
@@ -250,14 +285,42 @@ var _ = Describe("saving over a newer change", Label("database"), func() {
 	It("keeps the row in step when a proposed change is applied, and never over a newer one", func() {
 		a, b := stored(), stored()
 		a.Editor, b.Editor = first.Sub, second.Sub
-		ok, err := database.SavePlanProposalIfUnchanged(a, a.Teams, a.Initiatives, 60)
-		Expect(err).NotTo(HaveOccurred())
-		Expect(ok).To(BeTrue())
+		Expect(database.SavePlanProposalIfUnchanged(a, a.Teams, a.Initiatives, 60)).To(Succeed())
 		row := stored()
 		Expect(a.Revision).To(Equal(row.Revision), "the answer must carry the revision the plan is now at")
 		Expect(row.Revision).To(Equal(b.Revision + 1))
 		Expect(row.UpdatedBy).To(Equal(first.Sub))
 		Expect(database.Writer(b).Meta("From b", 26, 0.1, 61)).To(MatchError(db.ErrPlanChanged))
+	})
+
+	// A teams workbook carries its sites. Both are stored in one change, so a
+	// refused upload leaves neither behind.
+	It("stores an uploaded roster's teams and sites together, or neither", func() {
+		before, held := stored(), stored()
+		held.Editor = second.Sub
+		Expect(database.Writer(&db.PlanRow{ID: plan.ID, Editor: first.Sub}).Meta("Renamed meanwhile", before.HorizonWeeks, before.CapacityLoss, 80)).To(Succeed())
+		Expect(database.Writer(held).TeamsAndSites([]byte(`[{"name":"Replaced"}]`), []byte(`[{"name":"Elsewhere"}]`), 81)).To(MatchError(db.ErrPlanChanged))
+		after := stored()
+		Expect(after.Teams).To(MatchJSON(before.Teams))
+		Expect(string(after.Sites)).To(Equal(string(before.Sites)))
+
+		current := stored()
+		current.Editor = second.Sub
+		Expect(database.Writer(current).TeamsAndSites([]byte(`[{"name":"Replaced"}]`), []byte(`[{"name":"Elsewhere"}]`), 82)).To(Succeed())
+		after = stored()
+		Expect(after.Teams).To(MatchJSON(`[{"name":"Replaced"}]`))
+		Expect(after.Sites).To(MatchJSON(`[{"name":"Elsewhere"}]`))
+		Expect(after.Revision).To(Equal(current.Revision), "one change, one step")
+		Expect(after.Revision).To(Equal(before.Revision + 2))
+	})
+
+	// The inputs can match while the plan has moved on: a rename changes none of them.
+	It("refuses a proposed change against a plan renamed since it was read", func() {
+		held := stored()
+		held.Editor = second.Sub
+		Expect(database.Writer(&db.PlanRow{ID: plan.ID, Editor: first.Sub}).Meta("Renamed meanwhile", held.HorizonWeeks, held.CapacityLoss, 70)).To(Succeed())
+		Expect(database.SavePlanProposalIfUnchanged(held, held.Teams, held.Initiatives, 71)).To(MatchError(db.ErrPlanChanged))
+		Expect(stored().UpdatedBy).To(Equal(first.Sub))
 	})
 
 	It("names nobody when the change that got in the way cannot be read", func() {
@@ -274,3 +337,11 @@ var _ = Describe("saving over a newer change", Label("database"), func() {
 		Expect(fmt.Sprint(stored().UpdatedBy)).To(Equal(first.Sub))
 	})
 })
+
+func uniqueStrings(in []string) map[string]bool {
+	out := map[string]bool{}
+	for _, v := range in {
+		out[v] = true
+	}
+	return out
+}

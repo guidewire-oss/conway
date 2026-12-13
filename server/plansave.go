@@ -1,9 +1,12 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
+	"regexp"
 	"strconv"
 	"time"
 
@@ -38,7 +41,21 @@ func planInputRoute(method, sub string) bool {
 	case "roster", "schedule/remedies/apply":
 		return method == http.MethodPost
 	}
-	return false
+	// Applying a linked sheet's capture replaces teams or initiatives.
+	return method == http.MethodPost && linkedSheetApply.MatchString(sub)
+}
+
+var linkedSheetApply = regexp.MustCompile(`^sources/[^/]+/apply$`)
+
+// sameJSON says whether two JSON documents hold the same value. The database
+// returns jsonb re-spaced and with its keys reordered, so the bytes of a
+// stored document never match the bytes Go would write for it.
+func sameJSON(a, b []byte) bool {
+	var x, y any
+	if json.Unmarshal(a, &x) != nil || json.Unmarshal(b, &y) != nil {
+		return false
+	}
+	return reflect.DeepEqual(x, y)
 }
 
 // planSaveIsCurrent checks the revision a change names against the plan's. It
@@ -79,7 +96,7 @@ func (s *server) planWriteFailed(w http.ResponseWriter, r *http.Request, p *db.P
 		// Who changed it could not be read: say so without naming the person
 		// this request happened to load, who may not be the one.
 		s.logger().Error().Str("path", r.URL.Path).Err(readErr).Msg("request failed")
-		planChanged(w, &db.PlanRow{UpdatedAt: time.Now().Unix()}, editor)
+		planChanged(w, nil, editor)
 	case latest == nil:
 		http.Error(w, planNotFound, http.StatusNotFound)
 	default:
@@ -88,11 +105,19 @@ func (s *server) planWriteFailed(w http.ResponseWriter, r *http.Request, p *db.P
 }
 
 // planChanged refuses a save made against an older state of p, which is the
-// plan as it now stands (specs/042-plan-sharing.md:296).
+// plan as it now stands (specs/042-plan-sharing.md:296). A nil p means the
+// plan could not be read again: the refusal then says only what is known.
 func planChanged(w http.ResponseWriter, p *db.PlanRow, reader string) {
 	// The newer revision is not handed over: the reader gets it by reading the
 	// plan again, which is also how they see what changed.
 	w.Header().Del(planRevisionHeader)
+	if p == nil {
+		// The page tells this refusal from other conflicts by the header, so
+		// it is still sent; no time is invented for it.
+		w.Header().Set(planChangedAtHeader, "unknown")
+		http.Error(w, "Not saved: this plan changed after you opened it, and who changed it could not be read. Reload the plan and make your change again; your entry is still on screen.", http.StatusConflict)
+		return
+	}
 	w.Header().Set(planChangedByHeader, p.UpdatedBy)
 	w.Header().Set(planChangedAtHeader, strconv.FormatInt(p.UpdatedAt, 10))
 	http.Error(w, planChangedMessage(p.UpdatedBy, p.UpdatedAt, reader), http.StatusConflict)

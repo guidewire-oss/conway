@@ -60,6 +60,13 @@ try {
   await owner.locator('#plan-loss').fill('30');
   await owner.locator('#plan-save').click();
   await said(owner, /Changes saved/);
+  // The owner's page reads the plan again after its save. That read must be
+  // over before the editor saves, or the owner could pick up the editor's
+  // later state and not be refused at the end of this journey.
+  await owner.waitForLoadState('networkidle');
+
+  // An entry the editor has made in the schedule settings and not saved.
+  await editor.locator('#plan-strict-deps').check();
 
   // The editor's save was made against the older state: it is refused, with
   // who changed the plan and when, and what to do (AC 6.1).
@@ -98,6 +105,7 @@ try {
   await setup(editor);
   assert.equal(await editor.locator('#plan-loss').inputValue(), '30', "the owner's change is shown after the reload");
   assert.equal(await editor.locator('#plan-horizon').inputValue(), '26');
+  assert.equal(await editor.locator('#plan-strict-deps').isChecked(), true, 'an unsaved schedule setting is carried across the reload');
 
   // Made again against the newer state, the change is saved, and so is the next one.
   await editor.locator('#plan-horizon').fill('30');

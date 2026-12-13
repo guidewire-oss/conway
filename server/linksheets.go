@@ -101,7 +101,9 @@ func (s *server) handlePlanSources(w http.ResponseWriter, r *http.Request, p *db
 			return
 		}
 		candidate := sheets.Parse(source.Kind, v.Rows, in)
-		writeJSON(w, map[string]any{"version": v, "planFingerprint": in.Fingerprint(), "preview": candidate, "applyable": candidate.Valid()})
+		// The preview says which state of the plan it compared the capture
+		// with; applying it names that state (specs/042-plan-sharing.md:296).
+		writeJSON(w, map[string]any{"version": v, "planFingerprint": in.Fingerprint(), "planRevision": p.Revision, "preview": candidate, "applyable": candidate.Valid()})
 		return
 	}
 	if len(parts) > 3 {
@@ -307,7 +309,7 @@ func (s *server) checkLinkedSheet(ctx context.Context, p *db.PlanRow, source db.
 	if source.Status == "disconnected" {
 		return result, errors.New("this source is disconnected")
 	}
-	if actor == "system:linked-sheets" && (source.Status != "active" || source.NextCheckAt > now) {
+	if actor == db.SheetSystemActor && (source.Status != "active" || source.NextCheckAt > now) {
 		result.Source = source
 		return result, nil
 	}
@@ -423,9 +425,17 @@ func (s *server) applyLinkedSheet(w http.ResponseWriter, r *http.Request, p *db.
 		s.sheetFailure(w, err)
 		return
 	}
+	// The plan is read again under the source's lease. If it moved on while
+	// this request waited, the apply is refused like any other save made
+	// against an older state (specs/042-plan-sharing.md:296).
+	loaded := p
 	p, err = s.db.GetPlan(p.ID)
 	if err != nil || p == nil {
 		s.sheetFailure(w, err)
+		return
+	}
+	if p.Revision != loaded.Revision {
+		planChanged(w, p, c.Sub)
 		return
 	}
 	updated, fingerprint, status, msg := s.applySheetVersion(r.Context(), p, *fresh, *v, body.ExpectedFingerprint, body.AllowRemovals, false, c.Sub, token)
@@ -433,6 +443,8 @@ func (s *server) applyLinkedSheet(w http.ResponseWriter, r *http.Request, p *db.
 		http.Error(w, msg, status)
 		return
 	}
+	// The answer carries the state the plan is now at.
+	loaded.Revision = p.Revision
 	writeJSON(w, map[string]any{"source": updated, "versionId": v.ID, "planFingerprint": fingerprint})
 }
 
@@ -515,7 +527,7 @@ func (s *server) pollLinkedSheets(ctx context.Context) {
 		if err != nil || p == nil {
 			continue
 		}
-		if _, err := s.checkLinkedSheet(ctx, p, source, "system:linked-sheets"); err != nil {
+		if _, err := s.checkLinkedSheet(ctx, p, source, db.SheetSystemActor); err != nil {
 			s.logger().Warn().Err(err).Msg("linked source check deferred")
 		}
 	}

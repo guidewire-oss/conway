@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { REVISION_HEADER, saveOptions, revisionFrom, planChanged, reloadButtonHTML } from '../app/js/plansave.js';
+import { REVISION_HEADER, saveOptions, revisionFrom, planChanged, reloadButtonHTML, savesInputs, writeQueue, adoptRevision } from '../app/js/plansave.js';
 import { pointLabel } from '../app/js/planhistory.js';
 
 const plan = { id: 'p1', revision: 7 };
@@ -22,13 +22,13 @@ test('only a save to the open plan names a state', () => {
   assert.equal(saveOptions(plan, '/api/plan', { method: 'POST' }).headers, undefined, 'creating a plan');
   assert.equal(saveOptions({ id: 'p1' }, '/api/plan/p1', opts), opts, 'a plan opened before revisions existed');
   assert.equal(saveOptions(null, '/api/plan/p1', opts), opts);
-  for (const [method, sub] of [['POST', '/baseline'], ['POST', '/versions'], ['POST', '/comments'], ['PUT', '/access/link'], ['POST', '/sources'],
+  for (const [method, sub] of [['POST', '/baseline'], ['POST', '/versions'], ['POST', '/comments'], ['PUT', '/access/link'], ['POST', '/sources'], ['POST', '/sources/s1/check'], ['PATCH', '/sources/s1'], ['POST', '/sources/s1/apply/more'],
     ['POST', '/schedule'], ['POST', '/simulate'], ['POST', '/initiatives/preview'], ['POST', '/schedule/remedies/preview'], ['DELETE', ''], ['GET', '/sites']]) {
     const o = { method };
     assert.equal(saveOptions(plan, '/api/plan/p1' + sub, o), o, `${method} ${sub || '(the plan)'} overwrites nobody's work`);
   }
   for (const [method, sub] of [['PATCH', ''], ['POST', '/teams'], ['PATCH', '/teams'], ['POST', '/roster'], ['POST', '/initiatives'], ['PATCH', '/initiatives'],
-    ['PATCH', '/scheduling'], ['PATCH', '/sites'], ['POST', '/schedule/remedies/apply']]) {
+    ['PATCH', '/scheduling'], ['PATCH', '/sites'], ['POST', '/schedule/remedies/apply'], ['POST', '/sources/s1/apply']]) {
     assert.equal(saveOptions(plan, '/api/plan/p1' + sub, { method }).headers[REVISION_HEADER], '7', `${method} ${sub || '(the plan)'} changes the plan's inputs`);
   }
   const read = {};
@@ -59,4 +59,59 @@ test('the reload button is offered only after such a refusal', () => {
 test('history says who last changed the working plan', () => {
   assert.match(pointLabel({ kind: 'working', at: 1796779000, changedBy: 'dana' }), /^Working plan \(now\) · last saved .* by dana$/);
   assert.doesNotMatch(pointLabel({ kind: 'working', at: 1796779000 }), / by /, 'nothing is said when no person changed it');
+});
+
+test('saves of one plan are sent one after another, so the second names the state the first left', async () => {
+  const queue = writeQueue();
+  const open = { id: 'p1', revision: 7 };
+  const sent = [];
+  const save = (label, delay) => queue(async () => {
+    sent.push(`${label} against ${saveOptions(open, '/api/plan/p1', { method: 'PATCH' }).headers[REVISION_HEADER]}`);
+    await new Promise((done) => setTimeout(done, delay));
+    open.revision += 1; // the answer arrives
+    return label;
+  });
+  const [first, second] = await Promise.all([save('first', 20), save('second', 0)]);
+  assert.deepEqual([first, second], ['first', 'second'], 'each caller gets its own answer');
+  assert.deepEqual(sent, ['first against 7', 'second against 8'], "a person's own back-to-back edits never conflict with each other");
+});
+
+test('a save that fails does not hold up the next one', async () => {
+  const queue = writeQueue();
+  const failed = queue(async () => { throw new Error('network'); });
+  const next = queue(async () => 'sent');
+  await assert.rejects(failed, /network/);
+  assert.equal(await next, 'sent');
+});
+
+test('which requests are saves of the open plan', () => {
+  assert.ok(savesInputs(plan, '/api/plan/p1/initiatives', { method: 'PATCH' }));
+  assert.ok(!savesInputs(plan, '/api/plan/p1/comments', { method: 'POST' }));
+  assert.ok(!savesInputs(plan, '/api/plan/p2/initiatives', { method: 'PATCH' }));
+  assert.ok(!savesInputs(null, '/api/plan/p1/initiatives', { method: 'PATCH' }));
+});
+
+test('an answer only ever moves a plan forward', () => {
+  const sentFor = { id: 'p1', revision: 7 };
+  // The plan was read again while the save was in flight, and came back newer.
+  const reloaded = { id: 'p1', revision: 9 };
+  adoptRevision([sentFor, reloaded], 'p1', 8);
+  assert.equal(sentFor.revision, 8, 'the view the save was made from learns its state');
+  assert.equal(reloaded.revision, 9, 'a late answer never takes a reloaded plan back to an older state');
+  // Read again before the save landed: the answer is the newer state.
+  const early = { id: 'p1', revision: 7 };
+  adoptRevision([sentFor, early, early, null], 'p1', 8);
+  assert.equal(early.revision, 8);
+  const other = { id: 'p2', revision: 3 };
+  adoptRevision([other], 'p1', 8);
+  assert.equal(other.revision, 3, 'another plan is left alone');
+  adoptRevision([early], 'p1', null);
+  assert.equal(early.revision, 8, 'an answer without a state changes nothing');
+});
+
+test('applying a linked sheet names the state its preview was made against', async () => {
+  const { applyHeaders } = await import('../app/js/linksheets.js');
+  assert.deepEqual(applyHeaders({ planRevision: 9 }), { [REVISION_HEADER]: '9' });
+  assert.deepEqual(applyHeaders({}), {}, 'a preview from an older server names no state');
+  assert.deepEqual(applyHeaders(null), {});
 });
