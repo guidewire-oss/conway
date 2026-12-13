@@ -212,8 +212,7 @@ var _ = Describe("saving over a newer change", Label("database"), func() {
 			}
 			return out
 		}
-		Expect(ids(auth.Claims{Sub: "shared-editor"})).To(ContainElements("plan-save-conflict-v1", "plan-comments-v1"))
-		for _, who := range []auth.Claims{{Sub: "a-manager", Roles: []string{"manager"}}, {Sub: "an-admin", Roles: []string{"admin"}}} {
+		for _, who := range []auth.Claims{{Sub: "shared-editor"}, {Sub: "a-manager", Roles: []string{"manager"}}, {Sub: "an-admin", Roles: []string{"admin"}}} {
 			seen := ids(who)
 			Expect(seen).To(ContainElements("plan-save-conflict-v1", "plan-comments-v1"), who.Sub)
 			Expect(seen).To(HaveLen(len(uniqueStrings(seen))), "no entry is listed twice")
@@ -222,9 +221,26 @@ var _ = Describe("saving over a newer change", Label("database"), func() {
 	})
 
 	It("gives a plan in a list no state to save against", func() {
-		raw, err := json.Marshal(db.PlanRow{ID: "p", Name: "Listed"})
-		Expect(err).NotTo(HaveOccurred())
-		Expect(string(raw)).NotTo(ContainSubstring("revision"), "a list row is read without its revision, and 0 would look like one")
+		Expect(stored().Revision).To(BeNumerically(">", 0), "the plan itself has a revision")
+		listed := func(rows []db.PlanRow, err error) db.PlanRow {
+			ExpectWithOffset(1, err).NotTo(HaveOccurred())
+			for _, row := range rows {
+				if row.ID == plan.ID {
+					return row
+				}
+			}
+			Fail("the plan is not in the list", 1)
+			return db.PlanRow{}
+		}
+		for where, row := range map[string]db.PlanRow{
+			"the owner's list": listed(database.ListPlans(owner.Sub, false)),
+			"the shared list":  listed(database.ListSharedPlans(first.Sub)),
+		} {
+			Expect(row.Revision).To(BeZero(), where)
+			raw, err := json.Marshal(row)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(string(raw)).NotTo(ContainSubstring(`"revision"`), where+": a list row is read without its revision, and 0 would look like one")
+		}
 	})
 
 	It("says only what is known when who changed the plan could not be read", func() {

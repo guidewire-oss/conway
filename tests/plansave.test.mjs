@@ -84,6 +84,23 @@ test('a save that fails does not hold up the next one', async () => {
   assert.equal(await next, 'sent');
 });
 
+test('a save that never answers stops holding up the next one after a set time', async () => {
+  const queue = writeQueue(20);
+  let stalled = false;
+  queue(() => { stalled = true; return new Promise(() => {}); });
+  const started = Date.now();
+  assert.equal(await queue(async () => 'sent'), 'sent', 'the next save is sent although the first never settled');
+  assert.ok(stalled, 'the first save was sent');
+  assert.ok(Date.now() - started >= 15, 'and it was given its time before the next one went');
+});
+
+test('a save that answers in time leaves no timer behind', async () => {
+  const queue = writeQueue(60000);
+  assert.equal(await queue(async () => 'first'), 'first');
+  assert.equal(await queue(async () => 'second'), 'second');
+  // A pending 60 s timer would keep this test file from finishing.
+});
+
 test('which requests are saves of the open plan', () => {
   assert.ok(savesInputs(plan, '/api/plan/p1/initiatives', { method: 'PATCH' }));
   assert.ok(!savesInputs(plan, '/api/plan/p1/comments', { method: 'POST' }));

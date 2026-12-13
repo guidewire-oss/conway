@@ -28,12 +28,19 @@ export function savesInputs(plan, path, opts = {}) {
 // writeQueue sends the saves of one page one after another. Each save names
 // the state the one before it left, so a person's own back-to-back edits are
 // never refused as if someone else had made them. A save that fails does not
-// hold up the next.
-export function writeQueue() {
+// hold up the next, and neither does one that never answers: after holdMs the
+// next save is sent anyway. If the stalled one lands later, that next save is
+// refused as the person's own change in another window, and nothing is lost.
+export const SAVE_HOLD_MS = 30000;
+export function writeQueue(holdMs = SAVE_HOLD_MS) {
   let last = Promise.resolve();
   return (task) => {
     const run = last.then(task, task);
-    last = run.then(() => {}, () => {});
+    last = new Promise((release) => {
+      const timer = setTimeout(release, holdMs);
+      const done = () => { clearTimeout(timer); release(); };
+      run.then(done, done);
+    });
     return run;
   };
 }

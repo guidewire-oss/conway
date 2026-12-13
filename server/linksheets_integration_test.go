@@ -291,7 +291,12 @@ var _ = Describe("linked Sheets plan integration", Label("database"), func() {
 		created := create("teams", "auto_apply")
 		Expect(reload().UpdatedBy).To(Equal(claims.Sub), "linking an automatic source applies its first capture for the person who linked it")
 		provider.set(roster("4"), nil)
-		decodeCheck(request("POST", path(created.Source.ID, "/check"), nil, claims))
+		// The plan is handed to someone else first, so the name asserted below
+		// can only come from this check.
+		Expect(database.Writer(&db.PlanRow{ID: plan.ID, Editor: "someone-else"}).Meta(plan.Name, plan.HorizonWeeks, plan.CapacityLoss, now.Unix())).To(Succeed())
+		Expect(reload().UpdatedBy).To(Equal("someone-else"))
+		checked := decodeCheck(request("POST", path(created.Source.ID, "/check"), nil, claims))
+		Expect(checked.Applied).To(BeTrue(), "the changed capture was applied by this check")
 		Expect(reload().UpdatedBy).To(Equal(claims.Sub))
 	})
 
