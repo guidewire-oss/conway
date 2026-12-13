@@ -20,7 +20,7 @@ function checklistHTML(item) {
   return `<details class="ready-checklist border-top mt-3"><summary class="py-2">Confirm full kit</summary>
     <p class="hint">These operational confirmations do not change the plan's readiness percentage or bypass its release gate.</p>
     ${item.confirmation ? `<p class="hint">Last recorded ${esc(when(item.confirmation.createdAt))} by ${esc(item.confirmation.createdBy)} for week ${Number(item.confirmation.asOfWeek)}. ${item.confirmationCurrent ? 'Matches this planning context.' : 'Earlier context: review and reconfirm for this plan and week.'}</p>` : '<p class="hint">No operational confirmation recorded for this team and initiative.</p>'}
-    <form data-ready-confirmation class="d-flex flex-column gap-3">
+    <form data-ready-confirmation data-owner-only class="d-flex flex-column gap-3">
       ${(item.checklist || []).map(check => `<fieldset class="border rounded p-3 d-flex flex-column gap-3"><legend class="float-none w-auto px-2 fs-6">${esc(check.label)}</legend>
         <label class="ready-check form-check mb-0"><input class="form-check-input" type="checkbox" name="${esc(check.key)}_checked" ${check.checked ? 'checked' : ''}> Confirmed for this week</label>
         <label class="form-label d-grid gap-1 mb-0">Responsible owner <input class="form-control" name="${esc(check.key)}_owner" value="${esc(check.owner || '')}" maxlength="200"></label>
@@ -45,7 +45,7 @@ export function readyItemHTML(item, context) {
     ${item.lastDecision ? `<p class="hint">Last decision: ${esc(decisionLabels[item.lastDecision.decision] || item.lastDecision.decision)} · ${esc(item.lastDecision.owner)} · ${esc(when(item.lastDecision.createdAt))}${item.lastDecision.decision === 'release' ? item.releaseCurrent ? ' · Permission recorded; start unconfirmed.' : ' · Historical permission; recheck the current context.' : ''}</p>` : ''}
     <div class="row-actions d-flex flex-wrap gap-2"><button class="btn btn-secondary text-wrap" type="button" data-ready-inspect>Inspect in timeline</button><button class="btn btn-secondary text-wrap" type="button" data-ready-review>Review execution</button></div>
     ${!['in_progress','complete'].includes(item.state) ? checklistHTML(item) : ''}
-    ${choices.length ? `<details class="ready-decision border-top mt-3"><summary class="py-2">${item.canRelease ? 'Record release or defer' : item.state === 'deferred' ? 'Reconsider this deferral' : 'Record a deferral'}</summary>
+    ${choices.length ? `<details class="ready-decision border-top mt-3" data-owner-only><summary class="py-2">${item.canRelease ? 'Record release or defer' : item.state === 'deferred' ? 'Reconsider this deferral' : 'Record a deferral'}</summary>
       <form data-ready-decision class="d-flex flex-column gap-3">
         <label class="form-label d-grid gap-1 mb-0">Decision <select class="form-select" name="decision" required>${choices.map(value=>`<option value="${value}">${decisionLabels[value]}</option>`).join('')}</select></label>
         <label class="form-label d-grid gap-1 mb-0">Accountable owner <input class="form-control" name="owner" maxlength="200" required></label>
@@ -82,6 +82,7 @@ export function mountReadyQueue(host, {plan, request, onContext, onInspect, onRe
   const initialWeek = Number.isInteger(requestedWeek) && requestedWeek >= 0 && requestedWeek < horizon ? requestedWeek : 0;
   host.innerHTML = `<section class="ready-queue">
     <div class="ready-heading d-flex flex-wrap justify-content-between align-items-start gap-3"><div><h3 class="fs-5 text-body">Next work</h3><p>Finish active work, prepare what is waiting, and release only what the current plan can support.</p></div><button class="btn btn-link usage-link text-wrap" data-anchor="next-work" type="button">Next work guide</button></div>
+    <p class="alert alert-secondary py-2" data-reader-note>You are reading a shared plan. You can read the queue, its reasons and its history. Only its owner or an administrator can confirm full kit or record a release or deferral.</p>
     <div class="ready-controls row g-3 align-items-end mb-3"><label class="form-label d-grid gap-1 mb-0 col-12 col-md">Team <select class="form-select" id="ready-team">${unavailableTeam && teams.length ? '<option value="" disabled selected>Choose a team from this plan</option>' : ''}${teams.length ? teams.map(team=>`<option>${esc(team)}</option>`).join('') : '<option value="">No teams in this plan</option>'}</select></label>
       <label class="form-label d-grid gap-1 mb-0 col-12 col-md">As-of planning week <input class="form-control" type="number" id="ready-week" min="0" max="${horizon-1}" step="1" value="${initialWeek}" required></label>
       <div class="col-12 col-md-auto d-grid"><button class="btn btn-secondary text-wrap" type="button" id="ready-refresh">Refresh queue</button></div>

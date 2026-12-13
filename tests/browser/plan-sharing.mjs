@@ -133,7 +133,7 @@ try {
   await guest.locator('#plan-dash').waitFor();
   assert.match(await guest.locator('#plan-save-status').textContent(), /Shared plan · nothing you try here is saved/);
   // No control that changes the plan is offered (AC 3.1).
-  for (const gone of ['#plan-share', '#plan-save-version', '#plan-linked-sheets', '#plan-scenario', '#view-execution', '#view-forecast', '#view-ready', '#view-assistant']) {
+  for (const gone of ['#plan-share', '#plan-save-version', '#plan-scenario']) {
     assert.equal(await guest.locator(gone).count(), 0, `${gone} is not offered to a viewer`);
   }
   assert.equal(await guest.locator('.plan-setup').isVisible(), false, 'plan setup is not offered to a viewer');
@@ -156,6 +156,37 @@ try {
   await guest.locator('#view-history').click();
   await guest.locator('[data-history-versions]').waitFor();
   assert.equal(await guest.locator('[data-version-open]').count(), 0);
+  // The weekly review, the queue, forecasts, the assistant and linked sheets
+  // are read by every role; what only the owner can do is not shown, and each
+  // says so (AC 3.3a).
+  const reads = async (button, landmark, says, hidden) => {
+    await guest.locator(button).click();
+    await guest.locator(landmark).first().waitFor();
+    const readerNote = guest.locator('#plan-dash [data-reader-note]').first();
+    await readerNote.waitFor();
+    assert.match(await readerNote.textContent(), says, button);
+    assert.match(await readerNote.textContent(), /Only its owner or an administrator can /, button);
+    for (const control of hidden) assert.equal(await guest.locator(control).filter({ visible: true }).count(), 0, `${control} is not shown to a viewer in ${button}`);
+  };
+  await reads('#view-ready', '.ready-heading', /confirm full kit or record a release or deferral/, ['[data-ready-write]']);
+  await reads('#view-execution', '.execution-review', /import evidence for this plan or record an action/, ['#execution-import', '.weekly-new-action', '[data-weekly-preview]', '#weekly-completion']);
+  await reads('#view-forecast', '[data-forecast-form]', /record a prediction or compare one with outcomes/, ['[data-prediction-save]']);
+  await guest.locator('[data-forecast-run]').click();
+  await guest.waitForResponse((r) => r.url().endsWith('/forecast') && r.request().method() === 'POST' && r.status() === 200);
+  await reads('#view-assistant', '[data-assistant-form]', /ask in their own words, because that question is sent to an outside provider/, []);
+  await guest.locator('[data-assistant-ask]:not([disabled])').waitFor();
+  assert.equal(await guest.locator('#assistant-task option[value="question"]').count(), 0, 'a free-text question is not offered to a reader');
+  await guest.locator('[data-assistant-ask]').click();
+  await guest.waitForResponse((r) => r.url().endsWith('/assistant') && r.request().method() === 'POST' && r.status() === 200);
+  await guest.locator('#plan-linked-sheets').click();
+  const sheets = guest.locator('#linked-sheets-overlay');
+  await sheets.locator('[data-reader-note]').waitFor();
+  assert.match(await sheets.locator('[data-reader-note]').textContent(), /link, check, apply or change a linked sheet/);
+  assert.equal(await sheets.locator('[data-link]').filter({ visible: true }).count(), 0, 'linking a sheet is not offered to a viewer');
+  await sheets.locator('[data-close]').click();
+  await sheets.waitFor({ state: 'hidden' });
+  await guest.locator('#view-history').click();
+  await guest.locator('[data-history-versions]').waitFor();
   // A direct request is refused with the role and who can change it (AC 3.5).
   const refused = await guest.evaluate(async (id) => {
     const r = await fetch(`/api/plan/${id}`, { method: 'PATCH', headers: { Authorization: 'Bearer ' + localStorage.getItem('conway_token'), 'Content-Type': 'application/json' }, body: '{"name":"Renamed"}' });

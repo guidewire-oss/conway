@@ -141,6 +141,16 @@ var _ = Describe("reading a shared plan's reviews, queue, sheets, forecasts and 
 		Expect(seen).To(HaveKeyWithValue("externalAvailable", false))
 	})
 
+	It("announces the change to a person with no manager role and to a manager", func() {
+		for _, who := range []auth.Claims{viewer, owner} {
+			ids := []string{}
+			for _, f := range srv.announcementCatalog(who) {
+				ids = append(ids, f.ID)
+			}
+			Expect(ids).To(ContainElement("plan-shared-reading-v1"), who.Sub)
+		}
+	})
+
 	// Snapshots are not shared with a plan (spec 042 non-goals): evidence a
 	// reader cannot open themselves stays closed, and the answer says why.
 	It("refuses evidence the reader cannot open themselves, with the reason", func() {
