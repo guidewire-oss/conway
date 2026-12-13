@@ -94,6 +94,17 @@ test('a save that never answers stops holding up the next one after a set time',
   assert.ok(Date.now() - started >= 15, 'and it was given its time before the next one went');
 });
 
+test('the time a save is given starts when it is sent, so saves behind a stalled one still go one at a time', async () => {
+  const queue = writeQueue(30);
+  const log = [];
+  const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+  queue(() => new Promise(() => {})); // never answers
+  const second = queue(async () => { log.push('second sent'); await pause(20); log.push('second answered'); });
+  const third = queue(async () => { log.push('third sent'); });
+  await Promise.all([second, third]);
+  assert.deepEqual(log, ['second sent', 'second answered', 'third sent'], 'the third waits for the second, not for a timer set when it was queued');
+});
+
 test('a save that answers in time leaves no timer behind', async () => {
   const queue = writeQueue(60000);
   assert.equal(await queue(async () => 'first'), 'first');

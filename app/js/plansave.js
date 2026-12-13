@@ -35,12 +35,19 @@ export const SAVE_HOLD_MS = 30000;
 export function writeQueue(holdMs = SAVE_HOLD_MS) {
   let last = Promise.resolve();
   return (task) => {
-    const run = last.then(task, task);
-    last = new Promise((release) => {
+    let release;
+    const held = new Promise((done) => { release = done; });
+    // The time a save is given starts when it is sent, not when it is queued,
+    // so saves waiting behind a stalled one still go one at a time.
+    const send = () => {
       const timer = setTimeout(release, holdMs);
       const done = () => { clearTimeout(timer); release(); };
-      run.then(done, done);
-    });
+      const sent = Promise.resolve().then(task);
+      sent.then(done, done);
+      return sent;
+    };
+    const run = last.then(send);
+    last = held;
     return run;
   };
 }
