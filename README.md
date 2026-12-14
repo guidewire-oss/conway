@@ -206,17 +206,18 @@ the code evolves. Start with
 The fifth public release. Since v0.3.3 a plan can be shared. Its owner or an
 administrator adds named people as view, comment or edit, and can open it to
 everyone who can sign in, with the link, as view or comment. People with the
-comment role or above can comment on the plan and on its initiatives, and
-every role reads its weekly review, ready queue, forecasts, planning assistant
-and linked sheets. The assistant answers a reader's guided questions within
-Conway; a question in your own words goes to an outside provider and stays
-with the owner and administrators. In Conway's own pages, a save made over someone else's
-newer change to the plan's inputs is refused with who changed it and when; a
-program that saves without naming the state it read is not protected. A plan's
-state can be saved as a named version and compared with any other point in its
-history. For an initiative marked in flight, load and the plan score now count only
-the work that is left, so the score of such a plan is not comparable with one
-from before this release. A plan with no work in flight computes as before. The build moves to Go 1.27.5 with current `golang.org/x/net` and
+comment role or above can comment on the plan and on its initiatives, and every
+role reads its weekly review, ready queue, forecasts, planning assistant and
+linked sheets. The assistant answers a reader's guided questions within Conway;
+a question in your own words goes to an outside provider and stays with the
+owner and administrators. In Conway's own pages, a save made over someone
+else's newer change to the plan's inputs is refused with who changed it and
+when; a program that saves without naming the state it read is not protected. A
+plan's state can be saved as a named version and compared with any other point
+in its history. For an initiative marked in flight, load and the plan score now
+count only the work that is left, so the score of such a plan is not comparable
+with one from before this release. A plan with no work in flight computes as
+before. The build moves to Go 1.27.5 with current `golang.org/x/net` and
 `go-jose`.
 Expect: the planning engine and its views to work end to end on imported orgs;
 the Jira mining to want a well-kept board (it degrades honestly and tells you
