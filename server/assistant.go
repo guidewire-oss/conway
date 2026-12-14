@@ -231,7 +231,12 @@ func (s *server) handleAssistant(w http.ResponseWriter, r *http.Request, p *db.P
 		for _, i := range inputs.Initiatives {
 			initiatives = append(initiatives, i.Name)
 		}
-		writeJSON(w, map[string]any{"planId": p.ID, "planName": p.Name, "fingerprint": inputs.Fingerprint(), "teams": teams, "initiatives": initiatives, "externalAvailable": s.assistantModel != nil && !shared, "externalDisclosure": "OpenAI receives your question and this plan’s initiative/team names to select a supported question. Schedule results, snapshots and review records stay within Conway. Guided questions use no external model."})
+		disclosure := "OpenAI receives your question and this plan’s initiative/team names to select a supported question. Schedule results, snapshots and review records stay within Conway. Guided questions use no external model."
+		if shared {
+			// A reader's question never leaves Conway, so it is not described as if it did.
+			disclosure = "Guided questions are answered within Conway and use no external model. A question in your own words would be sent to an outside provider, and only the plan's owner or an administrator can send one."
+		}
+		writeJSON(w, map[string]any{"planId": p.ID, "planName": p.Name, "fingerprint": inputs.Fingerprint(), "teams": teams, "initiatives": initiatives, "externalAvailable": s.assistantModel != nil && !shared, "externalDisclosure": disclosure})
 		return
 	}
 	if r.Method != http.MethodPost {

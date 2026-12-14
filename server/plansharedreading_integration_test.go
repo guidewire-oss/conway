@@ -83,6 +83,8 @@ var _ = Describe("reading a shared plan's reviews, queue, sheets, forecasts and 
 		Entry("the linked sheets", "GET", "/sources", ""),
 		Entry("the recorded forecasts", "GET", "/predictions", ""),
 		Entry("a forecast computed from the saved plan", "POST", "/forecast", `{"lowerFactor":0.8,"upperFactor":1.3,"disruption":0.1}`),
+		// A preview is a calculation that stores nothing (FR-008).
+		Entry("a preview of a weekly review", "POST", "/reviews/preview", `{"reviewDate":"2027-01-08","timezone":"UTC"}`),
 		Entry("what the assistant can answer", "GET", "/assistant", ""),
 		Entry("the assistant's account of the schedule", "POST", "/assistant", `{"task":"schedule","initiative":"Checkout redesign"}`),
 	)
@@ -96,8 +98,7 @@ var _ = Describe("reading a shared plan's reviews, queue, sheets, forecasts and 
 					ContainSubstring("You have the "+role+" role")), "the refusal says who can and what the reader's role is")
 			}
 		},
-		Entry("record a review", "record or preview a weekly review", "POST", "/reviews"),
-		Entry("preview a review", "record or preview a weekly review", "POST", "/reviews/preview"),
+		Entry("complete a review", "complete a weekly review", "POST", "/reviews"),
 		Entry("record a review decision", "record or change a review decision", "POST", "/decisions"),
 		Entry("confirm queue work", "confirm or decide the next work", "POST", "/ready-queue/confirmations"),
 		Entry("decide queue work", "confirm or decide the next work", "POST", "/ready-queue/decisions"),
@@ -139,6 +140,56 @@ var _ = Describe("reading a shared plan's reviews, queue, sheets, forecasts and 
 		Expect(rec.Code).To(Equal(200), rec.Body.String())
 		Expect(json.Unmarshal(rec.Body.Bytes(), &seen)).To(Succeed())
 		Expect(seen).To(HaveKeyWithValue("externalAvailable", false))
+		Expect(seen["externalDisclosure"]).To(And(ContainSubstring("Guided questions are answered within Conway"),
+			ContainSubstring("only the plan's owner or an administrator can send one")), "a reader is not told their question goes to a provider")
+		Expect(seen["externalDisclosure"]).NotTo(ContainSubstring("receives your question"))
+		Expect(call("GET", "/assistant", "", owner).Code).To(BeElementOf(200, 403), "the owner's answer is unchanged by this")
+	})
+
+	// A recorded forecast keeps the access of the capture it was made from
+	// (specs/028-portfolio-forecasts.md:196): one a reader cannot open is not
+	// listed for them either.
+	It("lists for a reader only the recorded forecasts whose capture they can open", func() {
+		private := db.SnapshotRow{ID: newID(), Owner: owner.Sub, Name: "Owner's private capture", Source: "jira", CreatedAt: 1}
+		public := db.SnapshotRow{ID: newID(), Owner: owner.Sub, Name: "Shared capture", Source: "jira", Public: true, CreatedAt: 1}
+		for _, snap := range []db.SnapshotRow{private, public} {
+			Expect(database.CreateSnapshot(snap)).To(Succeed())
+			DeferCleanup(func() { _ = database.DeleteSnapshot(snap.ID) })
+		}
+		Expect(database.SetSnapshotPublic(public.ID, true)).To(Succeed())
+		row, err := database.GetPlan(plan.ID)
+		Expect(err).NotTo(HaveOccurred())
+		for i, v := range []db.PredictionRow{
+			{ID: newID(), Name: "From the private capture", SnapshotID: private.ID},
+			{ID: newID(), Name: "From the shared capture", SnapshotID: public.ID},
+		} {
+			v.IssuedAt, v.RequestHash, v.Data = int64(10+i), newID(), []byte(`{}`)
+			saved, err := database.SavePrediction(context.Background(), row, v)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(saved).To(BeTrue())
+		}
+		names := func(who auth.Claims) []string {
+			rec := call("GET", "/predictions", "", who)
+			ExpectWithOffset(1, rec.Code).To(Equal(200), rec.Body.String())
+			var listed struct {
+				Predictions []db.PredictionRow `json:"predictions"`
+			}
+			ExpectWithOffset(1, json.Unmarshal(rec.Body.Bytes(), &listed)).To(Succeed())
+			out := []string{}
+			for _, p := range listed.Predictions {
+				out = append(out, p.Name)
+			}
+			return out
+		}
+		for role, person := range shared() {
+			Expect(names(person)).To(ConsistOf("From the shared capture"), role)
+		}
+		all, err := database.Predictions(context.Background(), plan.ID, 0)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(all).To(HaveLen(2), "both are stored")
+		kept, err := srv.openablePredictions(all, admin)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(kept).To(HaveLen(2), "an administrator can open either capture")
 	})
 
 	It("announces the change to a person with no manager role and to a manager", func() {

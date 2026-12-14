@@ -81,7 +81,7 @@ func effectiveRole(named, link string) string {
 // planViewPosts are the POST routes that calculate and save nothing: a viewer
 // may try things out (spec 042 AC 3.6).
 var planViewPosts = regexp.MustCompile(`^(schedule|schedule/remedies|schedule/remedies/preview|simulate|score/movement|` +
-	`initiatives/impact|initiatives/preview|baseline/[^/]+/compare|baseline/[^/]+/compare-to/[^/]+|forecast|assistant)$`)
+	`initiatives/impact|initiatives/preview|baseline/[^/]+/compare|baseline/[^/]+/compare-to/[^/]+|forecast|assistant|reviews/preview)$`)
 
 // planViewGets are the reads open to every role, the weekly review, ready
 // queue, linked sheets, evidence, forecasts and assistant among them
@@ -153,7 +153,7 @@ func ownerOnlyWhat(method, sub string) string {
 	case strings.HasPrefix(sub, "baseline"):
 		return "save, change or delete an agreement"
 	case method != http.MethodGet && method != http.MethodHead && strings.HasPrefix(sub, "reviews"):
-		return "record or preview a weekly review"
+		return "complete a weekly review"
 	case method != http.MethodGet && method != http.MethodHead && strings.HasPrefix(sub, "decisions"):
 		return "record or change a review decision"
 	case method != http.MethodGet && method != http.MethodHead && strings.HasPrefix(sub, "ready-queue"):

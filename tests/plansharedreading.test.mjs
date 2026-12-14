@@ -26,8 +26,8 @@ test('a queue item marks confirming and deciding as the owner\'s, and keeps its 
 for (const [name, controls, says] of [
   ['readyqueueui', [], /confirm full kit or record a release or deferral/],
   ['executionui', ['id="execution-import" data-owner-only', 'class="weekly-new-action border-top my-3" data-owner-only', 'data-edit-only data-initiative='], /import evidence for this plan or record an action/],
-  ['weeklyreview', ['<form data-action-transition data-owner-only', 'weekly-controls row g-3 align-items-end mb-3" data-owner-only', '<form id="weekly-completion" data-owner-only'], /prepare or complete a review, or change an action's status/],
-  ['prediction-history', ['<details data-prediction-save data-owner-only', '<form data-prediction-assess-form data-owner-only>'], null],
+  ['weeklyreview', ['<form data-action-transition data-owner-only', '<form id="weekly-completion" data-owner-only'], /prepare a preview of a review; nothing you prepare is saved\. Only its owner or an administrator can complete a review, or change an action's status/],
+  ['prediction-history', ['<details data-prediction-save data-owner-only', '<form data-prediction-assess-form data-owner-only>', '<div data-forecast-registrations data-owner-only>'], null],
   ['portfolio-forecast', [], /record a prediction or compare one with outcomes/],
   ['planning-assistant', [], /ask in their own words, because that question is sent to an outside provider/],
   ['linksheets', ['data-owner-only data-check', 'data-owner-only data-pause', 'data-owner-only data-disconnect', '<form data-settings data-owner-only', '<details data-owner-only ${sources.every', 'data-owner-only data-apply'], /link, check, apply or change a linked sheet/],
@@ -43,6 +43,16 @@ for (const [name, controls, says] of [
     }
   });
 }
+
+test('a reader can prepare a review preview, which saves nothing', () => {
+  const text = source('weeklyreview');
+  assert.doesNotMatch(text, /weekly-controls[^>]*data-owner-only/, 'the preview controls are shown to every role (FR-008)');
+});
+
+test('who registered for a forecast is not requested for a reader', () => {
+  const text = source('prediction-history');
+  assert.match(text, /if\(!document\.body\.classList\.contains\('plan-not-owner'\)\)registrations=mountForecastRegistrations\(/, 'the route is the owner\'s, so a reader\'s page does not call it');
+});
 
 test('every role is offered every view of a plan', () => {
   const text = source('planui');

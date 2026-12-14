@@ -169,19 +169,20 @@ try {
     for (const control of hidden) assert.equal(await guest.locator(control).filter({ visible: true }).count(), 0, `${control} is not shown to a viewer in ${button}`);
   };
   await reads('#view-ready', '.ready-heading', /confirm full kit or record a release or deferral/, ['[data-ready-write]']);
-  await reads('#view-execution', '.execution-review', /import evidence for this plan or record an action/, ['#execution-import', '.weekly-new-action', '[data-weekly-preview]', '#weekly-completion']);
+  await reads('#view-execution', '.execution-review', /import evidence for this plan or record an action/, ['#execution-import', '.weekly-new-action', '#weekly-completion']);
+  assert.equal(await guest.locator('[data-weekly-preview]').filter({ visible: true }).count(), 1, 'a viewer can prepare a review preview, which saves nothing');
   await reads('#view-forecast', '[data-forecast-form]', /record a prediction or compare one with outcomes/, ['[data-prediction-save]']);
-  await guest.locator('[data-forecast-run]').click();
-  await guest.waitForResponse((r) => r.url().endsWith('/forecast') && r.request().method() === 'POST' && r.status() === 200);
+  // Each answer is awaited from before the click, so a fast one is not missed.
+  const answered = (path) => guest.waitForResponse((r) => r.url().endsWith(path) && r.request().method() === 'POST' && r.status() === 200);
+  await Promise.all([answered('/forecast'), guest.locator('[data-forecast-run]').click()]);
   await reads('#view-assistant', '[data-assistant-form]', /ask in their own words, because that question is sent to an outside provider/, []);
   await guest.locator('[data-assistant-ask]:not([disabled])').waitFor();
   assert.equal(await guest.locator('#assistant-task option[value="question"]').count(), 0, 'a free-text question is not offered to a reader');
-  await guest.locator('[data-assistant-ask]').click();
-  await guest.waitForResponse((r) => r.url().endsWith('/assistant') && r.request().method() === 'POST' && r.status() === 200);
+  await Promise.all([answered('/assistant'), guest.locator('[data-assistant-ask]').click()]);
   await guest.locator('#plan-linked-sheets').click();
   const sheets = guest.locator('#linked-sheets-overlay');
   await sheets.locator('[data-reader-note]').waitFor();
-  assert.match(await sheets.locator('[data-reader-note]').textContent(), /link, check, apply or change a linked sheet/);
+  assert.match(await sheets.locator('[data-reader-note]').textContent(), /Only its owner or an administrator can link, check, apply or change a linked sheet/);
   assert.equal(await sheets.locator('[data-link]').filter({ visible: true }).count(), 0, 'linking a sheet is not offered to a viewer');
   await sheets.locator('[data-close]').click();
   await sheets.waitFor({ state: 'hidden' });

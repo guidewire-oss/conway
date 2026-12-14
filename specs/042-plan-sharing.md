@@ -704,11 +704,12 @@ does for a reader.
 - decide these reads by the person's role on the plan alone, as every other
   plan route is decided. A reader needs no manager access;
 - keep every change with the owner and administrators, who still need manager
-  access: recording or previewing a review, recording a decision or moving it
+  access: completing a review, recording a decision or moving it
   on, confirming or deciding queue work, linking, checking, applying or
   changing a linked sheet, and recording or assessing a forecast;
-- let every role compute a forecast and ask the assistant's guided questions,
-  since both read the saved plan and store nothing;
+- let every role compute a forecast, prepare a preview of a weekly review
+  and ask the assistant's guided questions, since each reads the saved plan
+  and stores nothing (FR-008);
 - keep a free-text assistant question with the owner and administrators. It
   is sent to an outside provider at the deployment's cost;
 - leave evidence snapshots on their own access rule (sharing them is a
@@ -730,8 +731,9 @@ does for a reader.
 
 **Consequences:** A reader without a snapshot of their own sees the completed
 reviews, actions, queue, sheet captures and forecasts, and no live comparison
-with evidence. A recorded forecast tied to a private snapshot is listed and
-cannot be opened by a reader. If a deployment wants readers to ask free-text
+with evidence. A recorded forecast keeps the access of the capture it was
+made from: one tied to a snapshot the reader cannot open is neither listed
+for them nor opened. If a deployment wants readers to ask free-text
 questions, that is a later decision.
 
 ---

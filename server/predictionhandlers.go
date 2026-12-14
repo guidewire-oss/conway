@@ -87,6 +87,30 @@ func (s *server) readPrediction(w http.ResponseWriter, r *http.Request, p *db.Pl
 	return row, &pred
 }
 
+// openablePredictions keeps the recorded forecasts whose original capture
+// the reader can open. A forecast keeps its capture's access, so one made
+// from a capture private to someone else is not listed for a reader either
+// (specs/042-plan-sharing.md:694).
+func (s *server) openablePredictions(rows []db.PredictionRow, c auth.Claims) ([]db.PredictionRow, error) {
+	open := map[string]bool{}
+	kept := []db.PredictionRow{}
+	for _, row := range rows {
+		can, seen := open[row.SnapshotID]
+		if !seen {
+			snap, err := s.db.GetSnapshot(row.SnapshotID)
+			if err != nil {
+				return nil, err
+			}
+			can = canReadExecutionSnapshot(snap, c)
+			open[row.SnapshotID] = can
+		}
+		if can {
+			kept = append(kept, row)
+		}
+	}
+	return kept, nil
+}
+
 // specs/028-portfolio-forecasts.md:196: explicit recording and read-only outcomes
 // share the existing plan and evidence access boundaries.
 func (s *server) handlePredictions(w http.ResponseWriter, r *http.Request, p *db.PlanRow, c auth.Claims, sub string) {
@@ -117,6 +141,12 @@ func (s *server) handlePredictions(w http.ResponseWriter, r *http.Request, p *db
 			if len(rows) > 50 {
 				rows = rows[:50]
 				next = rows[49].Order
+			}
+			if sharedReader(p, c) {
+				if rows, err = s.openablePredictions(rows, c); err != nil {
+					s.predictionError(w, err)
+					return
+				}
 			}
 			writeJSON(w, map[string]any{"predictions": rows, "next": next})
 		case http.MethodPost:
