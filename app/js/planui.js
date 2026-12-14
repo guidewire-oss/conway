@@ -4,6 +4,7 @@ import { openSaveVersion } from './planversions.js';
 import { openComments, commentsButtonHTML, openCommentCounts, initiativeCommentsHTML, readSequence } from './plancomments.js';
 import { openShare, canEditPlan, ownsPlan, splitPlans, sharedPlansHTML, sharedNoteHTML } from './planshare.js';
 import { mountPlanningAssistant } from './planning-assistant.js';
+import { saveOptions, revisionFrom, planChanged, reloadButtonHTML, savesInputs, writeQueue, adoptRevision } from './plansave.js';
 // Plan pillar UI: a manager uploads a teams roster + an initiatives matrix, and
 // sees the directed cross-pod dependency network with per-pod utilization (ρ)
 // and the constraint pods. Levers/what-if come in a later phase.
@@ -212,31 +213,58 @@ export function initPlanUI() {
 
 const fmtDate = (ts) => ts ? new Date(ts * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '—';
 
-function planNotice(message, error = false) {
-  if (current) current.saveNotice = {message, error};
+// planNotice says what happened to the last save. reload offers the Reload
+// button: the save was refused because the plan changed (spec 042 AC 6.1).
+function planNotice(message, error = false, reload = false) {
+  if (current) current.saveNotice = {message, error, reload};
   const el = document.getElementById('plan-save-status');
   if (el) { el.textContent = message; el.classList.toggle('plan-warn', error); el.setAttribute('role', error ? 'alert' : 'status'); }
+  const button = document.getElementById('plan-reload');
+  if (button) button.hidden = !reload;
 }
+
+// reloadChangedPlan reads the plan again after a refused save. What was
+// entered in the schedule settings and not yet saved is carried across.
+async function reloadChangedPlan() {
+  if (!current) return;
+  const id = current.id;
+  current.saveNotice = null;
+  await openPlan(id, null, { keepEntries: true });
+  if (current?.id === id) planNotice('Plan reloaded. Make your change again to save it.');
+}
+// Saves of the plan's inputs go out one at a time (specs/042-plan-sharing.md:296).
+const inputSaves = writeQueue();
 async function req(path, opts = {}) {
   const method = opts.method || 'GET';
   // Saving or deleting a version does not change the plan, so it must not
   // report "Changes saved."; the version dialog and History say what happened.
   // Sharing changes who can open the plan, not the plan: its dialog reports it.
   // A comment does not change the plan either (spec 042 AC 4.5).
-  const write = method !== 'GET' && !/\/(schedule(?:\/remedies)?|simulate|compare(?:-to\/[^/]+)?|preview|impact|assistant|forecast|versions(?:\/\d+)?|access(?:\/.+)?|comments(?:\/\d+)?)$/.test(path);
-  const planId = current?.id;
+  const write = method !== 'GET' && !/\/(schedule(?:\/remedies)?|score\/movement|simulate|compare(?:-to\/[^/]+)?|preview|impact|assistant|forecast|versions(?:\/\d+)?|access(?:\/.+)?|comments(?:\/\d+)?)$/.test(path);
+  // The view this request was made from. The plan may be read again before
+  // the answer arrives; the save still names the state this view was at.
+  const plan = current, planId = current?.id;
   if (write) planNotice('Saving…');
-  try {
-    const response = await authFetch(path, opts);
-    if (write && current?.id === planId) {
-      const why = response.ok ? '' : (await response.clone().text()).slice(0, 240);
-      if (current?.id === planId) planNotice(response.ok ? 'Changes saved.' : `Could not save: ${why || response.status}`, !response.ok);
+  const send = async () => {
+    try {
+      // A change to the open plan names the state it was made against, and the
+      // answer carries the state the next one is made against.
+      const response = await authFetch(path, write ? saveOptions(plan, path, opts) : opts);
+      // Only a save that was stored moves the page on. A refusal leaves it at the
+      // state it has on screen, so the save cannot go through until a reload.
+      if (write && response.ok) adoptRevision([plan, current], planId, revisionFrom(response));
+      if (write && current?.id === planId) {
+        const why = response.ok ? '' : (await response.clone().text()).slice(0, 240);
+        // Reload is offered only to the view the refused save was made from.
+        if (current?.id === planId) planNotice(response.ok ? 'Changes saved.' : `Could not save: ${why || response.status}`, !response.ok, planChanged(response) && current === plan);
+      }
+      return response;
+    } catch {
+      if (write && current?.id === planId) planNotice('Could not save: the server could not be reached. Your pending input is still here.', true);
+      return null;
     }
-    return response;
-  } catch {
-    if (write && current?.id === planId) planNotice('Could not save: the server could not be reached. Your pending input is still here.', true);
-    return null;
-  }
+  };
+  return write && savesInputs(plan, path, opts) ? inputSaves(send) : send();
 }
 function rememberPlanRoute(replace = false) {
   if (!current) return;
@@ -453,7 +481,7 @@ async function createPlan() {
   openPlan((await r.json()).id);
 }
 
-async function openPlan(id, route = null) {
+async function openPlan(id, route = null, { keepEntries = false } = {}) {
   requestedPlanID = id;
   const ticket = ++planLoadTicket;
   const prior = current?.id === id ? current : null;
@@ -486,7 +514,16 @@ async function openPlan(id, route = null) {
   current.tlInitiativeFilter = route?.initiative ?? prior?.tlInitiativeFilter ?? '';
   current.tlTeamFilter = route?.team ?? prior?.tlTeamFilter ?? '';
   current.selectedInitiative = route?.selected ?? prior?.selectedInitiative ?? '';
-  current.saveNotice = prior?.saveNotice;
+  // The notice is kept across a reload, but not the offer to reload: the plan
+  // has just been read again.
+  current.saveNotice = prior?.saveNotice?.reload ? null : prior?.saveNotice;
+  // After a refused save the entries not yet saved are still wanted: the
+  // person is about to make the change again.
+  if (keepEntries && prior) {
+    current.assumptionDraft = prior.assumptionDraft;
+    current.calDraft = prior.calDraft;
+    current.strictDeps = prior.strictDeps;
+  }
   // A reload of the same plan after a save keeps the score from before it,
   // so the head can say how the save moved the score (spec 039 FR-014).
   current.savedScore = prior?.savedScore;
@@ -533,6 +570,7 @@ function renderPlan() {
       <button class="btn btn-secondary" type="button" id="plan-share" ${p.isDraft ? 'disabled' : ''} title="Choose who can open this plan and what they can do">Share</button>` : ''}
       ${p.isDraft ? '' : commentsButtonHTML(p.commentsOpen, p.commentsFailed)}
       <span id="plan-save-status" role="status" aria-live="polite" class="hint ${p.saveNotice?.error ? 'plan-warn' : ''}">${esc(p.saveNotice?.message || savedText)}</span>
+      ${reloadButtonHTML(!!p.saveNotice?.reload)}
     </div>
     ${sharedNoteHTML(p)}
     ${pendingDestinationHTML()}
@@ -615,8 +653,13 @@ function renderPlan() {
   document.getElementById('plan-scenario')?.addEventListener('click', createScenario);
   document.getElementById('plan-linked-sheets')?.addEventListener('click', showLinkedSheets);
   document.getElementById('plan-share')?.addEventListener('click', openShareDialog);
+  document.getElementById('plan-reload')?.addEventListener('click', reloadChangedPlan);
   document.getElementById('plan-comments')?.addEventListener('click', () => openCommentsDialog());
-  root.querySelectorAll('#plan-horizon,#plan-loss').forEach(el=>el.addEventListener('input',()=>planNotice('Unsaved settings — choose Save settings to apply.')));
+  root.querySelectorAll('#plan-horizon,#plan-loss').forEach(el=>el.addEventListener('input',()=>{
+    // After a refused save the message and Reload plan stay: saving these
+    // settings again without reloading would be refused again.
+    if (!current?.saveNotice?.reload) planNotice('Unsaved settings — choose Save settings to apply.');
+  }));
   // The missing-pod warning's fix (spec 009 AC 3.2): open setup at the roster.
   document.getElementById('unknown-fix')?.addEventListener('click', () => {
     const d = document.querySelector('.plan-setup');
@@ -803,7 +846,7 @@ async function showLinkedSheets() {
     const unsavedSettings = (horizon && Number(horizon.value) !== current.horizonWeeks)
       || (loss && Number(loss.value) !== Math.round((current.capacityLoss || 0) * 100));
     if (current.isDraft || pendingInitiativesFile || unsavedSettings) {
-      planNotice('Linked sheet applied on the server. Finish or discard your local draft, then reopen the plan to load it.');
+      planNotice('Linked sheet applied on the server, so the plan has changed. Note what is in your local draft, choose Reload plan, then make it again.', false, true);
       return;
     }
     await openPlan(planID);
@@ -2114,7 +2157,9 @@ async function renderOrder() {
     if (!current || current.id !== forPlan) return; // the reader moved on
     if (!r || !r.ok) {
       b.disabled = false;
-      planNotice('The priority pin did not save. Try again.', true);
+      // A refusal because the plan changed is already shown, with Reload plan;
+      // "try again" would be refused again.
+      if (!planChanged(r)) planNotice('The priority pin did not save. Try again.', true);
       return;
     }
     // The PATCH response is the full post-edit initiative list: use it as the

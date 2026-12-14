@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http/httptest"
 	"os"
 	"sync"
@@ -253,6 +254,68 @@ var _ = Describe("linked Sheets plan integration", Label("database"), func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(currentBaseline).To(Equal(baseline))
 	})
+	// specs/042-plan-sharing.md:296 — a capture applied to the plan is a save of
+	// its inputs, so it names the state it was made against like any other.
+	It("refuses an apply made against an older state of the plan, says who changed it, and answers a stored one with the new state", func() {
+		first := create("teams", "review")
+		send := func(revision string) *httptest.ResponseRecorder {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest("POST", path(first.Source.ID, "/apply"), bytes.NewReader(encode(map[string]any{"versionId": first.Version.ID, "expectedFingerprint": fingerprint()})))
+			req.Header.Set(planRevisionHeader, revision)
+			srv.handlePlanItem(rec, req, claims)
+			return rec
+		}
+		var preview struct{ PlanRevision int64 }
+		seen := request("GET", path(first.Source.ID, "/versions/"+first.Version.ID), nil, claims)
+		Expect(seen.Code).To(Equal(200), seen.Body.String())
+		Expect(json.Unmarshal(seen.Body.Bytes(), &preview)).To(Succeed())
+		opened := reload().Revision
+		Expect(preview.PlanRevision).To(Equal(opened), "the preview says which state of the plan it compared the capture with")
+		Expect(database.Writer(&db.PlanRow{ID: plan.ID, Editor: "someone-else"}).Meta("Renamed meanwhile", 26, 0, now.Unix())).To(Succeed())
+
+		stale := send(fmt.Sprint(opened))
+		Expect(stale.Code).To(Equal(409), stale.Body.String())
+		Expect(stale.Body.String()).To(ContainSubstring("Not saved: someone-else changed this plan"))
+		Expect(stale.Header().Get(planChangedAtHeader)).NotTo(BeEmpty())
+		Expect(reload().Teams).To(MatchJSON(plan.Teams), "a refused apply stores nothing")
+
+		applied := send(fmt.Sprint(reload().Revision))
+		Expect(applied.Code).To(Equal(200), applied.Body.String())
+		Expect(applied.Header().Get(planRevisionHeader)).To(Equal(fmt.Sprint(reload().Revision)), "the answer carries the state the next save is made against")
+		Expect(reload().UpdatedBy).To(Equal(claims.Sub))
+	})
+
+	// A capture a person applies is their change, also when the source is set to
+	// apply on its own; only Conway's scheduled check is nobody's.
+	It("records a person's check of an automatic source against that person", func() {
+		created := create("teams", "auto_apply")
+		Expect(reload().UpdatedBy).To(Equal(claims.Sub), "linking an automatic source applies its first capture for the person who linked it")
+		provider.set(roster("4"), nil)
+		// The plan is handed to someone else first, so the name asserted below
+		// can only come from this check.
+		Expect(database.Writer(&db.PlanRow{ID: plan.ID, Editor: "someone-else"}).Meta(plan.Name, plan.HorizonWeeks, plan.CapacityLoss, now.Unix())).To(Succeed())
+		Expect(reload().UpdatedBy).To(Equal("someone-else"))
+		checked := decodeCheck(request("POST", path(created.Source.ID, "/check"), nil, claims))
+		Expect(checked.Applied).To(BeTrue(), "the changed capture was applied by this check")
+		Expect(reload().UpdatedBy).To(Equal(claims.Sub))
+	})
+
+	It("never applies a capture over a plan that changed after the request read it", func() {
+		first := create("teams", "review")
+		held := reload()
+		Expect(database.Writer(&db.PlanRow{ID: plan.ID, Editor: "someone-else"}).Meta("Renamed meanwhile", 26, 0, now.Unix())).To(Succeed())
+		source, err := database.GetPlanSource(context.Background(), plan.ID, first.Source.ID)
+		Expect(err).NotTo(HaveOccurred())
+		token := newID()
+		leased, err := database.LeasePlanSource(context.Background(), source.ID, token, now.Unix())
+		Expect(err).NotTo(HaveOccurred())
+		Expect(leased).To(BeTrue())
+		saved, err := database.ApplySourceVersion(context.Background(), held, *source, held.Teams, held.Initiatives,
+			db.SourceApplication{ID: newID(), SourceID: source.ID, VersionID: first.Version.ID, Actor: claims.Sub, AppliedAt: now.Unix()}, token)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(saved).To(BeFalse(), "the name changed, so the plan is not at the state this apply read")
+	})
+
 	It("refuses stale explicit previews and automatic overwrites after local edits", func() {
 		first := create("teams", "auto_apply")
 		Expect(first.Applied).To(BeTrue())

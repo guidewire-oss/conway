@@ -218,13 +218,15 @@ var _ = Describe("planning database integration", Label("database"), func() {
 		var actual []planning.Initiative
 		Expect(json.Unmarshal(applied.Initiatives, &actual)).To(Succeed())
 		Expect(actual).To(Equal(proposal.Initiatives))
-		ok, err := database.SavePlanProposalIfUnchanged(plan, plan.Teams, plan.Initiatives, plan.UpdatedAt)
-		Expect(err).NotTo(HaveOccurred())
-		Expect(ok).To(BeFalse(), "stale pre-apply row must not overwrite the applied change")
+		Expect(database.SavePlanProposalIfUnchanged(plan, plan.Teams, plan.Initiatives, plan.UpdatedAt)).To(MatchError(db.ErrPlanChanged), "stale pre-apply row must not overwrite the applied change")
 		Expect(database.SavePlanInitiatives(plan.ID, []byte("[]"), applied.UpdatedAt)).To(Succeed())
-		ok, err = database.SavePlanProposalIfUnchanged(applied, applied.Teams, applied.Initiatives, applied.UpdatedAt)
+		// The row names the plan's current revision and still holds the inputs
+		// from before the edit, so only the comparison of inputs can refuse it.
+		current, err := database.GetPlan(plan.ID)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(ok).To(BeFalse(), "same-second edits must be caught by JSON equality")
+		Expect(current.Revision).To(BeNumerically(">", applied.Revision))
+		applied.Revision = current.Revision
+		Expect(database.SavePlanProposalIfUnchanged(applied, applied.Teams, applied.Initiatives, applied.UpdatedAt)).To(MatchError(db.ErrPlanChanged), "same-second edits must be caught by JSON equality")
 		rec = request("POST", "/api/plan/"+plan.ID+"/schedule/remedies/apply", body, claims)
 		Expect(rec.Code).To(Equal(409), rec.Body.String())
 	})

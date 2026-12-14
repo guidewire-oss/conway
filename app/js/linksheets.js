@@ -2,6 +2,10 @@ import { authFetch } from './auth.js';
 import { openModal, closeModal } from './modal.js';
 import { esc } from './order.js';
 import { icon } from './icons.js';
+import { REVISION_HEADER } from './plansave.js';
+
+// applyHeaders names the plan state a capture's preview was made against.
+export const applyHeaders = (preview) => (Number.isInteger(preview?.planRevision) && preview.planRevision > 0 ? { [REVISION_HEADER]: String(preview.planRevision) } : {});
 
 const date = value => value ? new Date(value * 1000).toLocaleString() : 'Not checked yet';
 const list = values => (values || []).map(value => `<li>${esc(value)}</li>`).join('');
@@ -170,7 +174,10 @@ export async function openLinkedSheets(planID, onApplied = async () => {}) {
     apply.addEventListener('click', () => action(apply, async () => {
       const ownTicket = ++ticket;
       status('Applying the reviewed capture…');
-      await request(`${sourcePath(source)}/apply`, { method: 'POST', body: JSON.stringify({ versionId: v.id, expectedFingerprint: result.planFingerprint, allowRemovals: !!overlay.querySelector('[data-removals]')?.checked }) });
+      // Applying is a save of the plan's inputs. It names the state of the plan
+      // this preview compared the capture with, which is what the person has
+      // reviewed (specs/042-plan-sharing.md:296).
+      await request(`${sourcePath(source)}/apply`, { method: 'POST', headers: applyHeaders(result), body: JSON.stringify({ versionId: v.id, expectedFingerprint: result.planFingerprint, allowRemovals: !!overlay.querySelector('[data-removals]')?.checked }) });
       if (!live() || ownTicket !== ticket) return;
       await onApplied(); await refreshAfterWrite(ownTicket, 'Captured inputs applied. Saved agreements and earlier captures are unchanged.');
     }));

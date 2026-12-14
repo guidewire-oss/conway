@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { readRoute, writeRoute, restoringRoute } from '../app/js/navigation.js';
+import { saveOptions, revisionFrom, planChanged, savesInputs, writeQueue, adoptRevision, REVISION_HEADER } from '../app/js/plansave.js';
 
 const source = readFileSync(new URL('../app/js/planui.js', import.meta.url), 'utf8');
 const main = readFileSync(new URL('../app/js/main.js', import.meta.url), 'utf8');
@@ -129,17 +130,49 @@ test('accepting an old ordering response cannot overwrite newer scheduling setti
 test('save feedback does not claim baselines unchanged and delayed errors stay on their originating plan', async () => {
   let textDone;
   const notices = [];
-  const scope = vm.createContext({ current: { id: 'one' }, planNotice: (...args) => notices.push(args),
-    authFetch: async () => ({ ok: true }),
+  const sent = [];
+  const scope = vm.createContext({ current: { id: 'one', revision: 4 }, planNotice: (...args) => notices.push(args),
+    saveOptions, revisionFrom, planChanged, savesInputs, adoptRevision, inputSaves: writeQueue(),
+    authFetch: async (path, opts) => { sent.push(opts); return { ok: true, status: 200, headers: { get: (k) => (k === REVISION_HEADER && opts?.headers?.[REVISION_HEADER] ? '5' : null) } }; },
   });
   vm.runInContext(extract('async function req(', 'function rememberPlanRoute('), scope);
   await scope.req('/api/plan/one/baselines', { method: 'POST' });
-  assert.deepEqual(notices.at(-1), ['Changes saved.', false]);
+  assert.deepEqual(notices.at(-1), ['Changes saved.', false, false]);
+  // The save named the state it was made against, and the next one is made
+  // against the state the answer carried (spec 042 AC 6.1).
+  assert.equal(sent.at(-1).headers, undefined, 'saving an agreement overwrites nobody\'s work, so it names no state');
+  await scope.req('/api/plan/one/initiatives', { method: 'PATCH' });
+  assert.equal(sent.at(-1).headers[REVISION_HEADER], '4');
+  assert.equal(scope.current.revision, 5);
   notices.length = 0;
   await scope.req('/api/plan/one/schedule', { method: 'POST' });
   assert.equal(notices.length, 0, 'read-only computation never claims a write');
+  assert.equal(sent.at(-1).headers, undefined, 'a computation names no state: it changes nothing');
+  assert.equal(scope.current.revision, 5);
+  // A refusal because the plan changed offers the reload.
+  scope.authFetch = async () => ({ ok: false, status: 409, headers: { get: (k) => (k === 'X-Plan-Changed-At' ? '1796779000' : k === REVISION_HEADER ? '9' : null) }, clone: () => ({ text: async () => 'dana changed this plan' }) });
+  await scope.req('/api/plan/one/initiatives', { method: 'PATCH' });
+  assert.deepEqual(notices.at(-1), ['Could not save: dana changed this plan', true, true]);
+  assert.equal(scope.current.revision, 5, 'a refused save never moves the page to the newer state: only a reload does, so the next save is refused too');
+  // Two saves made together go out one after the other, the second against
+  // the state the first one left.
+  let state = 5;
+  scope.authFetch = async (path, opts) => { sent.push(opts); await new Promise(setImmediate); state += 1; const now = String(state); return { ok: true, status: 200, headers: { get: (k) => (k === REVISION_HEADER ? now : null) } }; };
+  await Promise.all([scope.req('/api/plan/one/initiatives', { method: 'PATCH' }), scope.req('/api/plan/one/scheduling', { method: 'PATCH' })]);
+  assert.deepEqual(sent.slice(-2).map((o) => o.headers[REVISION_HEADER]), ['5', '6'], "a person's own back-to-back saves do not conflict");
+  assert.equal(scope.current.revision, 7);
+  // An answer that arrives after the plan was read again never takes it back.
+  const reloaded = { id: 'one', revision: 12 };
+  scope.authFetch = async () => { scope.current = reloaded; return { ok: true, status: 200, headers: { get: (k) => (k === REVISION_HEADER ? '8' : null) } }; };
+  await scope.req('/api/plan/one/initiatives', { method: 'PATCH' });
+  assert.equal(reloaded.revision, 12);
+  scope.current = { id: 'one', revision: 5 };
+  notices.length = 0;
+  scope.authFetch = async () => ({ ok: true, status: 200 });
   await scope.req('/api/plan/one/baseline/first/compare-to/second', { method: 'POST' });
   assert.equal(notices.length, 0, 'comparing saved baselines never shows saving or saved feedback');
+  await scope.req('/api/plan/one/score/movement', { method: 'POST' });
+  assert.equal(notices.length, 0, 'working out how the score moved is a computation, not a save');
   scope.authFetch = async () => ({ ok: false, clone: () => ({ text: () => new Promise((r) => { textDone = r; }) }) });
   const pending = scope.req('/api/plan/one/initiatives', { method: 'PATCH' });
   await new Promise(setImmediate);

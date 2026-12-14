@@ -100,13 +100,14 @@ func (s *server) planRemedyProposal(w http.ResponseWriter, r *http.Request, p *d
 		http.Error(w, "Invalid initiative inputs", http.StatusBadRequest)
 		return
 	}
-	ok, err := s.db.SavePlanProposalIfUnchanged(p, tb, ib, time.Now().Unix())
-	if err != nil {
+	if err := s.db.SavePlanProposalIfUnchanged(p, tb, ib, time.Now().Unix()); err != nil {
+		// A plan that moved on while this was applied is refused like any
+		// other save, with who changed it and when.
+		if errors.Is(err, db.ErrPlanChanged) {
+			s.planWriteFailed(w, r, p, err)
+			return
+		}
 		http.Error(w, "Could not save the proposed change", http.StatusInternalServerError)
-		return
-	}
-	if !ok {
-		http.Error(w, "The plan changed while applying. Preview again.", http.StatusConflict)
 		return
 	}
 	s.recordEvent(c.Sub, "remedy_applied", p.ID, map[string]any{"kind": body.Remedy.Kind})
