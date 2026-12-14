@@ -203,17 +203,19 @@ the code evolves. Start with
 
 ## Status — v0.4.0
 
-The fifth public release. Since v0.3.3 a plan can be shared: with named people
-or with everyone who can sign in, as view, comment or edit, and only its owner
-or an administrator decides who. People a plan is shared with can comment on
-it and on its initiatives, and read its weekly review, ready queue, forecasts,
-planning assistant and linked sheets. When two people change one plan, the
-later save is refused with who changed it and when, so nothing is silently
-overwritten. A plan's state can be saved as a named version and compared with
-any other point in its history. Load and the plan score now count only what is
-left of work already in flight, so the score of such a plan is not comparable
-with one from before this release. The build moves to Go 1.27.5 with current
-`golang.org/x/net` and `go-jose`.
+The fifth public release. Since v0.3.3 a plan can be shared. Its owner or an
+administrator adds named people as view, comment or edit, and can open it to
+everyone who can sign in, with the link, as view or comment. People with the
+comment role or above can comment on the plan and on its initiatives, and
+every role reads its weekly review, ready queue, forecasts, planning assistant
+and linked sheets. In Conway's own pages, a save made over someone else's
+newer change to the plan's inputs is refused with who changed it and when; a
+program that saves without naming the state it read is not protected. A plan's
+state can be saved as a named version and compared with any other point in its
+history. Load and the plan score now count only what is left of work already
+in flight, so the score of such a plan is not comparable with one from before
+this release. The build moves to Go 1.27.5 with current `golang.org/x/net` and
+`go-jose`.
 Expect: the planning engine and its views to work end to end on imported orgs;
 the Jira mining to want a well-kept board (it degrades honestly and tells you
 what it could not use); and the game to be played with a facilitator. See the
