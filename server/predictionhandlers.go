@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"conway/server/auth"
 	"conway/server/db"
 	"conway/server/planning"
@@ -76,7 +77,7 @@ func (s *server) readPrediction(w http.ResponseWriter, r *http.Request, p *db.Pl
 		return nil, nil
 	}
 	if !canReadExecutionSnapshot(snap, c) {
-		http.Error(w, "The prediction's original capture is missing or inaccessible.", 404)
+		http.Error(w, "The prediction's original capture is missing, or it is private to the person who imported it. Ask them to make that capture public.", 404)
 		return nil, nil
 	}
 	var pred planning.ForecastPrediction
@@ -87,12 +88,35 @@ func (s *server) readPrediction(w http.ResponseWriter, r *http.Request, p *db.Pl
 	return row, &pred
 }
 
+// openablePredictions keeps the recorded forecasts whose original capture
+// the reader can open. A forecast keeps its capture's access, so one made
+// from a capture private to someone else is not listed for a reader either
+// (specs/042-plan-sharing.md:694).
+func (s *server) openablePredictions(ctx context.Context, rows []db.PredictionRow, c auth.Claims) ([]db.PredictionRow, error) {
+	ids := make([]string, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.SnapshotID)
+	}
+	// One query for the page, however many captures it names.
+	snaps, err := s.db.SnapshotAccess(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	kept := []db.PredictionRow{}
+	for _, row := range rows {
+		if canReadExecutionSnapshot(snaps[row.SnapshotID], c) {
+			kept = append(kept, row)
+		}
+	}
+	return kept, nil
+}
+
 // specs/028-portfolio-forecasts.md:196: explicit recording and read-only outcomes
 // share the existing plan and evidence access boundaries.
 func (s *server) handlePredictions(w http.ResponseWriter, r *http.Request, p *db.PlanRow, c auth.Claims, sub string) {
 	w.Header().Set("Cache-Control", "no-store")
 	var ok bool
-	c, ok = s.forecastAccess(w, r, p, c)
+	c, ok = s.forecastAccess(w, r, p, c, sub)
 	if !ok {
 		return
 	}
@@ -117,6 +141,12 @@ func (s *server) handlePredictions(w http.ResponseWriter, r *http.Request, p *db
 			if len(rows) > 50 {
 				rows = rows[:50]
 				next = rows[49].Order
+			}
+			if sharedReader(p, c) {
+				if rows, err = s.openablePredictions(r.Context(), rows, c); err != nil {
+					s.predictionError(w, err)
+					return
+				}
 			}
 			writeJSON(w, map[string]any{"predictions": rows, "next": next})
 		case http.MethodPost:

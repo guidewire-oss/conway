@@ -825,3 +825,10 @@ body.plan-readonly .cal-del, body.plan-readonly #ord-accept, body.plan-readonly 
 body.plan-readonly .pod-edit, body.plan-readonly #sites-fix, body.plan-readonly #remedy-apply, body.plan-readonly #unknown-fix,
 body.plan-readonly .setup-apply, body.plan-readonly .setup-keep, body.plan-readonly .setup-dismiss,
 body.plan-not-owner .bl-save, body.plan-not-owner .bl-activate, body.plan-not-owner .bl-delete { display: none !important; }
+/* A shared plan's reviews, queue, linked sheets and forecasts are read by every
+   role and changed by the owner (spec 042 AC 3.3a). The owner's controls are
+   not shown to a reader, and a note says who can use them. */
+body.plan-not-owner [data-owner-only] { display: none !important; }
+body.plan-readonly [data-edit-only] { display: none !important; }
+[data-reader-note] { display: none; }
+body.plan-not-owner [data-reader-note] { display: block; }

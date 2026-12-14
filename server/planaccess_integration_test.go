@@ -276,13 +276,12 @@ var _ = Describe("plan sharing", Label("database"), func() {
 			Expect(mine(other)).To(BeNil())
 		})
 
-		// Decision 7: these views wait for their own increment.
-		It("says the execution and forecast views are not yet part of a shared plan", func() {
-			for _, path := range []string{"/reviews", "/ready-queue", "/sources", "/actuals", "/decisions", "/predictions"} {
-				rec := call("GET", at(path), "", editor)
-				Expect(rec.Code).To(Equal(403), path)
-				Expect(rec.Body.String()).To(ContainSubstring("not yet available in a shared plan"), path)
-			}
+		// A read nobody listed stays with the owner, and the refusal names it.
+		It("keeps who registered for a forecast with the owner, and says so", func() {
+			rec := call("GET", at("/predictions/p1/registrations"), "", editor)
+			Expect(rec.Code).To(Equal(403), rec.Body.String())
+			Expect(rec.Body.String()).To(And(ContainSubstring("Only the plan's owner, "+owner.Sub+", or an administrator can read who registered for a forecast"),
+				ContainSubstring("You have the edit role")))
 		})
 
 		// AC 5.1a, FR-024

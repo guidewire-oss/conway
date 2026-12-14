@@ -34,7 +34,7 @@ func decodeReadyQueueBody(w http.ResponseWriter, r *http.Request, body any) bool
 // Queue decisions authorize an operational choice; they never save schedule
 // inputs or imply observed starts. specs/025-team-ready-work-queue.md:318
 func (s *server) handleReadyQueue(w http.ResponseWriter, r *http.Request, p *db.PlanRow, c auth.Claims, sub string) {
-	if (!c.Has("manager") && !c.Has("admin")) || c.GameID != "" || (p.Owner != c.Sub && !c.Has("admin")) {
+	if !sharedRead(r, sub) && !managesPlan(p, c) {
 		http.Error(w, "manager access to this plan is required", http.StatusForbidden)
 		return
 	}

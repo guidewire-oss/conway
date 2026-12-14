@@ -56,7 +56,7 @@ func (s *server) loadExecutionEvidence(p *db.PlanRow, c auth.Claims, id string) 
 			return loaded, http.StatusInternalServerError, "Could not load snapshot."
 		}
 		if !canReadExecutionSnapshot(loaded.Snapshot, c) {
-			return loaded, http.StatusNotFound, "Snapshot not found or inaccessible."
+			return loaded, http.StatusNotFound, "Snapshot not found, or it is private to the person who imported it. Ask them to make it public, or choose evidence you can open."
 		}
 		loaded.Issues, err = s.db.ExecutionIssues(id)
 		if err != nil {
@@ -123,7 +123,7 @@ func validateExecutionDecision(v *db.ExecutionDecision, inits []planning.Initiat
 // Review history appends; no request can rewrite a previous review or agreement.
 // specs/017-planning-and-execution-usability.md:90
 func (s *server) planDecisions(w http.ResponseWriter, r *http.Request, p *db.PlanRow, c auth.Claims) {
-	if (!c.Has("manager") && !c.Has("admin")) || c.GameID != "" {
+	if r.Method != http.MethodGet && !managesPlan(p, c) {
 		http.Error(w, "manager access is required", http.StatusForbidden)
 		return
 	}

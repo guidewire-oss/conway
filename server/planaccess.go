@@ -81,12 +81,15 @@ func effectiveRole(named, link string) string {
 // planViewPosts are the POST routes that calculate and save nothing: a viewer
 // may try things out (spec 042 AC 3.6).
 var planViewPosts = regexp.MustCompile(`^(schedule|schedule/remedies|schedule/remedies/preview|simulate|score/movement|` +
-	`initiatives/impact|initiatives/preview|baseline/[^/]+/compare|baseline/[^/]+/compare-to/[^/]+)$`)
+	`initiatives/impact|initiatives/preview|baseline/[^/]+/compare|baseline/[^/]+/compare-to/[^/]+|forecast|assistant|reviews/preview)$`)
 
-// planViewGets are the reads open to every role. The weekly review, ready
-// queue, linked sheets, evidence, forecast and assistant are not among them
-// until their own increment (spec 042 Decision 7).
-var planViewGets = regexp.MustCompile(`^(|access|comments|sample/initiatives\.xlsx|history|history/compare|history/scores|sites|baseline|baseline/[^/]+)$`)
+// planViewGets are the reads open to every role, the weekly review, ready
+// queue, linked sheets, evidence, forecasts and assistant among them
+// (specs/042-plan-sharing.md:182). A forecast's registrations stay with the
+// owner: they carry the names of the people who registered.
+var planViewGets = regexp.MustCompile(`^(|access|comments|sample/initiatives\.xlsx|history|history/compare|history/scores|sites|baseline|baseline/[^/]+|` +
+	`reviews|reviews/[^/]+|decisions|decisions/[^/]+/transitions|actuals|ready-queue|ready-queue/history|` +
+	`sources|sources/[^/]+/versions|sources/[^/]+/versions/[^/]+|predictions|predictions/[^/]+|assistant)$`)
 
 // planEditRoutes change the plan's inputs or its versions.
 var planEditRoutes = regexp.MustCompile(`^(PATCH |POST versions|DELETE versions/[^/]+|POST teams|PATCH teams|POST roster|` +
@@ -112,6 +115,22 @@ func planRouteNeeds(method, sub string) int {
 	return needOwner
 }
 
+// managesPlan says whether the caller may change a plan's reviews, queue,
+// linked sheets, evidence and forecasts: the owner or an administrator, with
+// manager access (specs/042-plan-sharing.md:182).
+func managesPlan(p *db.PlanRow, c auth.Claims) bool {
+	return c.GameID == "" && (c.Has("manager") || c.Has("admin")) && (p.Owner == c.Sub || c.Has("admin"))
+}
+
+// sharedRead says whether the request is one every role may make. The
+// dispatcher has already checked the reader's role, so the views behind it
+// ask for nothing more.
+func sharedRead(r *http.Request, sub string) bool { return planRouteNeeds(r.Method, sub) == needView }
+
+// sharedReader says whether the caller reads the plan through a share, not
+// as its owner or an administrator.
+func sharedReader(p *db.PlanRow, c auth.Claims) bool { return p.Owner != c.Sub && !c.Has("admin") }
+
 // roleAllows says, for a refusal, what the reader's role lets them do.
 func roleAllows(role string) string {
 	switch role {
@@ -133,8 +152,20 @@ func ownerOnlyWhat(method, sub string) string {
 		return "delete this plan"
 	case strings.HasPrefix(sub, "baseline"):
 		return "save, change or delete an agreement"
+	case method != http.MethodGet && method != http.MethodHead && strings.HasPrefix(sub, "reviews"):
+		return "complete a weekly review"
+	case method != http.MethodGet && method != http.MethodHead && strings.HasPrefix(sub, "decisions"):
+		return "record or change a review decision"
+	case method != http.MethodGet && method != http.MethodHead && strings.HasPrefix(sub, "ready-queue"):
+		return "confirm or decide the next work"
+	case method != http.MethodGet && method != http.MethodHead && strings.HasPrefix(sub, "sources"):
+		return "link, check, apply or change a linked sheet"
+	case method != http.MethodGet && method != http.MethodHead && strings.HasPrefix(sub, "predictions"):
+		return "record or assess a forecast"
+	case strings.HasPrefix(sub, "predictions/") && strings.Contains(sub, "/registrations"):
+		return "read who registered for a forecast"
 	case method == http.MethodGet || method == http.MethodHead:
-		return "open this part of the plan; it is not yet available in a shared plan"
+		return "open this part of the plan"
 	}
 	return "do this"
 }

@@ -691,6 +691,51 @@ person who applied, checked or linked it, or after nobody when Conway applied
 it on its own schedule. A caller that names no state is not protected against
 a change made after it read the plan.
 
+### Decision 11: What every role reads in the review, queue, sheet and forecast views
+
+**Context:** AC 3.3a and FR-025 open a shared plan's weekly review, linked
+sheets and evidence to every role, and Decision 7 adds the ready queue,
+forecasts and the assistant. Each of those views had its own rule: the plan's
+owner, with manager access. The requirement leaves open whether a reader
+needs manager access, whose evidence a reader sees, and what the assistant
+does for a reader.
+
+**Decision:** We will:
+- decide these reads by the person's role on the plan alone, as every other
+  plan route is decided. A reader needs no manager access;
+- keep every change with the plan's owner, who still needs manager access,
+  and with administrators, who need no other role: completing a review, recording a decision or moving it
+  on, confirming or deciding queue work, linking, checking, applying or
+  changing a linked sheet, and recording or assessing a forecast;
+- let every role compute a forecast, prepare a preview of a weekly review
+  and ask the assistant's guided questions, since each reads the saved plan
+  and stores nothing (FR-008);
+- keep a free-text assistant question with the owner and administrators. It
+  is sent to an outside provider at the deployment's cost;
+- leave evidence snapshots on their own access rule (sharing them is a
+  non-goal). A reader reviews execution against snapshots they can open, and
+  the refusal for one they cannot says it is private to whoever imported it;
+- keep who registered for a forecast with the owner;
+- not show the owner's controls to a reader, and say in each view what the
+  reader can do and who can do the rest.
+
+**Alternatives considered:**
+- Require manager access to read — rejected because a person a plan is shared
+  with often holds no other Conway role (AC 1.4), and would then see nothing.
+- Show a reader the snapshots the owner used — rejected because a snapshot can
+  hold a whole project's issues, far beyond this plan, and its owner has not
+  shared it.
+- Let a reader ask free-text questions — rejected because it spends the
+  deployment's provider budget on behalf of a person the owner only meant to
+  let read.
+
+**Consequences:** A reader without a snapshot of their own sees the completed
+reviews, actions, queue, sheet captures and forecasts, and no live comparison
+with evidence. A recorded forecast keeps the access of the capture it was
+made from: one tied to a snapshot the reader cannot open is neither listed
+for them nor opened. If a deployment wants readers to ask free-text
+questions, that is a later decision.
+
 ---
 
 ## 12. Success Metrics
