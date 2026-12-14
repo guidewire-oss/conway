@@ -112,7 +112,6 @@ func (d *DB) PutSnapshotDoc(snapshotID, path string, body []byte) error {
 	return err
 }
 
-// GetSnapshotDoc returns one document body, or (nil,nil) if absent.
 // SnapshotAccess reads, in one query, what deciding who may open each of the
 // given snapshots needs: its owner, source and whether it is public. A
 // snapshot that does not exist is absent from the result.
@@ -133,6 +132,7 @@ func (d *DB) SnapshotAccess(ctx context.Context, ids []string) (map[string]*Snap
 	return out, rows.Err()
 }
 
+// GetSnapshotDoc returns one document body, or (nil,nil) if absent.
 func (d *DB) GetSnapshotDoc(snapshotID, path string) ([]byte, error) {
 	var body []byte
 	err := d.pool.QueryRow(context.Background(),
