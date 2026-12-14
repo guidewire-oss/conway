@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"conway/server/auth"
 	"conway/server/db"
 	"conway/server/planning"
@@ -91,20 +92,19 @@ func (s *server) readPrediction(w http.ResponseWriter, r *http.Request, p *db.Pl
 // the reader can open. A forecast keeps its capture's access, so one made
 // from a capture private to someone else is not listed for a reader either
 // (specs/042-plan-sharing.md:694).
-func (s *server) openablePredictions(rows []db.PredictionRow, c auth.Claims) ([]db.PredictionRow, error) {
-	open := map[string]bool{}
+func (s *server) openablePredictions(ctx context.Context, rows []db.PredictionRow, c auth.Claims) ([]db.PredictionRow, error) {
+	ids := make([]string, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.SnapshotID)
+	}
+	// One query for the page, however many captures it names.
+	snaps, err := s.db.SnapshotAccess(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
 	kept := []db.PredictionRow{}
 	for _, row := range rows {
-		can, seen := open[row.SnapshotID]
-		if !seen {
-			snap, err := s.db.GetSnapshot(row.SnapshotID)
-			if err != nil {
-				return nil, err
-			}
-			can = canReadExecutionSnapshot(snap, c)
-			open[row.SnapshotID] = can
-		}
-		if can {
+		if canReadExecutionSnapshot(snaps[row.SnapshotID], c) {
 			kept = append(kept, row)
 		}
 	}
@@ -143,7 +143,7 @@ func (s *server) handlePredictions(w http.ResponseWriter, r *http.Request, p *db
 				next = rows[49].Order
 			}
 			if sharedReader(p, c) {
-				if rows, err = s.openablePredictions(rows, c); err != nil {
+				if rows, err = s.openablePredictions(r.Context(), rows, c); err != nil {
 					s.predictionError(w, err)
 					return
 				}

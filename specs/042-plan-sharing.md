@@ -703,8 +703,8 @@ does for a reader.
 **Decision:** We will:
 - decide these reads by the person's role on the plan alone, as every other
   plan route is decided. A reader needs no manager access;
-- keep every change with the owner and administrators, who still need manager
-  access: completing a review, recording a decision or moving it
+- keep every change with the plan's owner, who still needs manager access,
+  and with administrators, who need no other role: completing a review, recording a decision or moving it
   on, confirming or deciding queue work, linking, checking, applying or
   changing a linked sheet, and recording or assessing a forecast;
 - let every role compute a forecast, prepare a preview of a weekly review

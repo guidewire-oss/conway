@@ -170,7 +170,15 @@ try {
   };
   await reads('#view-ready', '.ready-heading', /confirm full kit or record a release or deferral/, ['[data-ready-write]']);
   await reads('#view-execution', '.execution-review', /import evidence for this plan or record an action/, ['#execution-import', '.weekly-new-action', '#weekly-completion']);
-  assert.equal(await guest.locator('[data-weekly-preview]').filter({ visible: true }).count(), 1, 'a viewer can prepare a review preview, which saves nothing');
+  // A viewer can prepare a review preview, which saves nothing (FR-008).
+  await guest.locator('[data-weekly-preview]:not([disabled])').waitFor();
+  const [previewed] = await Promise.all([
+    guest.waitForResponse((r) => r.url().endsWith('/reviews/preview') && r.request().method() === 'POST'),
+    guest.locator('[data-weekly-preview]').click(),
+  ]);
+  assert.equal(previewed.status(), 200, 'the preview is not refused to a viewer');
+  await guest.locator('#weekly-summary .weekly-context').waitFor();
+  assert.equal(await guest.locator('#weekly-completion').filter({ visible: true }).count(), 0, 'completing the review is still not offered');
   await reads('#view-forecast', '[data-forecast-form]', /record a prediction or compare one with outcomes/, ['[data-prediction-save]']);
   // Each answer is awaited from before the click, so a fast one is not missed.
   const answered = (path) => guest.waitForResponse((r) => r.url().endsWith(path) && r.request().method() === 'POST' && r.status() === 200);

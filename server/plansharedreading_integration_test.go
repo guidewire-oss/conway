@@ -8,10 +8,12 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"time"
 
 	"conway/server/auth"
 	"conway/server/db"
 	"conway/server/planning"
+	"github.com/jackc/pgx/v5/pgxpool"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
@@ -143,7 +145,52 @@ var _ = Describe("reading a shared plan's reviews, queue, sheets, forecasts and 
 		Expect(seen["externalDisclosure"]).To(And(ContainSubstring("Guided questions are answered within Conway"),
 			ContainSubstring("only the plan's owner or an administrator can send one")), "a reader is not told their question goes to a provider")
 		Expect(seen["externalDisclosure"]).NotTo(ContainSubstring("receives your question"))
-		Expect(call("GET", "/assistant", "", owner).Code).To(BeElementOf(200, 403), "the owner's answer is unchanged by this")
+		// The owner, whose stored manager access is checked, is still told
+		// where a question in their own words goes.
+		pool, err := pgxpool.New(context.Background(), os.Getenv("CONWAY_TEST_DATABASE_URL"))
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(pool.Close)
+		_, err = pool.Exec(context.Background(), `INSERT INTO accounts(username,display,role,roles,salt,hash,expires_at,created_at) VALUES($1,'Reading fixture','manager',ARRAY['manager'],'salt','hash',0,$2)`, owner.Sub, time.Now().Unix())
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM accounts WHERE username=$1`, owner.Sub) })
+		rec = call("GET", "/assistant", "", owner)
+		Expect(rec.Code).To(Equal(200), rec.Body.String())
+		var owners map[string]any
+		Expect(json.Unmarshal(rec.Body.Bytes(), &owners)).To(Succeed())
+		Expect(owners["externalDisclosure"]).To(ContainSubstring("receives your question"))
+	})
+
+	// The readable side of evidence: a snapshot that is public is one a
+	// reader can open, so the plan's actuals against it are read by every role.
+	It("reads a shared plan's actuals against a public snapshot", func() {
+		done := time.Now().AddDate(0, 0, -7)
+		begun := done.AddDate(0, 0, -14)
+		snap := db.SnapshotRow{ID: newID(), Owner: owner.Sub, Name: "Shared capture", Source: "jira", CreatedAt: time.Now().Unix()}
+		Expect(database.CreateSnapshotWithData(snap, db.SnapshotData{Issues: []db.IssueRow{
+			{Key: "PROJ-1", IssueType: "Epic", Summary: "Checkout redesign"},
+			{Key: "PROJ-2", ParentKey: "PROJ-1", Pod: "Atlas", IssueType: "Story", StatusCat: "done", Created: &begun, Resolved: &done},
+		}})).To(Succeed())
+		DeferCleanup(func() { _ = database.DeleteSnapshot(snap.ID) })
+		Expect(database.SetSnapshotPublic(snap.ID, true)).To(Succeed())
+		for role, person := range shared() {
+			rec := call("GET", "/actuals?snapshot="+snap.ID, "", person)
+			Expect(rec.Code).To(Equal(200), "%s: %s", role, rec.Body.String())
+			Expect(rec.Body.String()).To(ContainSubstring("Atlas"), role)
+		}
+	})
+
+	It("reads the captures behind a page of recorded forecasts in one query", func() {
+		missing := newID()
+		public := db.SnapshotRow{ID: newID(), Owner: owner.Sub, Name: "Shared capture", Source: "jira", CreatedAt: 1}
+		Expect(database.CreateSnapshot(public)).To(Succeed())
+		DeferCleanup(func() { _ = database.DeleteSnapshot(public.ID) })
+		Expect(database.SetSnapshotPublic(public.ID, true)).To(Succeed())
+		found, err := database.SnapshotAccess(context.Background(), []string{public.ID, missing, public.ID})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(found).To(HaveLen(1))
+		Expect(found[public.ID].Public).To(BeTrue())
+		Expect(found[public.ID].Owner).To(Equal(owner.Sub))
+		Expect(found).NotTo(HaveKey(missing), "a capture that no longer exists opens for nobody")
 	})
 
 	// A recorded forecast keeps the access of the capture it was made from
@@ -187,7 +234,7 @@ var _ = Describe("reading a shared plan's reviews, queue, sheets, forecasts and 
 		all, err := database.Predictions(context.Background(), plan.ID, 0)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(all).To(HaveLen(2), "both are stored")
-		kept, err := srv.openablePredictions(all, admin)
+		kept, err := srv.openablePredictions(context.Background(), all, admin)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(kept).To(HaveLen(2), "an administrator can open either capture")
 	})
