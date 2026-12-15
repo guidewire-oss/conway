@@ -771,6 +771,40 @@ has since lost access to its plan, keeps the scenario it has. Removing
 someone from a plan does not stop a game they already set up from it; the
 plan's owner can ask an administrator to delete that game.
 
+### Decision 13: Owner-only review, queue and sheet changes check current roles
+
+**Context:** Decision 11 keeps every change to a plan's weekly reviews,
+review actions, ready queue and linked sheets with the plan's owner, who
+needs manager access, and with administrators. Those routes read the roles
+from the person's session. A person whose manager or administrator role was
+removed kept these abilities until that session ended, which can be days.
+Recording a forecast and capturing evidence already read the roles stored
+for the account at the time of the request.
+
+**Decision:** We will check the roles stored for the account, at the time of
+the request, before any of these changes: the session must allow it and the
+stored roles must still allow it. An owner needs a stored manager or
+administrator role; someone changing another person's plan needs a stored
+administrator role. When the stored roles no longer allow the change it is
+refused, nothing is stored, and the answer says that the person's access
+changed, to sign in again, and to ask an administrator if the role was
+removed by mistake. Reading these views is unchanged (Decision 11).
+
+**Alternatives considered:**
+- End a person's sessions when their roles change — rejected for now because
+  it reaches every route in Conway, and under single sign-on the roles are
+  only learned at the next sign-in.
+- Check stored roles on every route — rejected for now for the same reach;
+  sharing, agreements and deleting a plan depend on who owns the plan, which
+  a session cannot outlive, and only an administrator's other abilities
+  would gain.
+
+**Consequences:** One more account read on each such change. An
+administrator whose role is removed still passes the other
+administrator-only routes until their session ends; that remains a limit.
+A role that single sign-on would grant at the next sign-in does not count
+until the person signs in again.
+
 ---
 
 ## 12. Success Metrics

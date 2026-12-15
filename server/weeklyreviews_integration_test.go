@@ -62,6 +62,9 @@ var _ = Describe("weekly execution review persistence", Label("database"), func(
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(database.Close)
 		claims = auth.Claims{Sub: "weekly-owner-" + newID(), Roles: []string{"manager"}}
+		// Changes to reviews, the queue and review actions read the roles stored
+		// for the account (specs/042-plan-sharing.md:774).
+		storedAccount(claims.Sub, "manager")
 		srv = &server{db: database}
 		now := time.Now().Unix()
 		plan = db.PlanRow{ID: newID(), Owner: claims.Sub, Name: "Atlas weekly plan", HorizonWeeks: 26, CreatedAt: now, UpdatedAt: now}

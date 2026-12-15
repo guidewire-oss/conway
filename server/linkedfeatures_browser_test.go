@@ -43,6 +43,9 @@ var _ = Describe("linked features browser", Label("database", "browser"), func()
 		DeferCleanup(database.Close)
 		st := newMemStore()
 		user, password := st.CreateUser("Browser manager "+newID(), []string{"manager"}, 1)
+		// Changes to reviews, the queue and review actions read the roles stored
+		// for the account (specs/042-plan-sharing.md:774).
+		storedAccount(user.Username, "manager")
 		srv := &server{db: database, store: st, metrics: NewMetrics(), sheetsProvider: &browserSheetProvider{}, sheetsAccountEmail: "sheet-reader@example.test"}
 		now := time.Now().Unix()
 		row := db.PlanRow{ID: newID(), Owner: user.Username, Name: "Atlas browser plan", HorizonWeeks: 26, CreatedAt: now, UpdatedAt: now}

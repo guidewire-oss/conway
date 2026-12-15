@@ -74,6 +74,9 @@ var _ = Describe("team ready-work queue persistence", Label("database"), func() 
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(database.Close)
 		claims = auth.Claims{Sub: "ready-owner-" + newID(), Roles: []string{"manager"}}
+		// Changes to reviews, the queue and review actions read the roles stored
+		// for the account (specs/042-plan-sharing.md:774).
+		storedAccount(claims.Sub, "manager")
 		srv = &server{db: database}
 		now := time.Now().Unix()
 		plan = db.PlanRow{ID: newID(), Owner: claims.Sub, Name: "Atlas ready-work plan", HorizonWeeks: 8, CreatedAt: now, UpdatedAt: now}

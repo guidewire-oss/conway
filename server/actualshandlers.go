@@ -123,8 +123,7 @@ func validateExecutionDecision(v *db.ExecutionDecision, inits []planning.Initiat
 // Review history appends; no request can rewrite a previous review or agreement.
 // specs/017-planning-and-execution-usability.md:90
 func (s *server) planDecisions(w http.ResponseWriter, r *http.Request, p *db.PlanRow, c auth.Claims) {
-	if r.Method != http.MethodGet && !managesPlan(p, c) {
-		http.Error(w, "manager access is required", http.StatusForbidden)
+	if r.Method != http.MethodGet && !s.managesPlanNow(w, r, p, c) {
 		return
 	}
 	if r.Method == http.MethodGet {

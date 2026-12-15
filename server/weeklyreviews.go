@@ -38,8 +38,7 @@ func decodeReviewBody(w http.ResponseWriter, r *http.Request, body any) bool {
 }
 
 func (s *server) handleWeeklyReview(w http.ResponseWriter, r *http.Request, p *db.PlanRow, c auth.Claims, sub string) {
-	if !sharedRead(r, sub) && !managesPlan(p, c) {
-		http.Error(w, "manager access to this plan is required", http.StatusForbidden)
+	if !sharedRead(r, sub) && !s.managesPlanNow(w, r, p, c) {
 		return
 	}
 	parts := strings.Split(sub, "/")
