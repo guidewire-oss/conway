@@ -158,6 +158,9 @@ func (s *server) handleGames(w http.ResponseWriter, r *http.Request, c auth.Clai
 		if scenario == "" {
 			scenario = "default"
 		}
+		if s.refuseSeed(w, r, c, scenario) {
+			return
+		}
 		g := db.GameRow{ID: newID(), Owner: c.Sub, Name: name, JoinCode: code,
 			Rounds: rounds, Ap: ap, TimerSecs: timer, Scenario: scenario, CreatedAt: now, ExpiresAt: exp}
 		if err := s.db.CreateGame(g); err != nil {
@@ -210,7 +213,7 @@ func (s *server) handleGameItem(w http.ResponseWriter, r *http.Request, c auth.C
 		s.mu.Unlock()
 		writeJSON(w, map[string]any{"game": g, "session": sess})
 	case action == "" && r.Method == http.MethodPatch:
-		s.editGame(w, r, g)
+		s.editGame(w, r, g, c)
 	case action == "" && r.Method == http.MethodDelete:
 		s.db.DeleteGame(id)
 		s.mu.Lock()
@@ -279,9 +282,51 @@ func (s *server) handleGameItem(w http.ResponseWriter, r *http.Request, c auth.C
 	}
 }
 
+// refuseSeed answers the request, and reports true, when the person setting
+// a game up cannot open the plan or the snapshot its scenario names. A game
+// shows that plan's or snapshot's teams to everyone who joins, so its
+// facilitator must be able to open it themselves
+// (specs/042-plan-sharing.md:292). A missing source and one the person
+// cannot open get the same answer, so the reply reveals nothing about either.
+func (s *server) refuseSeed(w http.ResponseWriter, r *http.Request, c auth.Claims, scenario string) bool {
+	fail := func(err error) bool {
+		s.logger().Error().Str("path", r.URL.Path).Err(err).Msg("request failed")
+		http.Error(w, "Conway could not check that scenario. Nothing was saved; try again.", http.StatusInternalServerError)
+		return true
+	}
+	switch {
+	case strings.HasPrefix(scenario, "plan:"):
+		p, err := s.db.GetPlan(strings.TrimPrefix(scenario, "plan:"))
+		if err != nil {
+			return fail(err)
+		}
+		role := ""
+		if p != nil {
+			if role, err = s.planRole(c, p); err != nil {
+				return fail(err)
+			}
+		}
+		if role == "" {
+			http.Error(w, "That plan was not found, or it is not shared with you. Nothing was saved. Choose a plan you can open, or another scenario.", http.StatusNotFound)
+			return true
+		}
+	case strings.HasPrefix(scenario, "snap:"):
+		id := strings.TrimPrefix(scenario, "snap:")
+		found, err := s.db.SnapshotAccess(r.Context(), []string{id})
+		if err != nil {
+			return fail(err)
+		}
+		if !canReadExecutionSnapshot(found[id], c) {
+			http.Error(w, "That scenario was not found, or it is private to someone else. Nothing was saved. Choose a scenario you own or a public one.", http.StatusNotFound)
+			return true
+		}
+	}
+	return false
+}
+
 // editGame updates a game's facilitator-editable settings (name, rounds, AP,
 // timer, scenario). Scenario only affects teams that start play afterward.
-func (s *server) editGame(w http.ResponseWriter, r *http.Request, g *db.GameRow) {
+func (s *server) editGame(w http.ResponseWriter, r *http.Request, g *db.GameRow, c auth.Claims) {
 	var b struct {
 		Name      string `json:"name"`
 		Rounds    int    `json:"rounds"`
@@ -299,6 +344,12 @@ func (s *server) editGame(w http.ResponseWriter, r *http.Request, g *db.GameRow)
 		http.Error(w, "you already have a game with that name", 409)
 		return
 	}
+	// A scenario left as it is needs no fresh check: a facilitator who has
+	// since lost access to its plan can still rename or retime the game.
+	scenario := strings.TrimSpace(b.Scenario)
+	if scenario != "" && scenario != g.Scenario && s.refuseSeed(w, r, c, scenario) {
+		return
+	}
 	g.Name = name
 	if b.Rounds > 0 {
 		g.Rounds = clampInt(b.Rounds, 1, 8)
@@ -309,8 +360,8 @@ func (s *server) editGame(w http.ResponseWriter, r *http.Request, g *db.GameRow)
 	if b.TimerSecs > 0 {
 		g.TimerSecs = clampInt(b.TimerSecs, 30, 3600)
 	}
-	if sc := strings.TrimSpace(b.Scenario); sc != "" {
-		g.Scenario = sc
+	if scenario != "" {
+		g.Scenario = scenario
 	}
 	if err := s.db.UpdateGameMeta(g); err != nil {
 		s.logger().Error().Str("path", r.URL.Path).Err(err).Msg("request failed")
