@@ -225,7 +225,10 @@ example values are tested on the server and on the page so the two agree.
 **Alternatives rejected:** A per-team permission needs a record of which
 people belong to which team, which Conway does not have.
 
-**Consequence:** If team membership is added later, this can be narrowed.
+**Consequence:** Accepted by the maintainer on 2026-12-17 for this increment.
+The intended later step is to read team membership from the plan's roster, so
+that a person changes their own team's figure, and a Conway administrator
+changes any team's.
 
 ### Decision 4: Progress still counts only in flight
 
