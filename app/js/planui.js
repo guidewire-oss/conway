@@ -21,7 +21,7 @@ import {
   enablePanZoom, enableNodeDrag, makeSpotlight,
 } from './netgraph.js';
 import { esc, compareScheduleCosts, orderViewHTML, schedulingFromForm, initiativeEditDialogHTML, initiativeEditFromBody, wipModelsTableHTML,
-  overallProgressText, progressPreview, teamProgressRows } from './order.js';
+  overallProgressText, progressPreview, teamProgressRows, teamFieldValue } from './order.js';
 import { exportBlockPNG } from './exportpng.js';
 import { attachDrag, timelineEditFor } from './drag.js';
 import { attachTimelineViewport } from './timeline-viewport.js';
@@ -2308,7 +2308,7 @@ async function renderOrder() {
     // Team progress (specs/043-team-progress.md AC 3.4): the overall line and
     // each team's weeks left follow the fields while they are being edited.
     const teamFields = () => [...dlg.querySelectorAll('[data-team-progress]')]
-      .map((el) => ({ team: el.dataset.teamProgress, value: el.value, had: it.work?.[el.dataset.teamProgress]?.progressPct }));
+      .map((el) => ({ team: el.dataset.teamProgress, value: teamFieldValue(el), had: it.work?.[el.dataset.teamProgress]?.progressPct }));
     const refreshProgress = () => {
       const overall = document.getElementById('ie-overall');
       if (!overall) return;
@@ -2317,6 +2317,9 @@ async function renderOrder() {
         progress: document.getElementById('ie-progress')?.value, teams: teamFields(),
       });
       overall.textContent = overallProgressText(preview);
+      // A blank team field shows the figure it would use: the initiative's.
+      const fallback = String(Math.round(preview.progressPct * 100));
+      dlg.querySelectorAll('[data-team-progress]').forEach((el) => { el.placeholder = fallback; });
       const left = new Map(teamProgressRows(preview).map((r) => [r.team, r.left]));
       dlg.querySelectorAll('[data-team-left]').forEach((cell) => {
         const n = left.get(cell.dataset.teamLeft);

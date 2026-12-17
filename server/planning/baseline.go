@@ -51,6 +51,10 @@ func copyInitiatives(inits []Initiative) []Initiative {
 			c.Work = make(map[string]TeamWork, len(it.Work))
 			for pod, w := range it.Work {
 				w.DependsOn = append([]string(nil), w.DependsOn...)
+				if w.ProgressPct != nil {
+					own := *w.ProgressPct
+					w.ProgressPct = &own
+				}
 				c.Work[pod] = w
 			}
 		}

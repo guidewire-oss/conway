@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   initiativeEditDialogHTML, initiativeEditFromBody, overallProgress, overallProgressText, teamProgressRows,
+  progressPreview, teamFieldValue,
 } from '../app/js/order.js';
 
 const work = (weeks, progressPct) => ({ weeks, estimated: true, inPath: true, ...(progressPct === undefined ? {} : { progressPct }) });
@@ -96,4 +97,31 @@ test('a team figure outside 0 to 100 is refused with the team named', () => {
     assert.equal(out.error, 'Progress for Beacon must be a number from 0 to 100. Nothing was saved.');
     assert.equal(out.body, undefined);
   }
+});
+
+// A number field reports "" for text it cannot read, which must not be taken
+// for an emptied field: that would remove the team's saved figure.
+test('a team field holding text the browser cannot read is refused, not treated as emptied', () => {
+  assert.equal(teamFieldValue({ value: '', validity: { badInput: true } }), 'not a number');
+  assert.equal(teamFieldValue({ value: '40', validity: { badInput: false } }), '40');
+  assert.equal(teamFieldValue({ value: '' }), '');
+  const out = initiativeEditFromBody(read, 'Harbour', {}, [
+    { team: 'Atlas', value: teamFieldValue({ value: '', validity: { badInput: true } }), had: 1 }]);
+  assert.equal(out.error, 'Progress for Atlas must be a number from 0 to 100. Nothing was saved.');
+});
+
+test('the preview keeps a stored figure exactly when its shown value was not changed', () => {
+  const it = harbour({ work: { Atlas: work(30, 0.333), Beacon: work(10) } });
+  const same = progressPreview(it, { inFlight: true, progress: '50', teams: [{ team: 'Atlas', value: '33', had: 0.333 }] });
+  assert.equal(same.work.Atlas.progressPct, 0.333);
+  const changed = progressPreview(it, { inFlight: true, progress: '50', teams: [{ team: 'Atlas', value: '34', had: 0.333 }] });
+  assert.equal(changed.work.Atlas.progressPct, 0.34);
+  const cleared = progressPreview(it, { inFlight: true, progress: '50', teams: [{ team: 'Atlas', value: '', had: 0.333 }] });
+  assert.equal('progressPct' in cleared.work.Atlas, false);
+});
+
+test('the dialog shows the overall line when no team has weeks', () => {
+  const html = initiativeEditDialogHTML({ name: 'X', inFlight: true, progressPct: 0.4 });
+  assert.match(html, /id="ie-overall"[^>]*>Overall: 40% done\.</);
+  assert.ok(!html.includes('<table'));
 });

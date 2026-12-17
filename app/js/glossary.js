@@ -229,7 +229,7 @@ export default {
     "network-node": {
       "label": "Team node",
       "tip": "One circle per team that an initiative needs: a team with work on an initiative's path, or a team that work waits on. The number inside is the weeks of work still asked of that team, counting only what is left of work in flight, and a larger circle means more weeks. Arrows point at the team that is waiting.",
-      "derived": "Number: the team’s estimated weeks on the initiatives it is on the path for, less the share already done on work in flight, rounded to a whole number. Radius: 8 + 16 × √(team weeks ÷ the largest team’s weeks), so the busiest team is the largest circle.",
+      "derived": "Number: the team’s estimated weeks on the initiatives it is on the path for, less the share already done on work in flight (the team’s own progress when it has entered one, the initiative’s otherwise), rounded to a whole number. Radius: 8 + 16 × √(team weeks ÷ the largest team’s weeks), so the busiest team is the largest circle.",
       "guide": "network-reading",
       "aliases": [
         "node",

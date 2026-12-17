@@ -84,7 +84,9 @@ teams, so that I can read progress without adding the teams up myself.
 - AC 2.4: Given a team at 100, then it has no weeks left in the schedule for
   that initiative and adds nothing to its team's load.
 - AC 2.5: Given a plan where no team has a figure of its own, then every
-  result is identical to the result before this feature.
+  load, date, verdict and plan score is identical to the result before this
+  feature. The one addition is the overall figure on the schedule result
+  (FR-009).
 - AC 2.6: Given a team's weeks are resized on the timeline, then the team's
   progress figure is kept.
 
@@ -109,15 +111,15 @@ teams, so that I can read progress without adding the teams up myself.
 
 | ID | Requirement | Why |
 |---|---|---|
-| FR-001 | Each team's work on an initiative may carry an optional progress figure from 0 to 1 | Teams progress at different rates |
-| FR-002 | A team's figure, when present, replaces the initiative's figure for that team's remaining work | The closer source is the better one |
-| FR-003 | A team with no figure uses the initiative's figure | Existing plans must not change |
-| FR-004 | The overall figure is weeks done divided by weeks entered, across teams with entered weeks | A large team's progress should weigh more than a small team's |
-| FR-005 | Progress counts only when the initiative is in flight | Same rule as today; the schedule treats in-flight work differently |
-| FR-006 | The edit dialog shows a field per team and the overall figure | One place to enter and read it |
-| FR-007 | A refused value says which team, what was wrong and what is allowed | A refusal must say why |
-| FR-008 | Plan history reports a change to a team's figure with the team's name | A comparison must not hide it |
-| FR-009 | The schedule result states each in-flight initiative's overall figure | The assistant and the page read one number from one place |
+| FR-001 | Each team's work on an initiative MAY carry a progress figure from 0 to 1 | Teams progress at different rates |
+| FR-002 | A team's figure, when present, MUST replace the initiative's figure for that team's remaining work | The closer source is the better one |
+| FR-003 | A team with no figure MUST use the initiative's figure | Existing plans must not change |
+| FR-004 | The overall figure MUST be weeks done divided by weeks entered, across teams with entered weeks | A large team's progress should weigh more than a small team's |
+| FR-005 | Progress MUST count only when the initiative is in flight | Same rule as today; the schedule treats in-flight work differently |
+| FR-006 | The edit dialog MUST show a field per team and the overall figure | One place to enter and read it |
+| FR-007 | A refused value MUST say which team, what was wrong and what is allowed | A refusal must say why |
+| FR-008 | Plan history MUST report a change to a team's figure with the team's name | A comparison must not hide it |
+| FR-009 | The schedule result MUST state each in-flight initiative's overall figure, including 0 | The assistant and the page read one number from one place |
 
 ---
 
@@ -154,7 +156,7 @@ The overall figure is derived, never stored.
 `PATCH /api/plan/{id}/initiatives`, each initiative edit may carry:
 
 ```json
-{ "name": "Telemetry GA", "teamProgress": { "Delta": 1, "Granite": null } }
+{ "initiatives": [{ "name": "Telemetry GA", "teamProgress": { "Delta": 1, "Granite": null } }] }
 ```
 
 A number sets the team's figure; `null` removes it. Teams not named are left
@@ -178,8 +180,11 @@ overall figure.
 
 ## 10. Open Questions
 
-- Should a re-upload of the sheet keep team figures entered in Conway? Today
-  an upload replaces the initiatives, as it does for other edited attributes.
+None open.
+
+| Question | Resolution |
+|---|---|
+| Should a re-upload of the sheet keep team figures entered in Conway? | Resolved 2026-12-17, out of scope for this increment (section 9): an upload replaces the initiatives, as it does for other attributes edited in Conway. The guide says so. Carrying team figures in a sheet is the later increment named in the Status line. |
 
 ---
 
@@ -196,8 +201,8 @@ uses the initiative's figure.
 only would force every team to be filled in before any progress counts, and
 would change existing plans.
 
-**Consequence:** The initiative's field in the dialog is labelled as the
-figure for teams without their own.
+**Consequence:** The initiative's field keeps its label, "Progress %". Its
+help text says it is the figure for any team without its own.
 
 ### Decision 2: The overall figure is weighted by weeks, and derived
 

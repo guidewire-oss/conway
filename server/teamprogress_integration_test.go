@@ -14,7 +14,7 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-// specs/043-team-progress.md:157 — a team's own progress on an initiative is
+// specs/043-team-progress.md:224 — a team's own progress on an initiative is
 // entered through the initiative edit route by anyone who can edit the plan.
 var _ = Describe("entering progress per team", Label("database"), func() {
 	var database *db.DB

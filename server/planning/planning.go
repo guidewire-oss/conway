@@ -30,13 +30,13 @@ type TeamWork struct {
 	DependsOn []string `json:"dependsOn,omitempty"` // pods this team waits on (dep -> team)
 	// ProgressPct is the share of this team's weeks already done, 0..1. Nil
 	// means the team has no figure of its own and the initiative's applies
-	// (specs/043-team-progress.md:141).
+	// (specs/043-team-progress.md:143).
 	ProgressPct *float64 `json:"progressPct,omitempty"`
 }
 
 // doneShare is the share of this team's work already done: nothing unless the
 // initiative is in flight, then the team's own figure when it has one and the
-// initiative's otherwise (specs/043-team-progress.md:188).
+// initiative's otherwise (specs/043-team-progress.md:193).
 func (w TeamWork) doneShare(it Initiative) float64 {
 	if !it.InFlight {
 		return 0
@@ -50,7 +50,7 @@ func (w TeamWork) doneShare(it Initiative) float64 {
 // OverallProgress is the initiative's progress as a whole: weeks done over
 // weeks entered, across its teams. With no entered weeks it is the
 // initiative's own figure. It is derived on every read and never stored
-// (specs/043-team-progress.md:202).
+// (specs/043-team-progress.md:207).
 func (it Initiative) OverallProgress() float64 {
 	if !it.InFlight {
 		return 0

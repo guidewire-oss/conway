@@ -52,6 +52,21 @@ try {
   assert.equal(await overall.textContent(), 'Overall: 50% done. 20 of 40 weeks are left.');
   assert.equal((await left('Atlas').textContent()).trim(), '5');
 
+  // A blank team field shows the figure it would use as the initiative's changes.
+  await page.locator('#ie-progress').fill('80');
+  await overall.getByText('Overall: 80% done. 8 of 40 weeks are left.').waitFor();
+  assert.equal(await team('Beacon').getAttribute('placeholder'), '80');
+  await page.locator('#ie-progress').fill('50');
+  await overall.getByText('Overall: 50% done. 20 of 40 weeks are left.').waitFor();
+  assert.equal(await team('Beacon').getAttribute('placeholder'), '50');
+
+  // Text a number field cannot read is refused, and is not taken for an
+  // emptied field.
+  await team('Atlas').focus();
+  await page.keyboard.type('e');
+  await page.locator('#ie-save').click();
+  await page.locator('#ie-error').getByText('Progress for Atlas must be a number from 0 to 100. Nothing was saved.').waitFor();
+
   // The overall figure and the weeks left follow the field before saving (AC 3.4).
   await team('Atlas').fill('100');
   await overall.getByText('Overall: 63% done. 15 of 40 weeks are left.').waitFor();

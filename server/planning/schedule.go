@@ -387,8 +387,9 @@ type ScheduledInitiative struct {
 	RankingTerms      RankingTerms `json:"rankingTerms"`
 	Slices            []WorkSlice  `json:"slices"`
 	// ProgressPct is the overall share done of an initiative in flight: weeks
-	// done over weeks entered across its teams (specs/043-team-progress.md:202).
-	ProgressPct float64 `json:"progressPct,omitempty"`
+	// done over weeks entered across its teams (specs/043-team-progress.md:207).
+	// Nil when the initiative is not in flight, so 0% in flight is still stated.
+	ProgressPct *float64 `json:"progressPct,omitempty"`
 }
 
 // RankDeviation reports one initiative whose proposed rank differs from the
@@ -2249,7 +2250,10 @@ func summarise(in *schedInput, rank, start, finish int, slices []WorkSlice, rele
 		TargetWeek: in.targetWeek, Slices: slices,
 		UnestimatedPods: in.unestimated, Provisional: len(in.unestimated) > 0 || in.provisional,
 		Assumptions: in.assumptions,
-		ProgressPct: in.init.OverallProgress(),
+	}
+	if in.init.InFlight {
+		overall := in.init.OverallProgress()
+		si.ProgressPct = &overall
 	}
 	si.BufferWeeks = bufferWeeksFor(finish-start, sp)
 	si.CommitWeek = finish + si.BufferWeeks

@@ -100,7 +100,7 @@ var _ = Describe("team progress browser", Label("database", "browser"), func() {
 		Expect(json.Unmarshal(after.Initiatives, &inits)).To(Succeed())
 		Expect(inits[0].Name).To(Equal("Harbour"))
 		Expect(inits[0].Work["Atlas"].ProgressPct).To(BeNil())
-		Expect(*inits[0].Work["Beacon"].ProgressPct).To(Equal(0.0))
+		Expect(inits[0].Work["Beacon"].ProgressPct).To(HaveValue(Equal(0.0)))
 		Expect(inits[0].ProgressPct).To(Equal(0.5))
 	})
 })

@@ -102,7 +102,7 @@ var _ = Describe("team ready-work queue", func() {
 		Expect(item(queue, "Atlas").CanRelease).To(BeFalse())
 	})
 	It("reads declared complete from the teams' own progress figures", func() {
-		// specs/043-team-progress.md:101
+		// specs/043-team-progress.md:103
 		in := input()
 		in.Inputs.Initiatives[0].InFlight = true
 		for team, w := range in.Inputs.Initiatives[0].Work {

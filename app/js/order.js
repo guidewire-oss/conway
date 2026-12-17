@@ -636,6 +636,13 @@ export function teamProgressRows(it) {
       left: w.weeks * (1 - doneShare(it, w)) }));
 }
 
+// teamFieldValue reads one team field. A number field reports "" for text it
+// cannot read; that is passed on as text so the save refuses it with the team
+// named, and is not taken for a field the person emptied.
+export function teamFieldValue(el) {
+  return el?.validity?.badInput ? 'not a number' : String(el?.value ?? '');
+}
+
 export function overallProgressText(it) {
   if (!it?.inFlight) return 'Progress is not counted yet: tick In flight below for it to reduce the work left.';
   const rows = teamProgressRows(it);
@@ -660,16 +667,22 @@ export function progressPreview(it, { inFlight, progress, teams = [] } = {}) {
     const { progressPct: _own, ...rest } = w || {};
     work[team] = rest;
   }
-  for (const { team, value } of teams) {
+  for (const { team, value, had } of teams) {
+    if (!work[team]) continue;
     const own = pct(value);
-    if (work[team] && own !== undefined) work[team].progressPct = own;
+    if (own === undefined) continue;
+    // The field shows a stored figure rounded; left as shown, the save keeps
+    // the stored value, so the preview does too.
+    const stored = had !== undefined && had !== null && Number(String(value).trim()) === Math.round(clampFrac(had) * 100);
+    work[team].progressPct = stored ? had : own;
   }
   return { ...it, inFlight: !!inFlight, progressPct: pct(progress) ?? 0, work };
 }
 
 function teamProgressHTML(it) {
   const rows = teamProgressRows(it);
-  if (!rows.length) return '';
+  const overall = `<div class="form-text small mt-0" id="ie-overall" aria-live="polite">${esc(overallProgressText(it))}</div>`;
+  if (!rows.length) return `<div class="col-12">${overall}</div>`;
   const fallback = it.progressPct ? Math.round(clampFrac(it.progressPct) * 100) : 0;
   return `<div class="col-12">
           <div class="small fw-semibold mb-1" id="ie-team-progress-label">Progress by team</div>
@@ -684,7 +697,7 @@ function teamProgressHTML(it) {
               </tr>`).join('')}</tbody>
             </table>
           </div>
-          <div class="form-text small mt-0" id="ie-overall" aria-live="polite">${esc(overallProgressText(it))}</div>
+          ${overall}
           <div class="form-text small">Leave a team blank to use the initiative’s figure above. A team’s own figure sets how much of that team’s work is left.</div>
         </div>`;
 }

@@ -1,6 +1,8 @@
 package planning
 
 import (
+	"math"
+
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
@@ -116,9 +118,17 @@ var _ = Describe("progress entered per team on an initiative in flight", func() 
 			Expect(it.OverallProgress()).To(BeNumerically("~", 0.4, 1e-9))
 		})
 
-		It("is stated on the schedule result for an initiative in flight", func() {
+		It("is stated on the schedule result for an initiative in flight, at 0% too, and absent otherwise", func() {
 			si := scheduledFor(ComputeSchedule(scoreTeams(), split(), scoreParams(), scoreSettings()), "Harbour")
-			Expect(si.ProgressPct).To(BeNumerically("~", 0.625, 1e-9))
+			Expect(si.ProgressPct).To(HaveValue(BeNumerically("~", 0.625, 1e-9)))
+			none := split()
+			none[0].ProgressPct = 0
+			none[0].Work["Atlas"] = podWork(10)
+			si = scheduledFor(ComputeSchedule(scoreTeams(), none, scoreParams(), scoreSettings()), "Harbour")
+			Expect(si.ProgressPct).To(HaveValue(Equal(0.0)))
+			none[0].InFlight = false
+			si = scheduledFor(ComputeSchedule(scoreTeams(), none, scoreParams(), scoreSettings()), "Harbour")
+			Expect(si.ProgressPct).To(BeNil())
 		})
 	})
 
@@ -151,7 +161,7 @@ var _ = Describe("progress entered per team on an initiative in flight", func() 
 		})
 
 		It("refuses a figure outside 0 to 100% and names the team", func() {
-			for _, bad := range []float64{-0.01, 1.01} {
+			for _, bad := range []float64{-0.01, 1.01, math.NaN(), math.Inf(1)} {
 				_, err := edit(map[string]*float64{"Beacon": done(bad)})
 				Expect(err).To(MatchError(ContainSubstring("Harbour: progress for Beacon must be between 0% and 100%")))
 			}
@@ -162,6 +172,14 @@ var _ = Describe("progress entered per team on an initiative in flight", func() 
 			Expect(err).To(MatchError(ContainSubstring("Harbour: Cascade has no work on this initiative, so it has no progress to record")))
 		})
 
+		It("refuses a team that is listed on the initiative and takes no part in it", func() {
+			inits := split()
+			inits[0].Work["Cascade"] = TeamWork{}
+			_, err := ApplyInitiativeEdits(inits, []InitiativeEdit{{Name: "Harbour",
+				TeamProgress: map[string]*float64{"Cascade": done(0.5)}}}, scoreSettings(), 26)
+			Expect(err).To(MatchError(ContainSubstring("Harbour: Cascade has no work on this initiative, so it has no progress to record")))
+		})
+
 		It("keeps a team's figure when its weeks are resized on the timeline", func() {
 			out, err := ApplyInitiativeEdits(split(), []InitiativeEdit{{Name: "Harbour",
 				EstimateEdits: map[string]float64{"Atlas": 12}}}, scoreSettings(), 26)
@@ -169,6 +187,22 @@ var _ = Describe("progress entered per team on an initiative in flight", func() 
 			Expect(out[0].Work["Atlas"].Weeks).To(Equal(12.0))
 			Expect(*out[0].Work["Atlas"].ProgressPct).To(Equal(1.0))
 		})
+	})
+
+	It("reports two team figures that read the same in words and differ in value", func() {
+		a, b := split()[0], split()[0]
+		b.Work = map[string]TeamWork{"Atlas": withProgress(podWork(10), 0.9999), "Beacon": podWork(30)}
+		Expect(initiativeChanges(a, b)).To(ConsistOf(
+			FieldChange{Kind: ChangeOther, Team: "Atlas", From: "team-progress: 1", To: "team-progress: 0.9999"}))
+	})
+
+	It("is copied, not shared, when a plan's inputs are kept as an agreement", func() {
+		src := split()
+		kept := copyInitiatives(src)
+		Expect(kept[0].Work["Atlas"].ProgressPct).To(HaveValue(Equal(1.0)))
+		Expect(kept[0].Work["Atlas"].ProgressPct).NotTo(BeIdenticalTo(src[0].Work["Atlas"].ProgressPct))
+		*src[0].Work["Atlas"].ProgressPct = 0.1
+		Expect(kept[0].Work["Atlas"].ProgressPct).To(HaveValue(Equal(1.0)))
 	})
 
 	It("is named per team when two points in plan history differ", func() {

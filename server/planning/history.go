@@ -394,6 +394,8 @@ func yesNo(b bool) string {
 }
 
 // pctText words a fraction as a percentage to one decimal place.
+func pctText(f float64) string { return trimFloat(math.Round(f*1000)/10) + "%" }
+
 // ownProgressText words a team's own progress figure for a comparison.
 func ownProgressText(w TeamWork) string {
 	if w.ProgressPct == nil {
@@ -401,8 +403,6 @@ func ownProgressText(w TeamWork) string {
 	}
 	return pctText(*w.ProgressPct)
 }
-
-func pctText(f float64) string { return trimFloat(math.Round(f*1000)/10) + "%" }
 
 func listText(items []string) string {
 	if len(items) == 0 {
@@ -508,7 +508,13 @@ func initiativeChanges(a, b Initiative) []FieldChange {
 			before := len(cs)
 			add(&cs, ChangeEstimate, t, weeksText(wa), weeksText(wb))
 			add(&cs, ChangeDependency, t, listText(wa.DependsOn), listText(wb.DependsOn))
-			add(&cs, ChangeTeamProgress, t, ownProgressText(wa), ownProgressText(wb))
+			// Two figures that read the same in words and differ in value are
+			// still reported, with the values, as initiative progress is.
+			if wa.ProgressPct != nil && wb.ProgressPct != nil {
+				addFraction(&cs, ChangeTeamProgress, t, *wa.ProgressPct, *wb.ProgressPct, pctText)
+			} else {
+				add(&cs, ChangeTeamProgress, t, ownProgressText(wa), ownProgressText(wb))
+			}
 			// Fields of a team's work with no wording of their own are reported
 			// whether or not a named change sits beside them, so an estimate
 			// change cannot hide a participation change (AC 3.4).

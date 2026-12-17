@@ -50,7 +50,7 @@ type InitiativeEdit struct {
 	PinnedLanes *map[string]int `json:"pinnedLanes,omitempty"`
 	InFlight    *bool           `json:"inFlight,omitempty"`
 	ProgressPct *float64        `json:"progressPct,omitempty"`
-	// TeamProgress (specs/043-team-progress.md:157): pod -> the share of that
+	// TeamProgress (specs/043-team-progress.md:159): pod -> the share of that
 	// team's weeks already done, 0..1. A nil value removes the team's figure,
 	// so the initiative's applies to it again. Pods not named are left alone.
 	TeamProgress map[string]*float64 `json:"teamProgress,omitempty"`
@@ -146,12 +146,12 @@ func ApplyInitiativeEdits(inits []Initiative, edits []InitiativeEdit, sp Schedul
 		}
 		sort.Strings(named)
 		for _, pod := range named {
-			if _, ok := inits[idx].Work[pod]; !ok {
+			if w, ok := inits[idx].Work[pod]; !ok || !participates(w) {
 				problems = append(problems, fmt.Sprintf("%s: %s has no work on this initiative, so it has no progress to record", e.Name, pod))
 				bad = true
 				continue
 			}
-			if f := e.TeamProgress[pod]; f != nil && (math.IsNaN(*f) || *f < 0 || *f > 1) {
+			if f := e.TeamProgress[pod]; f != nil && (math.IsNaN(*f) || math.IsInf(*f, 0) || *f < 0 || *f > 1) {
 				problems = append(problems, fmt.Sprintf("%s: progress for %s must be between 0%% and 100%%, got %s", e.Name, pod, pctText(*f)))
 				bad = true
 			}
