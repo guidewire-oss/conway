@@ -229,7 +229,7 @@ export default {
     "network-node": {
       "label": "Team node",
       "tip": "One circle per team that an initiative needs: a team with work on an initiative's path, or a team that work waits on. The number inside is the weeks of work still asked of that team, counting only what is left of work in flight, and a larger circle means more weeks. Arrows point at the team that is waiting.",
-      "derived": "Number: the team’s estimated weeks on the initiatives it is on the path for, less the share already done on work in flight, rounded to a whole number. Radius: 8 + 16 × √(team weeks ÷ the largest team’s weeks), so the busiest team is the largest circle.",
+      "derived": "Number: the team’s estimated weeks on the initiatives it is on the path for, less the share already done on work in flight (the team’s own progress when it has entered one, the initiative’s otherwise), rounded to a whole number. Radius: 8 + 16 × √(team weeks ÷ the largest team’s weeks), so the busiest team is the largest circle.",
       "guide": "network-reading",
       "aliases": [
         "node",
@@ -264,10 +264,32 @@ export default {
         "red amber green"
       ]
     },
+    "team-progress": {
+      "label": "Progress by team",
+      "tip": "The share of one team’s weeks on an initiative that is already done, entered for that team. It sets how much of that team’s work is left. A team with none of its own uses the initiative’s progress.",
+      "derived": "Entered in the initiative’s edit dialog, 0 to 100%. Team’s weeks left = team’s weeks × (1 − team’s progress). Counts only when the initiative is marked in flight.",
+      "guide": "team-progress",
+      "aliases": [
+        "team progress",
+        "progress per team",
+        "team percent done"
+      ]
+    },
+    "overall-progress": {
+      "label": "Overall progress",
+      "tip": "How far along an initiative in flight is as a whole, worked out from its teams and weighted by their weeks, so a large team counts for more than a small one.",
+      "derived": "Weeks done across the initiative’s teams ÷ weeks entered across them, where a team’s weeks done = its weeks × its own progress, or × the initiative’s progress when it has none. Equal to the initiative’s progress when no team has its own. Never stored; worked out each time.",
+      "guide": "team-progress",
+      "aliases": [
+        "initiative progress",
+        "percent done",
+        "aggregate progress"
+      ]
+    },
     "demand-weeks": {
       "label": "Weeks asked",
       "tip": "The weeks of work the plan still asks of a team: the sum of its estimates on every initiative it is on the path for, counting only what is left of work already in flight.",
-      "derived": "Sum of the team’s estimated weeks on the initiatives it is on the path for. For an initiative marked in flight, each estimate is counted less the share already done (estimate × (1 − progress)). Work with no estimate adds nothing.",
+      "derived": "Sum of the team’s estimated weeks on the initiatives it is on the path for. For an initiative marked in flight, each estimate is counted less the share already done (estimate × (1 − progress)), using the team’s own progress when it has entered one and the initiative’s otherwise. Work with no estimate adds nothing.",
       "guide": "network-reading",
       "aliases": [
         "demand",

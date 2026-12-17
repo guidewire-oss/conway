@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"sort"
 	"strings"
 	"time"
 )
@@ -49,6 +50,10 @@ type InitiativeEdit struct {
 	PinnedLanes *map[string]int `json:"pinnedLanes,omitempty"`
 	InFlight    *bool           `json:"inFlight,omitempty"`
 	ProgressPct *float64        `json:"progressPct,omitempty"`
+	// TeamProgress (specs/043-team-progress.md:159): pod -> the share of that
+	// team's weeks already done, 0..1. A nil value removes the team's figure,
+	// so the initiative's applies to it again. Pods not named are left alone.
+	TeamProgress map[string]*float64 `json:"teamProgress,omitempty"`
 }
 
 // PeriodBounds is the plan's first and last day: the period start, and the
@@ -135,6 +140,22 @@ func ApplyInitiativeEdits(inits []Initiative, edits []InitiativeEdit, sp Schedul
 				bad = true
 			}
 		}
+		named := make([]string, 0, len(e.TeamProgress))
+		for pod := range e.TeamProgress {
+			named = append(named, pod)
+		}
+		sort.Strings(named)
+		for _, pod := range named {
+			if w, ok := inits[idx].Work[pod]; !ok || !participates(w) {
+				problems = append(problems, fmt.Sprintf("%s: %s has no work on this initiative, so it has no progress to record", e.Name, pod))
+				bad = true
+				continue
+			}
+			if f := e.TeamProgress[pod]; f != nil && (math.IsNaN(*f) || math.IsInf(*f, 0) || *f < 0 || *f > 1) {
+				problems = append(problems, fmt.Sprintf("%s: progress for %s must be between 0%% and 100%%, got %s", e.Name, pod, pctText(*f)))
+				bad = true
+			}
+		}
 		if e.EarliestStart != nil {
 			// Readable, but not bounds-checked: AC 2.4 is about the target date, and
 			// "cannot start until after this period" is a legitimate thing to record.
@@ -187,7 +208,7 @@ func ApplyInitiativeEdits(inits []Initiative, edits []InitiativeEdit, sp Schedul
 		// cannot add work to a pod the initiative doesn't touch. The Work map
 		// is cloned first: it belongs to the caller's initiative (the contract
 		// two comments up), and an in-place write would corrupt it.
-		if len(e.EstimateEdits) > 0 {
+		if len(e.EstimateEdits) > 0 || len(e.TeamProgress) > 0 {
 			wk := make(map[string]TeamWork, len(it.Work))
 			for pod, w := range it.Work {
 				wk[pod] = w
@@ -195,9 +216,18 @@ func ApplyInitiativeEdits(inits []Initiative, edits []InitiativeEdit, sp Schedul
 			it.Work = wk
 			for pod, weeks := range e.EstimateEdits {
 				if orig, ok := it.Work[pod]; ok {
-					it.Work[pod] = TeamWork{Weeks: weeks, Estimated: true,
-						InPath: orig.InPath, DependsOn: orig.DependsOn}
+					orig.Weeks, orig.Estimated = weeks, true
+					it.Work[pod] = orig
 				}
+			}
+			for pod, f := range e.TeamProgress {
+				w := it.Work[pod]
+				w.ProgressPct = nil
+				if f != nil {
+					v := *f
+					w.ProgressPct = &v
+				}
+				it.Work[pod] = w
 			}
 		}
 		assign(&it.InFlight, e.InFlight)

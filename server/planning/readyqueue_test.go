@@ -101,6 +101,20 @@ var _ = Describe("team ready-work queue", func() {
 		Expect(item(queue, "Atlas").State).To(Equal("complete"))
 		Expect(item(queue, "Atlas").CanRelease).To(BeFalse())
 	})
+	It("reads declared complete from the teams' own progress figures", func() {
+		// specs/043-team-progress.md:103
+		in := input()
+		in.Inputs.Initiatives[0].InFlight = true
+		for team, w := range in.Inputs.Initiatives[0].Work {
+			full := 1.0
+			w.ProgressPct = &full
+			in.Inputs.Initiatives[0].Work[team] = w
+		}
+		in.Schedule = in.Inputs.RecomputeWith(ScheduleOptions{})
+		queue, err := BuildReadyQueue(in)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(item(queue, "Atlas").State).To(Equal("complete"))
+	})
 	It("keeps checklist confirmation separate from the existing numeric kit gate", func() {
 		in := input()
 		in.Inputs.Scheduling.KitGate = 0.8
