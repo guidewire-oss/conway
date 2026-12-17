@@ -736,6 +736,41 @@ made from: one tied to a snapshot the reader cannot open is neither listed
 for them nor opened. If a deployment wants readers to ask free-text
 questions, that is a later decision.
 
+### Decision 12: A game is seeded only from what its facilitator can open
+
+**Context:** A Flow Game can take a plan or a snapshot as its scenario, and
+then shows that plan's teams and dependencies to everyone who joins with the
+game's code. The game routes checked only the facilitator role, so a
+facilitator who knew a plan's id could start a game from a plan that was
+never shared with them. The same held for another person's private snapshot.
+
+**Decision:** We will store a game's scenario only when the person setting
+it up can open the plan (any role) or the snapshot (their own, a public one
+or the baseline) it names. Administrators can use any. A plan or snapshot
+that does not exist and one the person cannot open get the same answer,
+which names neither. A scenario left unchanged in an edit is not checked
+again.
+
+The behaviour this adds, stated as a criterion here so that the line numbers
+other files cite above stay where they are:
+
+> Given a facilitator setting up a Flow Game
+> When they choose a plan, or a snapshot, as its scenario
+> Then the game is stored only if they can open that plan or snapshot
+> themselves, and otherwise they are told to choose one they can open
+
+**Alternatives considered:**
+- Allow only the plan's owner — rejected because a person with the view role
+  can already make their own copy of the plan (AC 5.6) and seed a game from
+  that, so the rule would add a step and protect nothing.
+- Check again each time a team starts play — rejected for now because a
+  refusal there reaches players, who cannot act on it; see Consequences.
+
+**Consequences:** A game set up before this rule, or one whose facilitator
+has since lost access to its plan, keeps the scenario it has. Removing
+someone from a plan does not stop a game they already set up from it; the
+plan's owner can ask an administrator to delete that game.
+
 ---
 
 ## 12. Success Metrics
