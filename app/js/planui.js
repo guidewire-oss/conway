@@ -20,7 +20,8 @@ import {
   heatColor, layoutColumns, bezierEdgePath, appendArrowMarker,
   enablePanZoom, enableNodeDrag, makeSpotlight,
 } from './netgraph.js';
-import { esc, compareScheduleCosts, orderViewHTML, schedulingFromForm, initiativeEditDialogHTML, initiativeEditFromBody, wipModelsTableHTML } from './order.js';
+import { esc, compareScheduleCosts, orderViewHTML, schedulingFromForm, initiativeEditDialogHTML, initiativeEditFromBody, wipModelsTableHTML,
+  overallProgressText, progressPreview, teamProgressRows } from './order.js';
 import { exportBlockPNG } from './exportpng.js';
 import { attachDrag, timelineEditFor } from './drag.js';
 import { attachTimelineViewport } from './timeline-viewport.js';
@@ -2304,6 +2305,26 @@ async function renderOrder() {
     current.initEditorName = it.name;
     document.getElementById('ie-priority')?.focus();
     document.getElementById('ie-cancel')?.addEventListener('click', closeInitEditor);
+    // Team progress (specs/043-team-progress.md AC 3.4): the overall line and
+    // each team's weeks left follow the fields while they are being edited.
+    const teamFields = () => [...dlg.querySelectorAll('[data-team-progress]')]
+      .map((el) => ({ team: el.dataset.teamProgress, value: el.value, had: it.work?.[el.dataset.teamProgress]?.progressPct }));
+    const refreshProgress = () => {
+      const overall = document.getElementById('ie-overall');
+      if (!overall) return;
+      const preview = progressPreview(it, {
+        inFlight: document.getElementById('ie-inflight')?.checked,
+        progress: document.getElementById('ie-progress')?.value, teams: teamFields(),
+      });
+      overall.textContent = overallProgressText(preview);
+      const left = new Map(teamProgressRows(preview).map((r) => [r.team, r.left]));
+      dlg.querySelectorAll('[data-team-left]').forEach((cell) => {
+        const n = left.get(cell.dataset.teamLeft);
+        if (n !== undefined) cell.textContent = String(Math.round(n * 10) / 10);
+      });
+    };
+    dlg.addEventListener('input', refreshProgress);
+    dlg.addEventListener('change', refreshProgress);
     document.getElementById('ie-save')?.addEventListener('click', async () => {
       const errEl = document.getElementById('ie-error');
       // Checkboxes read .checked; everything else .value.
@@ -2317,7 +2338,7 @@ async function renderOrder() {
       const parsed = initiativeEditFromBody(read, it.name, {
         targetDate: it.targetDate, costOfDelayPerWeek: it.costOfDelayPerWeek,
         kitPct: it.kitPct, progressPct: it.progressPct,
-      });
+      }, teamFields());
       if (parsed.error || !parsed.body) {
         if (errEl) errEl.textContent = parsed.error || 'those values do not parse';
         return;

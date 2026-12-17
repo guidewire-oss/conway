@@ -325,7 +325,7 @@ func BuildReadyQueue(in ReadyQueueInput) (ReadyQueue, error) {
 			row.State = "in_progress"
 			row.CanRelease = false
 			row.Reasons = append(row.Reasons, ReadyReason{"reported-carryover", "Reported initiative carryover; this does not confirm the selected team's activity.", ""})
-			if it.ProgressPct >= 1 {
+			if it.OverallProgress() >= 1 {
 				row.State = "complete"
 				row.Reasons = append(row.Reasons, ReadyReason{"declared-complete", "Declared complete initiative context; no new release opportunity is implied.", ""})
 			}

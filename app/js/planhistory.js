@@ -34,7 +34,7 @@ const KIND_LABELS = {
   priority: 'Stated priority', 'priority-lock': 'Priority locked', 'target-date': 'Target date',
   'date-lock': 'Date locked', tier: 'Tier', 'cost-of-delay': 'Cost of delay per week',
   'earliest-start': 'Earliest start', 'after-initiatives': 'Must follow', readiness: 'Readiness',
-  'in-flight': 'In flight', progress: 'Progress', 'team-added': 'Team added', 'team-removed': 'Team removed',
+  'in-flight': 'In flight', progress: 'Progress', 'team-progress': 'Team progress', 'team-added': 'Team added', 'team-removed': 'Team removed',
   estimate: 'Estimate', dependency: 'Waits on', placement: 'Timeline pins', ownership: 'Owners',
   'epic-bindings': 'Epic bindings', description: 'Description', developers: 'Developers', pairing: 'Pairing',
   'track-override': 'Tracks', 'capacity-loss': 'Capacity loss', site: 'Site', timezone: 'Timezone',

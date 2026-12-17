@@ -597,6 +597,98 @@ export function orderHeaderHTML(sched, opts = {}) {
   <div class="plan-summary">${comparisonBarsHTML(obj)}</div>`;
 }
 
+// ---- progress per team (specs/043-team-progress.md) ------------------------
+
+const clampFrac = (f) => Math.min(1, Math.max(0, Number(f) || 0));
+const hasOwn = (w) => w && w.progressPct !== undefined && w.progressPct !== null;
+const tenth = (n) => String(Math.round(n * 10) / 10);
+
+// doneShare mirrors the server: nothing unless in flight, then the team's own
+// figure when it has one and the initiative's otherwise.
+function doneShare(it, w) {
+  if (!it?.inFlight) return 0;
+  return clampFrac(hasOwn(w) ? w.progressPct : it.progressPct);
+}
+
+// overallProgress is weeks done over weeks entered across the teams, the same
+// sum the server makes (Decision 2). The server's figure is the one the
+// schedule uses; this one keeps the dialog current while it is being edited.
+export function overallProgress(it) {
+  if (!it?.inFlight) return 0;
+  const rows = Object.entries(it.work || {}).filter(([, w]) => w?.weeks > 0)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  if (!rows.some(([, w]) => hasOwn(w))) return clampFrac(it.progressPct);
+  let entered = 0;
+  let done = 0;
+  for (const [, w] of rows) {
+    entered += w.weeks;
+    done += w.weeks * doneShare(it, w);
+  }
+  return done / entered;
+}
+
+// teamProgressRows is one row per team with work on the initiative, in name
+// order: its weeks, its own figure if it has one, and what it has left.
+export function teamProgressRows(it) {
+  return Object.entries(it?.work || {}).filter(([, w]) => w?.weeks > 0)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([team, w]) => ({ team, weeks: w.weeks, own: hasOwn(w) ? w.progressPct : undefined,
+      left: w.weeks * (1 - doneShare(it, w)) }));
+}
+
+export function overallProgressText(it) {
+  if (!it?.inFlight) return 'Progress is not counted yet: tick In flight below for it to reduce the work left.';
+  const rows = teamProgressRows(it);
+  const pct = Math.round(overallProgress(it) * 100);
+  if (!rows.length) return `Overall: ${pct}% done.`;
+  const entered = rows.reduce((n, r) => n + r.weeks, 0);
+  const left = rows.reduce((n, r) => n + r.left, 0);
+  return `Overall: ${pct}% done. ${tenth(left)} of ${tenth(entered)} weeks are left.`;
+}
+
+// progressPreview is the initiative as the open dialog would save it, for the
+// overall line and the weeks left while typing. A blank or unreadable team
+// field means that team has no figure of its own.
+export function progressPreview(it, { inFlight, progress, teams = [] } = {}) {
+  const pct = (raw) => {
+    const t = String(raw ?? '').trim();
+    const n = Number(t);
+    return t === '' || !Number.isFinite(n) || n < 0 || n > 100 ? undefined : n / 100;
+  };
+  const work = {};
+  for (const [team, w] of Object.entries(it?.work || {})) {
+    const { progressPct: _own, ...rest } = w || {};
+    work[team] = rest;
+  }
+  for (const { team, value } of teams) {
+    const own = pct(value);
+    if (work[team] && own !== undefined) work[team].progressPct = own;
+  }
+  return { ...it, inFlight: !!inFlight, progressPct: pct(progress) ?? 0, work };
+}
+
+function teamProgressHTML(it) {
+  const rows = teamProgressRows(it);
+  if (!rows.length) return '';
+  const fallback = it.progressPct ? Math.round(clampFrac(it.progressPct) * 100) : 0;
+  return `<div class="col-12">
+          <div class="small fw-semibold mb-1" id="ie-team-progress-label">Progress by team</div>
+          <div class="table-responsive">
+            <table class="table table-sm align-middle mb-1" aria-labelledby="ie-team-progress-label">
+              <thead><tr><th scope="col">Team</th><th scope="col" class="text-end">Weeks</th><th scope="col">Progress %</th><th scope="col" class="text-end">Weeks left</th></tr></thead>
+              <tbody>${rows.map((r) => `<tr>
+                <th scope="row" class="fw-normal text-break">${esc(r.team)}</th>
+                <td class="text-end">${tenth(r.weeks)}</td>
+                <td><input class="form-control form-control-sm" type="number" min="0" max="100" step="1" data-team-progress="${esc(r.team)}" aria-label="Progress % for ${esc(r.team)}" value="${r.own === undefined ? '' : Math.round(clampFrac(r.own) * 100)}" placeholder="${fallback}"></td>
+                <td class="text-end" data-team-left="${esc(r.team)}">${tenth(r.left)}</td>
+              </tr>`).join('')}</tbody>
+            </table>
+          </div>
+          <div class="form-text small mt-0" id="ie-overall" aria-live="polite">${esc(overallProgressText(it))}</div>
+          <div class="form-text small">Leave a team blank to use the initiative’s figure above. A team’s own figure sets how much of that team’s work is left.</div>
+        </div>`;
+}
+
 // initiativeEditDialogHTML is the in-app half of spec 001 §10 Q9 (spec 004:
 // close the gap). The uploaded sheet is one entry point for sequencing
 // attributes; this dialog is the other — every field the edit API accepts,
@@ -631,7 +723,8 @@ export function initiativeEditDialogHTML(it) {
         ${field('ie-earliest', 'Earliest start', `<input class="form-control" id="ie-earliest" type="date" value="${esc(it.earliestStart || '')}">`)}
         ${field('ie-kit', 'Full-kit readiness %', `<input class="form-control" id="ie-kit" type="number" min="0" max="100" step="1" value="${it.kitPct !== undefined && it.kitPct !== null ? Math.round(it.kitPct * 100) : ''}" placeholder="not entered">`, 'Blank counts as 0: a full-kit gate, when one is set, then holds this initiative.')}
         ${field('ie-after', 'After initiatives', `<input class="form-control" id="ie-after" value="${esc((it.afterInitiatives || []).map(quoteName).join(', '))}" placeholder="none">`, 'Comma-separated. Put a name that contains a comma in double quotes.', 'col-12')}
-        ${field('ie-progress', 'Progress %', `<input class="form-control" id="ie-progress" type="number" min="0" max="100" step="1" value="${it.progressPct ? Math.round(it.progressPct * 100) : ''}" placeholder="0">`, 'How much is already done. Counts only when the initiative is in flight.')}
+        ${field('ie-progress', 'Progress %', `<input class="form-control" id="ie-progress" type="number" min="0" max="100" step="1" value="${it.progressPct ? Math.round(it.progressPct * 100) : ''}" placeholder="0">`, 'How much is already done, for any team without its own figure below. Counts only when the initiative is in flight.')}
+        ${teamProgressHTML(it)}
         <div class="col-12 d-flex flex-column gap-2">
           ${check('ie-inflight', 'In flight: carryover that was already running when the period starts', it.inFlight)}
           ${check('ie-priority-locked', 'Pin priority: keep the stated rank', it.priorityLocked)}
@@ -704,7 +797,7 @@ export function splitInitiativeNames(s) {
 // empty after-list, and clearDate for a date that had one. Otherwise a planner
 // who empties a field sees it come back on the next open and learns the dialog
 // lies.
-export function initiativeEditFromBody(read, name, had = {}) {
+export function initiativeEditFromBody(read, name, had = {}, teamRows = []) {
   const num = (id, max) => {
     const raw = String(read(id) ?? '').trim();
     if (raw === '') return null;
@@ -742,6 +835,24 @@ export function initiativeEditFromBody(read, name, had = {}) {
   body.dateLocked = !!read('ie-date-locked');
   body.inFlight = !!read('ie-inflight');
   body.afterInitiatives = splitInitiativeNames(String(read('ie-after') ?? ''));
+  // Team figures (specs/043-team-progress.md): only what changed is sent. An
+  // emptied field removes the team's figure; a field left blank says nothing.
+  const teamProgress = {};
+  for (const row of teamRows) {
+    const raw = String(row.value ?? '').trim();
+    const hadOwn = row.had !== undefined && row.had !== null;
+    if (raw === '') {
+      if (hadOwn) teamProgress[row.team] = null;
+      continue;
+    }
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < 0 || n > 100) {
+      return { error: `Progress for ${row.team} must be a number from 0 to 100. Nothing was saved.` };
+    }
+    if (hadOwn && n === Math.round(clampFrac(row.had) * 100)) continue; // shown value, unchanged
+    teamProgress[row.team] = n / 100;
+  }
+  if (Object.keys(teamProgress).length) body.teamProgress = teamProgress;
   return { body };
 }
 

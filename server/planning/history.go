@@ -36,6 +36,7 @@ const (
 	ChangeTeamAdded     = "team-added"
 	ChangeTeamRemoved   = "team-removed"
 	ChangeEstimate      = "estimate"
+	ChangeTeamProgress  = "team-progress"
 	ChangeDependency    = "dependency"
 	ChangePlacement     = "placement"
 	ChangeOwnership     = "ownership"
@@ -393,6 +394,14 @@ func yesNo(b bool) string {
 }
 
 // pctText words a fraction as a percentage to one decimal place.
+// ownProgressText words a team's own progress figure for a comparison.
+func ownProgressText(w TeamWork) string {
+	if w.ProgressPct == nil {
+		return "none of its own"
+	}
+	return pctText(*w.ProgressPct)
+}
+
 func pctText(f float64) string { return trimFloat(math.Round(f*1000)/10) + "%" }
 
 func listText(items []string) string {
@@ -499,6 +508,7 @@ func initiativeChanges(a, b Initiative) []FieldChange {
 			before := len(cs)
 			add(&cs, ChangeEstimate, t, weeksText(wa), weeksText(wb))
 			add(&cs, ChangeDependency, t, listText(wa.DependsOn), listText(wb.DependsOn))
+			add(&cs, ChangeTeamProgress, t, ownProgressText(wa), ownProgressText(wb))
 			// Fields of a team's work with no wording of their own are reported
 			// whether or not a named change sits beside them, so an estimate
 			// change cannot hide a participation change (AC 3.4).
@@ -548,7 +558,7 @@ var namedInitiativeFields = map[string]bool{
 
 // The parts of one team's work the comparisons above word: the estimate and
 // what the team waits on. Anything else, such as inPath, is reported by name.
-var namedTeamWorkFields = map[string]bool{"weeks": true, "estimated": true, "dependsOn": true}
+var namedTeamWorkFields = map[string]bool{"weeks": true, "estimated": true, "dependsOn": true, "progressPct": true}
 
 var namedTeamFields = map[string]bool{
 	"name": true, "devs": true, "pairs": true, "tracks": true, "site": true,

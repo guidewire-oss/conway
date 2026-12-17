@@ -16,6 +16,7 @@ package planning
 
 import (
 	"math"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -27,6 +28,54 @@ type TeamWork struct {
 	Estimated bool     `json:"estimated"`           // a number was entered in the estimate cell
 	InPath    bool     `json:"inPath"`              // team participates in this initiative
 	DependsOn []string `json:"dependsOn,omitempty"` // pods this team waits on (dep -> team)
+	// ProgressPct is the share of this team's weeks already done, 0..1. Nil
+	// means the team has no figure of its own and the initiative's applies
+	// (specs/043-team-progress.md:141).
+	ProgressPct *float64 `json:"progressPct,omitempty"`
+}
+
+// doneShare is the share of this team's work already done: nothing unless the
+// initiative is in flight, then the team's own figure when it has one and the
+// initiative's otherwise (specs/043-team-progress.md:188).
+func (w TeamWork) doneShare(it Initiative) float64 {
+	if !it.InFlight {
+		return 0
+	}
+	if w.ProgressPct != nil {
+		return clampFrac(*w.ProgressPct)
+	}
+	return clampFrac(it.ProgressPct)
+}
+
+// OverallProgress is the initiative's progress as a whole: weeks done over
+// weeks entered, across its teams. With no entered weeks it is the
+// initiative's own figure. It is derived on every read and never stored
+// (specs/043-team-progress.md:202).
+func (it Initiative) OverallProgress() float64 {
+	if !it.InFlight {
+		return 0
+	}
+	// Teams are added up in name order so the same plan gives the same figure
+	// on every run; with no team figure the answer is exactly the initiative's.
+	names := make([]string, 0, len(it.Work))
+	own := false
+	for name, w := range it.Work {
+		if w.Weeks > 0 {
+			names = append(names, name)
+			own = own || w.ProgressPct != nil
+		}
+	}
+	if !own {
+		return clampFrac(it.ProgressPct)
+	}
+	sort.Strings(names)
+	var entered, finished float64
+	for _, name := range names {
+		w := it.Work[name]
+		entered += w.Weeks
+		finished += w.Weeks * w.doneShare(it)
+	}
+	return finished / entered
 }
 
 // effortWeeks is the progress-adjusted effort an initiative still asks of this
@@ -35,11 +84,7 @@ func (w TeamWork) effortWeeks(it Initiative) float64 {
 	if !w.Estimated || w.Weeks <= 0 {
 		return 0
 	}
-	rem := w.Weeks
-	if it.InFlight {
-		rem *= 1 - clampFrac(it.ProgressPct)
-	}
-	return rem
+	return w.Weeks * (1 - w.doneShare(it))
 }
 
 // loadWeeks is what this pod still has to do on the initiative for load and
@@ -54,7 +99,7 @@ func (w TeamWork) loadWeeks(it Initiative) float64 {
 	if w.Weeks <= 0 {
 		return 0
 	}
-	return w.Weeks * (1 - clampFrac(it.ProgressPct))
+	return w.Weeks * (1 - w.doneShare(it))
 }
 
 // doneWeeks is the part of the entered weeks left out of loadWeeks.
