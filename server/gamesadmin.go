@@ -286,7 +286,7 @@ func (s *server) handleGameItem(w http.ResponseWriter, r *http.Request, c auth.C
 // a game up cannot open the plan or the snapshot its scenario names. A game
 // shows that plan's or snapshot's teams to everyone who joins, so its
 // facilitator must be able to open it themselves
-// (specs/042-plan-sharing.md:292). A missing source and one the person
+// (specs/042-plan-sharing.md:739). A missing source and one the person
 // cannot open get the same answer, so the reply reveals nothing about either.
 func (s *server) refuseSeed(w http.ResponseWriter, r *http.Request, c auth.Claims, scenario string) bool {
 	fail := func(err error) bool {

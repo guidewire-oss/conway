@@ -10,6 +10,7 @@ import (
 
 	"conway/server/auth"
 	"conway/server/db"
+	"github.com/jackc/pgx/v5/pgxpool"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
@@ -81,9 +82,20 @@ var _ = Describe("seeding a game from a plan or a snapshot", Label("database"), 
 		DeferCleanup(database.Close)
 		before, err := database.LoadGameState()
 		Expect(err).NotTo(HaveOccurred())
-		if before != nil {
-			DeferCleanup(func() { _ = database.SaveGameState(before) })
-		}
+		// Creating a game saves the running sessions. Put back what was there,
+		// or remove the row when there was none, so no later spec or server
+		// start meets a game this spec made.
+		pool, err := pgxpool.New(context.Background(), dsn)
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(pool.Close)
+		DeferCleanup(func() {
+			if before != nil {
+				Expect(database.SaveGameState(before)).To(Succeed())
+				return
+			}
+			_, e := pool.Exec(context.Background(), `DELETE FROM app_kv WHERE key='game_state'`)
+			Expect(e).NotTo(HaveOccurred())
+		})
 		store = auth.NewStore([]byte("game-seed-spec-secret"))
 		srv = &server{db: database, store: store, metrics: NewMetrics(), sessions: map[string]*gameSession{}}
 		owner = account("seed-owner", "manager", "facilitator")
