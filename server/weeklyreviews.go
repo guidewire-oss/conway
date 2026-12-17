@@ -38,8 +38,11 @@ func decodeReviewBody(w http.ResponseWriter, r *http.Request, body any) bool {
 }
 
 func (s *server) handleWeeklyReview(w http.ResponseWriter, r *http.Request, p *db.PlanRow, c auth.Claims, sub string) {
-	if !sharedRead(r, sub) && !s.managesPlanNow(w, r, p, c) {
-		return
+	if !sharedRead(r, sub) {
+		var ok bool
+		if c, ok = s.managesPlanNow(w, r, p, c); !ok {
+			return
+		}
 	}
 	parts := strings.Split(sub, "/")
 	if parts[0] == "decisions" {

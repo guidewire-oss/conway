@@ -32,10 +32,12 @@ var _ = Describe("owner-only changes after a role is removed", Label("database")
 	// content, which is enough to tell the two apart and stores nothing.
 	changes := []struct{ what, method, sub string }{
 		{"completing a weekly review", "POST", "/reviews"},
-		{"moving a review action on", "POST", "/decisions/" + "missing" + "/transition"},
+		{"moving a review action on", "POST", "/decisions/missing/transitions"},
 		{"recording a review action", "POST", "/decisions"},
 		{"deciding the ready queue", "POST", "/ready-queue/decisions"},
 		{"linking a sheet", "POST", "/sources"},
+		{"checking a linked sheet", "POST", "/sources/missing/check"},
+		{"applying a linked sheet", "POST", "/sources/missing/apply"},
 	}
 	expectStale := func(rec *httptest.ResponseRecorder, what string) {
 		GinkgoHelper()
@@ -106,6 +108,26 @@ var _ = Describe("owner-only changes after a role is removed", Label("database")
 		for _, sub := range []string{"/reviews", "/ready-queue", "/sources", "/decisions"} {
 			Expect(call("GET", sub, "", owner).Code).NotTo(Equal(403), sub)
 		}
+	})
+
+	// The roles the session carries are not used again after the check: an
+	// administrator claim that was removed must not open another person's
+	// private capture either.
+	It("judges a capture named in a review action by the stored roles, not the session's", func() {
+		other := auth.Claims{Sub: "role-other-" + newID(), Roles: []string{"manager"}}
+		snap := db.SnapshotRow{ID: newID(), Owner: other.Sub, Name: "Atlas capture", Source: "jira", CreatedAt: 1}
+		Expect(database.CreateSnapshot(snap)).To(Succeed())
+		DeferCleanup(func() { _ = database.DeleteSnapshot(snap.ID) })
+		Expect(database.SavePlanInitiatives(plan.ID, []byte(`[]`), 2)).To(Succeed())
+		body := `{"action":"Move Beacon's work","owner":"Dana","rationale":"Atlas is over capacity","reviewDate":"2026-12-01","snapshotId":"` + snap.ID + `"}`
+
+		was := auth.Claims{Sub: owner.Sub, Roles: []string{"manager", "admin"}}
+		rec := call("POST", "/decisions", body, was)
+		Expect(rec.Code).To(Equal(404), rec.Body.String())
+		Expect(rec.Body.String()).To(ContainSubstring("Snapshot not found or inaccessible."))
+
+		ownerRoles("manager", "admin")
+		Expect(call("POST", "/decisions", body, was).Code).NotTo(Equal(404))
 	})
 
 	It("keeps the existing answer for a session that never had manager access", func() {

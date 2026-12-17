@@ -127,26 +127,33 @@ func managesPlan(p *db.PlanRow, c auth.Claims) bool {
 // stored for the account at the time of the request, so a manager or
 // administrator role that was removed stops applying at once and not when
 // the session ends (specs/042-plan-sharing.md:774). It answers the request
-// and reports false when the change may not go ahead.
-func (s *server) managesPlanNow(w http.ResponseWriter, r *http.Request, p *db.PlanRow, c auth.Claims) bool {
+// and reports false when the change may not go ahead. On success it returns
+// the claims with the stored roles in place of the session's: the caller uses
+// those for every later check in the request, so a removed administrator role
+// cannot still open something further down, such as another person's capture.
+func (s *server) managesPlanNow(w http.ResponseWriter, r *http.Request, p *db.PlanRow, c auth.Claims) (auth.Claims, bool) {
 	if !managesPlan(p, c) {
 		http.Error(w, "manager access to this plan is required", http.StatusForbidden)
-		return false
+		return c, false
 	}
 	if s.db == nil {
-		return true
+		return c, true
 	}
+	// EvidenceActor answers ErrEvidenceOwner for an account that is missing,
+	// expired or holds neither the manager nor the administrator role, so the
+	// plan's owner is refused too once that role is gone.
 	roles, err := s.db.EvidenceActor(r.Context(), c.Sub, time.Now().Unix())
 	if err != nil && !errors.Is(err, db.ErrEvidenceOwner) {
 		s.logger().Error().Str("path", r.URL.Path).Err(err).Msg("account lookup failed")
 		http.Error(w, "Conway could not check your access. Nothing was saved; try again.", http.StatusInternalServerError)
-		return false
+		return c, false
 	}
 	if err != nil || (p.Owner != c.Sub && !slices.Contains(roles, "admin")) {
 		http.Error(w, staleAccessMessage, http.StatusForbidden)
-		return false
+		return c, false
 	}
-	return true
+	c.Roles = append([]string(nil), roles...)
+	return c, true
 }
 
 // staleAccessMessage tells a person whose stored roles no longer allow a

@@ -34,8 +34,11 @@ func decodeReadyQueueBody(w http.ResponseWriter, r *http.Request, body any) bool
 // Queue decisions authorize an operational choice; they never save schedule
 // inputs or imply observed starts. specs/025-team-ready-work-queue.md:318
 func (s *server) handleReadyQueue(w http.ResponseWriter, r *http.Request, p *db.PlanRow, c auth.Claims, sub string) {
-	if !sharedRead(r, sub) && !s.managesPlanNow(w, r, p, c) {
-		return
+	if !sharedRead(r, sub) {
+		var ok bool
+		if c, ok = s.managesPlanNow(w, r, p, c); !ok {
+			return
+		}
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	if r.Method == http.MethodGet && sub == "ready-queue/history" {
