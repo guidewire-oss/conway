@@ -42,9 +42,11 @@ func decodeSheetBody(w http.ResponseWriter, r *http.Request, v any) bool {
 // Every nested ID inherits both plan access and manager authorization, including
 // reads of raw captures (specs/023-linked-google-sheets.md:111).
 func (s *server) handlePlanSources(w http.ResponseWriter, r *http.Request, p *db.PlanRow, c auth.Claims, sub string) {
-	if !sharedRead(r, sub) && !managesPlan(p, c) {
-		http.Error(w, "manager access to this plan is required", http.StatusForbidden)
-		return
+	if !sharedRead(r, sub) {
+		var ok bool
+		if c, ok = s.managesPlanNow(w, r, p, c); !ok {
+			return
+		}
 	}
 	if s.db == nil {
 		http.Error(w, "linked sheets require the database", http.StatusServiceUnavailable)

@@ -45,6 +45,9 @@ var _ = Describe("planning database integration", Label("database"), func() {
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(database.Close)
 		claims = auth.Claims{Sub: "ux-integration-owner", Roles: []string{"manager"}}
+		// Changes to reviews, the queue and review actions read the roles stored
+		// for the account (specs/042-plan-sharing.md:774).
+		storedAccount(claims.Sub, "manager")
 		srv = &server{db: database}
 		teams, inits := planning.Demo()
 		inits[0].EpicKeys = []string{"PROJ-1"}
