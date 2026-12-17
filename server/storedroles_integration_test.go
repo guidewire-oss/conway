@@ -127,7 +127,11 @@ var _ = Describe("owner-only changes after a role is removed", Label("database")
 		Expect(rec.Body.String()).To(ContainSubstring("Snapshot not found or inaccessible."))
 
 		ownerRoles("manager", "admin")
-		Expect(call("POST", "/decisions", body, was).Code).NotTo(Equal(404))
+		rec = call("POST", "/decisions", body, was)
+		Expect(rec.Code).To(Equal(200), rec.Body.String())
+		listed := call("GET", "/decisions", "", was)
+		Expect(listed.Code).To(Equal(200))
+		Expect(listed.Body.String()).To(And(ContainSubstring(snap.ID), ContainSubstring("Atlas is over capacity")))
 	})
 
 	It("keeps the existing answer for a session that never had manager access", func() {
